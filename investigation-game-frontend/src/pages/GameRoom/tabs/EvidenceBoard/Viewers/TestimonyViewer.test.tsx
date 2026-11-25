@@ -16,7 +16,6 @@ const evidence: TestimonyEvidence = {
   title: 'Interview record',
   metadata: {},
   is_initial: false,
-  is_vital_for_conviction: false,
 };
 
 describe('Testimony viewer', () => {

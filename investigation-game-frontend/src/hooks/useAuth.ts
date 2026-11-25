@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { login, register, getToken } from '@/services/auth';
 import { request } from '@/services/request';
+import { account } from '@/services/accountContract';
 import { AUTH_USER_KEY } from '@/utils/userState';
 import { setSafeStorage } from '@/utils/storage';
 import type { User } from '@/types';
@@ -15,7 +16,7 @@ export function useAuthSession(token: string | null = getToken()) {
       const token = getToken();
       if (!token) throw new Error('No authentication token found.');
 
-      const result = await request<User>('/user', { signal });
+      const result = await request('/user', account, { signal });
       if (!result.isSuccess) throw new Error(result.errorMessage);
       setSafeStorage('local', AUTH_USER_KEY, result.value);
       return result.value;

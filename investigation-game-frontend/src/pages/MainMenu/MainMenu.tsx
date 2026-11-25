@@ -159,7 +159,7 @@ const [user, setUser] = useState<User | null>(() => getLocalUser());
             >
               <CaseCard 
                 gameCase={gameCase} 
-                imageUrl={gameCase.img_url} 
+                imageUrl={gameCase.img_url ?? undefined}
                 userXp={user?.XP || 0}
               />
             </div>

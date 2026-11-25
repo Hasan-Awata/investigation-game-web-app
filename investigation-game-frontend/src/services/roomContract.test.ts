@@ -1,0 +1,159 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRoom, fetchRoomState, submitInvestigationRequest } from './api';
+import { login } from './auth';
+import { createAdminQuestion, exportAdminCase, fetchAdminCases } from './adminApi';
+import { caseDiscovery, evidence, groupResponse, investigationResponse, roomEvents, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
+import { adminCase } from './adminContract';
+import fixture from './fixtures/player-contract.json';
+import adminFixture from './fixtures/admin-contract.json';
+import nullableEvidence from './fixtures/nullable-evidence.json';
+import { buildNodeFormData } from '@/pages/Admin/utils/questionUtils';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe('Laravel-produced player payloads', () => {
+  it('decodes public case discovery and keeps the explicit absence of a room', () => {
+    const result = caseDiscovery(fixture.discovery);
+    expect(result.cases[0].active_room_invite_code).toBeNull();
+    expect(result.user.is_admin).toBe(false);
+  });
+
+  it('preserves legacy solved statuses and room votes that predate encounter groups', () => {
+    const cases = [{ ...fixture.discovery.cases[0], user_status: 'solved' }];
+    expect(caseDiscovery({ ...fixture.discovery, cases }).cases[0].user_status).toBe('solved');
+    const votes = [{ ...fixture.vote.vote, encounter_group_id: null }];
+    const { room } = roomSnapshot({ room: { ...fixture.active.room, votes } });
+    expect(room.votes[0].encounter_group_id).toBeNull();
+    expect(() => roomEvents.VoteLockedIn({ vote: votes[0] })).toThrow('invalid response');
+  });
+
+  it('uses a room reference for membership acknowledgements and the projection for state', async () => {
+    localStorage.setItem('auth_token', 'test-token');
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json(fixture.acknowledgement))
+      .mockResolvedValueOnce(Response.json(fixture.active)));
+    expect(await createRoom(1)).toEqual({ isSuccess: true, value: { id: 1, invite_code: 'FIX123' } });
+    const result = await fetchRoomState(1);
+    expect(result.isSuccess).toBe(true);
+    if (!result.isSuccess) throw new Error(result.errorMessage);
+    expect(result.value.unlocked_levels).toEqual([{ id: 1 }]);
+    expect(result.value.accumulated_evidences?.[0]).not.toHaveProperty('is_vital_for_conviction');
+    expect(result.value.accumulated_characters?.[0]).not.toHaveProperty('is_guilty');
+    expect(result.value.users?.[0].user).not.toHaveProperty('email');
+    expect(result.value.game_case?.zones?.[0].levels?.[0].questions?.[0].choices?.[0]).not.toHaveProperty('outcomes');
+  });
+
+  it('agrees on encounter and terminal state across HTTP and realtime', () => {
+    const { room: active } = roomSnapshot(fixture.active);
+    const { group } = groupResponse(fixture.encounter);
+    const { group_id, resolution, ...updated } = roomEvents.EncounterGroupUpdated(fixture.groupEvent);
+    expect(group.id).toBe(group_id);
+    expect(resolution).toBeNull();
+    expect(updated).toMatchObject({ current_question_id: active.encounter_groups[0].current_question_id, tally: {} });
+    expect(updated.required_voter_ids).toEqual(active.encounter_groups[0].required_voter_ids);
+    expect(roomEvents.ItemsUnlocked(fixture.unlock).unlocked_evidences[0]).not.toHaveProperty('is_vital_for_conviction');
+    expect(voteResponse(fixture.vote).vote?.encounter_group_id).toBe(group_id);
+    expect(verdictResponse(fixture.verdict).status).toBe('failed');
+    const { room: terminal } = roomSnapshot(fixture.terminal);
+    const transition = roomEvents.LevelTransitioned(fixture.transition);
+    expect(transition.message).toBeNull();
+    expect(transition.stats).toEqual(terminal.final_stats);
+    expect(transition.status).toBe(terminal.status);
+  });
+});
+
+it('rejects a malformed nested snapshot as a single response', async () => {
+  localStorage.setItem('auth_token', 'test-token');
+  const room = { ...fixture.active.room, unlocked_levels: [{ id: 1 }, { id: '2' }] };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ room })));
+  expect(await fetchRoomState(1)).toMatchObject({ isSuccess: false, kind: 'invalid-response' });
+});
+
+it('keeps credentials untouched on a malformed successful login envelope', async () => {
+  localStorage.setItem('auth_token', 'previous-token');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    message: 'Logged in', token: 'replacement', user: { ...fixture.discovery.user, is_admin: 'false' },
+  })));
+  expect(await login('host@example.test', 'password')).toMatchObject({ isSuccess: false, kind: 'invalid-response' });
+  expect(localStorage.getItem('auth_token')).toBe('previous-token');
+});
+
+it.each([new Response('{'), new Response(null, { status: 204 }), Response.json({ status: 'unknown' })])(
+  'rejects malformed submission acknowledgements without replay',
+  async response => {
+    localStorage.setItem('auth_token', 'test-token');
+    const fetch = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal('fetch', fetch);
+    expect(await submitInvestigationRequest(1, { requestId: 2, evidenceIds: [1, 2] }))
+      .toMatchObject({ isSuccess: false, kind: 'invalid-response' });
+    expect(fetch).toHaveBeenCalledOnce();
+  },
+);
+
+it('rejects an unexpected successful export media type', async () => {
+  localStorage.setItem('auth_token', 'test-token');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ message: 'Unexpected' })));
+  expect(await exportAdminCase(1)).toMatchObject({ isSuccess: false, kind: 'invalid-response' });
+});
+
+it('accepts known legacy document records and rejects a malformed versioned template', () => {
+  const photo = fixture.active.room.accumulated_evidences[0];
+  const legacy = { doc: { blocks: [{ type: 'prose', props: { html: 'Legacy text' } }] } };
+  expect(evidence({ ...photo, evidence_type: 'document', metadata: legacy })).toMatchObject({ metadata: legacy });
+  expect(() => evidence({
+    ...photo, evidence_type: 'document', metadata: { template: { id: 'report', version: 1, values: { author: false } } },
+  })).toThrow('invalid response');
+});
+
+it('normalizes Laravel-accepted nullable evidence on every shared read boundary', () => {
+  const photo = fixture.active.room.accumulated_evidences[0];
+  const items = [
+    { ...photo, evidence_type: 'forensic', metadata: nullableEvidence.paper },
+    { ...photo, id: 2, evidence_type: 'testimony', metadata: nullableEvidence.testimony },
+  ];
+  const expected = [
+    { template: { id: 'background_check', version: 3, values: { subject: 'Fixture Subject', arrests: [{ description: 'Fixture entry' }] } } },
+    { transcript: [{ speaker: 'Witness', text: 'Fixture transcript' }] },
+  ];
+  expect(roomSnapshot({ room: { ...fixture.active.room, accumulated_evidences: items } })
+    .room.accumulated_evidences.map(item => item.metadata)).toEqual(expected);
+  expect(roomEvents.ItemsUnlocked({ ...fixture.unlock, unlocked_evidences: items })
+    .unlocked_evidences.map(item => item.metadata)).toEqual(expected);
+  const approval = investigationResponse({ message: 'Approved', management_trust: 100,
+    status: 'success', request_id: 1, unlocked_evidence: items, unlocked_levels: [] });
+  expect(approval.status === 'success' && approval.unlocked_evidence.map(item => item.metadata)).toEqual(expected);
+  expect(adminCase({ ...adminFixture.listed.cases[0], evidences: items.map(item => ({
+    ...item, is_vital_for_conviction: true,
+  })) }).evidences.map(item => item.metadata)).toEqual(expected);
+  expect(evidence({ ...items[0], metadata: { template: { id: 'report', version: 1, values: { rows: [[]] } } } }))
+    .toMatchObject({ metadata: { template: { values: { rows: [{}] } } } });
+});
+
+it('preserves private authoring fields and normalizes values round-tripped through multipart', async () => {
+  localStorage.setItem('auth_token', 'test-token');
+  const form = buildNodeFormData({
+    level_id: '1', text: 'Fixture question', store_locally: false,
+    choices: [{
+      text: 'Continue', requirements: { required_evidence: [1] },
+      outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: false }] },
+    }],
+  });
+  expect(form.get('choices[0][outcomes][character_updates][0][is_unlocked]')).toBe('0');
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json(adminFixture.authored, { status: 201 }))
+    .mockResolvedValueOnce(Response.json(adminFixture.listed)));
+  expect(await createAdminQuestion(form)).toMatchObject({ isSuccess: true });
+  const result = await fetchAdminCases();
+  expect(result.isSuccess).toBe(true);
+  if (!result.isSuccess) throw new Error(result.errorMessage);
+  const [gameCase] = result.value;
+  expect(gameCase.evidences[0].is_vital_for_conviction).toBe(true);
+  expect(gameCase.characters[0]).toMatchObject({ is_guilty: true, default_status: 'fled' });
+  expect(gameCase.zones[0].levels[0].questions[0].choices[0]).toMatchObject({
+    requirements: { required_evidence: [1] },
+    outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: false }] },
+  });
+});

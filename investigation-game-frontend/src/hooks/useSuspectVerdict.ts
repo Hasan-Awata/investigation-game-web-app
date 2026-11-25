@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { submitSuspectVerdict, type SubmitSuspectVerdictResponse } from '@/services/api';
+import { InvalidPayload } from '@/services/decode';
 import { getSafeStorage, setSafeStorage, clearRoomSessionData } from '@/utils/storage';
 import { isVerdictReady, moveCharacter, normalizeCharacterIds, type CharacterPoolId, type CharacterPoolOrder } from '@/utils/characterVerdict';
 import { useGameMutation } from './useGameMutation';
-import type { GameRoom } from '@/types';
+import type { FinalStats, GameRoom } from '@/types';
 
 interface VerdictScope {
   roomId: number;
@@ -44,7 +45,7 @@ function createState(room: GameRoom): VerdictState {
 export function useSuspectVerdict(
   room: GameRoom,
   refreshRoomData: () => void | Promise<void>,
-  setGameOverData: (message: string, stats?: unknown) => void,
+  setGameOverData: (message: string, stats?: FinalStats) => void,
 ) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -82,12 +83,12 @@ export function useSuspectVerdict(
     dispatchErrorFeedback: false,
     onSuccess: (data, request) => {
       if (activeScope.current !== request.scope) return;
-      const remaining = data.management_trust;
+      const remaining = data.status === 'success' ? undefined : data.management_trust;
       if (remaining !== undefined) {
         queryClient.setQueryData<GameRoom>(['gameRoom', request.scope.inviteCode], old => old && ({
           ...old,
           management_trust: Math.min(old.management_trust ?? 100, remaining),
-          ...(remaining === 0 ? { status: 'failed', final_stats: data.stats } : {}),
+          ...(data.status === 'failed_final' && remaining === 0 ? { status: 'failed', final_stats: data.stats } : {}),
         }));
       }
       if (data.status === 'failed') {
@@ -103,6 +104,7 @@ export function useSuspectVerdict(
     onError: (error, request) => {
       if (activeScope.current === request.scope) {
         setState(previous => ({ ...previous, feedback: { type: 'error', message: error.message } }));
+        if (error instanceof InvalidPayload) refresh();
       }
     },
     onSettled: (_data, _error, request) => {

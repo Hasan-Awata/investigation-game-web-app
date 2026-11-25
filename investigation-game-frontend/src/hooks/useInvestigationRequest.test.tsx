@@ -19,7 +19,7 @@ const room: GameRoom = {
     { id: 11, title: 'Sample report', request_type: 'dna_test' },
   ],
 };
-const approved: InvestigationRequestResponse = { status: 'success', message: 'Approved', request_id: 10, unlocked_evidence: [], unlocked_levels: [] };
+const approved: InvestigationRequestResponse = { status: 'success', message: 'Approved', management_trust: 100, request_id: 10, unlocked_evidence: [], unlocked_levels: [] };
 
 function setup(initialRoom = room) {
   const client = new QueryClient();

@@ -68,7 +68,7 @@ vi.mock('./tabs/Campaign/CampaignTab', () => ({
 
 const room: GameRoom = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
 const evidence: Evidence = {
-  id: 7, case_id: 1, title: 'Recovered recording', evidence_type: 'audio', is_initial: true, is_vital_for_conviction: false,
+  id: 7, case_id: 1, title: 'Recovered recording', evidence_type: 'audio', is_initial: true,
 };
 const character: Character = { id: 9, case_id: 1, name: 'Avery', is_initial: true, default_status: 'alive' };
 const noop = () => undefined;

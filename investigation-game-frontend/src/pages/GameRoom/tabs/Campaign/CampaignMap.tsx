@@ -10,7 +10,7 @@ interface CampaignMapProps {
   zones: Zone[];
   unlockedLevelIds: Set<number>;
   onEnterZone: (zoneId: number) => void;
-  mapImageUrl?: string;
+  mapImageUrl?: string | null;
 }
 
 type ZonePinType = LevelPresentationType | 'mixed';

@@ -1,6 +1,6 @@
 import type { NotificationIconName } from '@/components/notificationIcons';
 import { createContext, useContext } from 'react';
-import type { GameRoom, Evidence, Character } from '../types';
+import type { GameRoom, Evidence, Character, FinalStats } from '../types';
 
 export interface ToastNotification {
   id: string;
@@ -29,7 +29,7 @@ export interface RoomUIState {
   globalFeedback: GlobalFeedback | null;
   markEvidenceAsViewed: (id: number) => void;
   markCharacterAsViewed: (id: number) => void;
-  setGameOverData: (message: string, stats?: unknown) => void;
+  setGameOverData: (message: string, stats?: FinalStats) => void;
   addGlobalToast: (toast: Omit<ToastNotification, 'id'>) => void;
   setGlobalFeedback: (feedback: GlobalFeedback | null) => void;
 }

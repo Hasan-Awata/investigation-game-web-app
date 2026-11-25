@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
-import type { GameCase, Zone, Level } from '@/types';
+import type { Zone, Level } from '@/types';
+import type { AdminCase } from '@/services/adminContract';
 
 export interface AdminContextState {
   caseId: string;
@@ -9,8 +10,8 @@ export interface AdminContextState {
   setZoneId: (id: string) => void;
   setLevelId: (id: string) => void;
 
-  cases: GameCase[];
-  selectedCase: GameCase | undefined;
+  cases: AdminCase[];
+  selectedCase: AdminCase | undefined;
   availableZones: Zone[];
   selectedZone: Zone | undefined;
   availableLevels: Level[];

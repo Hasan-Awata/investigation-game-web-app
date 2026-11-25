@@ -6,7 +6,7 @@ import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import { serializeFormData } from '@/pages/Admin/utils/serializeFormData';
 import { buildNodeFormData } from '@/pages/Admin/utils/questionUtils';
 import { useConfirm } from '@/pages/Admin/components/AdminUI/ConfirmContext';
-import type { Question, Choice } from '@/types';
+import type { AdminQuestion as Question, AdminChoice as Choice } from '@/types';
 import type { DraftChoice } from '@/pages/Admin/forms/Shared/ChoiceEditorCard';
 import toast from 'react-hot-toast';
 import type { ValidationErrors } from '@/utils/Result';

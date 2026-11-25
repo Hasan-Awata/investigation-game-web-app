@@ -23,8 +23,9 @@ class UpdateQuestionRequest extends FormRequest
         return [
             ...$this->questionRules(),
             'level_id' => [
+                'bail',
                 'required',
-                'integer',
+                $this->wireInteger(1),
                 Rule::exists('levels', 'id')->where(fn (Builder $query) => $query->whereIn(
                     'zone_id',
                     Zone::query()->where('case_id', $caseId)->select('id'),

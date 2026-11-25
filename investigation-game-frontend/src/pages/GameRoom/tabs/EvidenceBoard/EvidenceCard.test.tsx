@@ -11,7 +11,6 @@ const evidence = {
   title: 'Witness statement',
   evidence_type: 'testimony',
   is_initial: false,
-  is_vital_for_conviction: false,
   metadata: {},
 } as Evidence;
 

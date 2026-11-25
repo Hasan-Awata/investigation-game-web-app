@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { request, requestBlob } from './request';
 import { importAdminCase, exportAdminCase } from './adminApi';
+import { object, id, optional } from './decode';
 import { failure } from '@/utils/Result';
 beforeEach(() => localStorage.setItem('auth_token', 'test-token'));
 
@@ -10,7 +11,7 @@ afterEach(() => {
 });
 
 describe.each([
-  { name: 'request', send: () => request('/test') },
+  { name: 'request', send: () => request('/test', optional(object({ case_id: id }))) },
   { name: 'requestBlob', send: () => requestBlob('/test') },
   { name: 'importAdminCase', send: () => importAdminCase(new File(['x'], 'bundle.zip'), true) },
   { name: 'exportAdminCase', send: () => exportAdminCase(1) },
@@ -84,8 +85,8 @@ it('keeps JSON and empty successes unchanged', async () => {
     .mockResolvedValueOnce(Response.json({ case_id: 1 }))
     .mockResolvedValueOnce(new Response(null, { status: 204 })));
 
-  expect(await request('/test')).toEqual({ isSuccess: true, value: { case_id: 1 } });
-  expect(await request('/test')).toEqual({ isSuccess: true, value: null });
+  expect(await request('/test', optional(object({ case_id: id })))).toEqual({ isSuccess: true, value: { case_id: 1 } });
+  expect(await request('/test', optional(object({ case_id: id })))).toEqual({ isSuccess: true, value: undefined });
 });
 
 it('still returns a downloadable blob', async () => {
@@ -104,7 +105,7 @@ it.each([
   { body: { retry_after: 'invalid' }, header: 'invalid', expected: undefined },
 ])('handles fallback retry information: $header', async ({ body, header, expected }) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body, { status: 429, headers: { 'Retry-After': header } })));
-  const result = await request('/login');
+  const result = await request('/login', optional(object({ case_id: id })));
   expect(result.isSuccess).toBe(false);
   if (!result.isSuccess) expect(result.retryAfterSeconds).toBe(expected);
 });

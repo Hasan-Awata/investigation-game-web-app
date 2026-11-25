@@ -13,6 +13,7 @@ vi.mock('@/context/RoomContext.shared', () => ({
   useRoomUI: () => ({ setGlobalFeedback: vi.fn(), addGlobalToast: vi.fn() }),
 }));
 
+const resultStats = { time_taken: '1 minute', xp_gained: 0, max_xp: 0, suspects_caught: 0, total_guilty: 0, innocents_accused: 0 };
 const firstRoom: GameRoom = { id: 1, invite_code: 'FIRST', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
 const secondRoom = { ...firstRoom, id: 2, invite_code: 'SECOND' };
 const storageKey = (room = firstRoom) => `room_${room.invite_code}_guilty_characters`;
@@ -22,7 +23,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   vi.mocked(submitSuspectVerdict).mockReset();
-  vi.mocked(submitSuspectVerdict).mockResolvedValue(success({ status: 'success', message: 'Closed' }));
+  vi.mocked(submitSuspectVerdict).mockResolvedValue(success({ status: 'success', stats: resultStats, message: 'Closed' }));
 });
 
 function setup(room = firstRoom) {
@@ -109,18 +110,18 @@ it('locks duplicate submission synchronously and snapshots same-tick selections'
 
 it.each(['transport', 'assessment'])('retains selection after %s failure and permits acknowledgment and retry', async kind => {
   vi.mocked(submitSuspectVerdict).mockResolvedValueOnce(kind === 'transport'
-    ? failure('Rejected') : success({ status: 'failed', message: 'Rejected' }));
+    ? failure('Rejected') : success({ status: 'failed', management_trust: 75, trust_loss: 25, message: 'Rejected' }));
   const hook = setup();
   act(() => { hook.result.current.handleCharacterDrop(3, 'guilty'); hook.result.current.submitVerdict(); });
-  await waitFor(() => expect(hook.result.current.feedback?.message).toBe('Rejected'));
+  await waitFor(() => expect(hook.result.current.feedback?.message).toBe(kind === 'transport' ? 'Rejected' : 'Rejected gameRoom.trustLoss.verdict'));
   expect(hook.result.current.isSubmitting).toBe(false);
   expect(hook.gameOver).not.toHaveBeenCalled();
   expect(hook.result.current.characterOrder.guilty).toEqual([3]);
   act(() => hook.result.current.clearFeedback());
   expect(hook.result.current.feedback).toBeNull();
-  await waitFor(() => expect(hook.refresh).toHaveBeenCalled());
+  if (kind === 'assessment') await waitFor(() => expect(hook.refresh).toHaveBeenCalled());
   act(() => hook.result.current.submitVerdict());
-  await waitFor(() => expect(hook.gameOver).toHaveBeenCalledWith('Closed', undefined));
+  await waitFor(() => expect(hook.gameOver).toHaveBeenCalledWith('Closed', resultStats));
 });
 
 it('cleans only the originating room on success without repersisting cleared IDs', async () => {
@@ -163,14 +164,14 @@ it.each(['success', 'failure'])('ignores a late %s after switching rooms while t
   act(() => hook.result.current.submitVerdict());
   await waitFor(() => expect(submitSuspectVerdict).toHaveBeenCalledWith(2, [9]));
   await act(async () => oldResponse.resolve(kind === 'success'
-    ? success({ status: 'success', message: 'Old result' }) : failure('Old error')));
+    ? success({ status: 'success', stats: resultStats, message: 'Old result' }) : failure('Old error')));
   expect(hook.result.current.isSubmitting).toBe(true);
   expect(hook.result.current.feedback).toBeNull();
   expect(hook.gameOver).not.toHaveBeenCalled();
   expect(hook.refresh).not.toHaveBeenCalled();
   expect(sessionStorage.getItem(storageKey(secondRoom))).toBe('[9]');
-  await act(async () => newResponse.resolve(success({ status: 'success', message: 'New result' })));
-  expect(hook.gameOver).toHaveBeenCalledExactlyOnceWith('New result', undefined);
+  await act(async () => newResponse.resolve(success({ status: 'success', stats: resultStats, message: 'New result' })));
+  expect(hook.gameOver).toHaveBeenCalledExactlyOnceWith('New result', resultStats);
 });
 
 it('ignores a response after unmount', async () => {
@@ -180,7 +181,7 @@ it('ignores a response after unmount', async () => {
   act(() => hook.result.current.submitVerdict());
   await waitFor(() => expect(submitSuspectVerdict).toHaveBeenCalledOnce());
   hook.unmount();
-  await act(async () => response.resolve(success({ status: 'success', message: 'Closed' })));
+  await act(async () => response.resolve(success({ status: 'success', stats: resultStats, message: 'Closed' })));
   expect(hook.gameOver).not.toHaveBeenCalled();
   expect(hook.refresh).not.toHaveBeenCalled();
 });

@@ -4,6 +4,7 @@ import { useGameMutation } from './useGameMutation';
 import { getLocalUser } from '@/utils/userState';
 import type { Choice, RoomVote } from '@/types';
 import { clearVote, startEncounterGroup, joinEncounterGroup, lockVote } from '@/services/api';
+import { InvalidPayload } from '@/services/decode';
 
 export type { ToastNotification, GlobalFeedback } from '@/context/RoomContext';
 
@@ -23,21 +24,28 @@ export function useInvestigationPhase() {
     return votes;
   }, [activeGroup?.votes, currentUser?.id]);
 
+  const recover = (error: Error) => {
+    if (error instanceof InvalidPayload) void refreshRoomData();
+  };
   const voteMutation = useGameMutation({
     mutationFn: ({ questionId, choiceId }: { questionId: number; choiceId: number }) => lockVote(roomId, questionId, choiceId),
     onSuccess: refreshRoomData,
+    onError: recover,
   });
   const clearMutation = useGameMutation({
     mutationFn: (questionId: number) => clearVote(roomId, questionId),
     onSuccess: refreshRoomData,
+    onError: recover,
   });
   const startMutation = useGameMutation({
     mutationFn: (levelId: number) => startEncounterGroup(roomId, levelId),
     onSuccess: refreshRoomData,
+    onError: recover,
   });
   const joinMutation = useGameMutation({
     mutationFn: (groupId: number) => joinEncounterGroup(roomId, groupId),
     onSuccess: refreshRoomData,
+    onError: recover,
   });
 
   const handleSelectChoice = (event: MouseEvent | KeyboardEvent | undefined, questionId: number, choice: Choice, status: string) => {

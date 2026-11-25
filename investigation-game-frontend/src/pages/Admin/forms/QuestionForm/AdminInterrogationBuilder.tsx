@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import NodeBuilderCanvas from './NodeBuilderCanvas';
 import AdminInterrogationForm from './AdminInterrogationForm';
-import type { Question, Choice } from '@/types';
+import type { AdminQuestion as Question, AdminChoice as Choice } from '@/types';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import adminInterrogationBuilder from './AdminInterrogationBuilder.module.css';
 

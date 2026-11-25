@@ -4,7 +4,7 @@ import GameRoom from './GameRoom';
 import type { ConnectionStatus } from 'laravel-echo';
 import type { GameRoom as GameRoomState } from '@/types';
 
-const mocks = vi.hoisted(() => ({ refresh: vi.fn(), patch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ refresh: vi.fn(), patch: vi.fn(), toast: vi.fn() }));
 vi.mock('react-router-dom', () => ({ useParams: () => ({ inviteCode: 'ABC123' }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/hooks/useGameRoom', () => ({ useGameRoom: () => ({
@@ -12,8 +12,11 @@ vi.mock('@/hooks/useGameRoom', () => ({ useGameRoom: () => ({
   refreshRoomData: mocks.refresh, patchRoomData: mocks.patch,
 }) }));
 vi.mock('@/hooks/useViewedItems', () => ({ useViewedItems: () => ({ viewedItems: new Set(), markItemAsViewed: vi.fn() }) }));
+vi.mock('@/hooks/useRoomNotifications', () => ({ useRoomNotifications: () => ({
+  toasts: [], addGlobalToast: mocks.toast, dismiss: vi.fn(), onPauseChange: vi.fn(),
+}) }));
 vi.mock('./GameRoomLayout', () => ({ default: () => null }));
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.removeItem('auth_token'); });
 
 it('refreshes once per visible socket reconnection and removes connection and room listeners', () => {
   let connectionChanged: (status: ConnectionStatus) => void = () => undefined;
@@ -47,6 +50,26 @@ it('refreshes once per visible socket reconnection and removes connection and ro
   expect(new Set(channel.stopListening.mock.calls.map(([event]) => event))).toEqual(new Set(events.keys()));
 });
 
+it('refreshes hidden character changes without announcing a hidden casualty', () => {
+  const events = new Map<string, (event: unknown) => void>();
+  const channel = { listen: (name: string, callback: (event: unknown) => void) => { events.set(name, callback); }, stopListening: vi.fn() };
+  vi.stubGlobal('Echo', {
+    connectionStatus: () => 'connected', connector: { onConnectionChange: () => vi.fn() },
+    private: () => channel, leave: vi.fn(),
+  });
+  const room: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
+  mocks.patch.mockImplementation((update: (state: GameRoomState) => GameRoomState) => update(room));
+  render(<GameRoom />);
+  const empty = { unlocked_levels: [], unlocked_evidences: [], unlocked_location_point_ids: [], character_updates: [] };
+  act(() => events.get('ItemsUnlocked')?.({ ...empty, character_updates: [{ id: 9, status: 'deceased' }] }));
+  act(() => events.get('ItemsUnlocked')?.({ ...empty, refresh_characters: true }));
+  expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  expect(mocks.toast).not.toHaveBeenCalled();
+  act(() => events.get('ItemsUnlocked')?.({ ...empty, character_updates: [{ id: 9, status: 'deceased', is_unlocked: true }] }));
+  expect(mocks.refresh).toHaveBeenCalledTimes(3);
+  expect(mocks.toast.mock.calls.map(([toast]) => toast.icon)).toEqual(['personOfInterest', 'casualtyIdentified']);
+});
+
 it('merges request approvals idempotently and refreshes request availability when a level is discovered', () => {
   const events = new Map<string, (event: unknown) => void>();
   const channel = { listen: vi.fn((name: string, callback: (event: unknown) => void) => { events.set(name, callback); }), stopListening: vi.fn() };
@@ -57,12 +80,22 @@ it('merges request approvals idempotently and refreshes request availability whe
   let state: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
   mocks.patch.mockImplementation((update: (room: GameRoomState) => GameRoomState) => { state = update(state); });
   render(<GameRoom />);
-  const approval = { request_id: 10, filed_request: { id: 4, request_type: 'search_warrant', evidence_ids: [1, 2], character_ids: [], created_at: new Date().toISOString() } };
+  const approval = { request_id: 10, filed_request: { id: 4, room_id: 1, request_type: 'search_warrant', evidence_ids: [1, 2], character_ids: [], created_at: new Date().toISOString() } };
   act(() => { events.get('RequestFiled')?.(approval); events.get('RequestFiled')?.(approval); });
   expect(state.completed_requests).toEqual([{ id: 10 }]);
   expect(state.filed_requests).toHaveLength(1);
   expect(mocks.refresh).toHaveBeenCalledOnce();
-  act(() => events.get('ItemsUnlocked')?.({ unlocked_levels: [{ id: 5 }] }));
+  act(() => events.get('ItemsUnlocked')?.({ unlocked_levels: [{ id: 5 }], unlocked_evidences: [], character_updates: [], unlocked_location_point_ids: [] }));
   expect(state.unlocked_levels?.map(level => level.id)).toEqual([5]);
   expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  const stable = state;
+  act(() => events.get('ItemsUnlocked')?.({
+    unlocked_levels: [{ id: 6 }], unlocked_evidences: [],
+    character_updates: [{ id: 9, status: 'unexpected' }], unlocked_location_point_ids: [],
+  }));
+  expect(state).toBe(stable);
+  expect(mocks.refresh).toHaveBeenCalledTimes(3);
+  localStorage.setItem('auth_token', 'another-session');
+  act(() => events.get('RoomParticipantRemoved')?.({ room_id: 1 }));
+  expect(mocks.refresh).toHaveBeenCalledTimes(3);
 });

@@ -1,66 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GlobalFeedback, ToastNotification } from '@/context/RoomContext.shared';
-import type { Character, EncounterGroup, Evidence, FiledRequest, FinalStats, GameRoom, Level, RoomInspection, RoomQuestionResolution, RoomVote } from '@/types';
+import type { EncounterGroup, FinalStats, GameRoom } from '@/types';
+import { InvalidPayload, type Decoder } from '@/services/decode';
+import { roomEvents } from '@/services/roomContract';
+import { getToken } from '@/services/request';
 import { patchArray } from '@/utils/parsers';
-
-interface LevelTransitionedPayload {
-  message: string;
-  status: string;
-  stats?: FinalStats;
-  room_patch?: {
-    status?: string;
-    completed_levels?: Level[];
-  };
-}
-
-interface VoteLockedInPayload {
-  vote: RoomVote;
-}
-
-interface EncounterGroupUpdatedPayload {
-  group_id: number;
-  room_id: number;
-  level_id: number;
-  creator_user_id: number;
-  status: EncounterGroup['status'];
-  current_question_id: number | null;
-  finalizes_at: string | null;
-  members: NonNullable<EncounterGroup['members']>;
-  votes: RoomVote[];
-  required_voter_ids: number[];
-  tally: Record<number, number>;
-  resolution: RoomQuestionResolution | null;
-}
-
-interface CharacterUpdatePayload extends Partial<Character> {
-  character_id?: number;
-  status?: string;
-  is_unlocked?: boolean;
-}
-
-interface ItemsUnlockedPayload {
-  unlocked_evidences?: Evidence[];
-  unlocked_levels?: Level[];
-  character_updates?: CharacterUpdatePayload[];
-  unlocked_location_point_ids?: number[];
-}
-
-interface HostMigratedPayload {
-  room_id: number;
-  new_host_id: number;
-  new_host_name: string;
-  message: string;
-}
-
-interface LocationInspectedPayload {
-  inspection: RoomInspection;
-}
-
-interface RequestFiledPayload {
-  request_id: number;
-  filed_request: FiledRequest;
-}
 
 interface RoomRealtimeOptions {
   roomId: GameRoom['id'] | undefined;
@@ -99,20 +44,34 @@ export function useRoomRealtime({
     if (!roomId || !channelName || !window.Echo) return;
 
     const echo = window.Echo;
+    const token = getToken();
+    let active = true;
+    const isCurrentSession = () => active && token === getToken();
     let previousStatus = echo.connectionStatus();
     const unsubscribeConnection = echo.connector.onConnectionChange(status => {
       const reconnected = status === 'connected' && previousStatus !== 'connected';
       previousStatus = status;
-      if (reconnected && document.visibilityState === 'visible') void refreshRoomData();
+      if (reconnected && isCurrentSession() && document.visibilityState === 'visible') void refreshRoomData();
     });
     const channel = echo.private(channelName);
 
+    function listen<T>(name: string, decode: Decoder<T>, handle: (payload: T) => void) {
+      channel.listen(name, (raw: unknown) => {
+        if (!isCurrentSession()) return;
+        let payload: T;
+        try {
+          payload = decode(raw);
+        } catch (error) {
+          if (!(error instanceof InvalidPayload)) throw error;
+          void refreshRoomData();
+          return;
+        }
+        handle(payload);
+      });
+    }
+
     let announcedTrust = 101;
-    channel.listen('ManagementTrustChanged', (event: {
-      management_trust: number;
-      trust_loss: number;
-      reason: 'encounter' | 'request' | 'verdict';
-    }) => {
+    listen('ManagementTrustChanged', roomEvents.ManagementTrustChanged, event => {
       let isStale = false;
       patchRoomData(oldRoom => {
         isStale = event.management_trust > (oldRoom.management_trust ?? 100);
@@ -131,7 +90,11 @@ export function useRoomRealtime({
       });
     });
 
-    channel.listen('LevelTransitioned', (e: LevelTransitionedPayload) => {
+    listen('LevelTransitioned', roomEvents.LevelTransitioned, e => {
+      if (e.room_id !== roomId || e.room_patch.status !== e.status) {
+        void refreshRoomData();
+        return;
+      }
       if (e.message) {
         if (e.status === 'active') {
           setGlobalFeedback({
@@ -141,27 +104,23 @@ export function useRoomRealtime({
           });
           scheduleTimeout(() => setGlobalFeedback(null), 4000);
         } else {
-          setGameOverDataRef.current(e.message, e.stats);
+          setGameOverDataRef.current(e.message, e.stats ?? undefined);
         }
       }
 
       patchRoomData((oldRoom: GameRoom) => {
-        const updatedCompletedLevels = e.room_patch?.completed_levels
-          ? patchArray(oldRoom.completed_levels, e.room_patch.completed_levels)
-          : oldRoom.completed_levels;
-
         return {
           ...oldRoom,
-          status: oldRoom.status === 'active' ? (e.room_patch?.status ?? oldRoom.status) : oldRoom.status,
-          final_stats: e.stats ?? oldRoom.final_stats,
-          completed_levels: updatedCompletedLevels
+          status: oldRoom.status === 'active' ? e.status : oldRoom.status,
+          final_stats: oldRoom.final_stats ?? e.stats,
+          completed_levels: patchArray(oldRoom.completed_levels, e.room_patch.completed_levels),
         };
       });
       if (e.status !== 'active') void refreshRoomData();
     });
 
-    channel.listen('VoteLockedIn', (e: VoteLockedInPayload) => {
-      if (!e.vote) return;
+    listen('VoteLockedIn', roomEvents.VoteLockedIn, e => {
+      if (e.vote.room_id !== roomId) { void refreshRoomData(); return; }
       patchRoomData((oldRoom: GameRoom) => {
         const newVotes = [...(oldRoom.votes || [])];
         const existingVoteIndex = newVotes.findIndex(v => v.user_id === e.vote.user_id && v.question_id === e.vote.question_id);
@@ -176,19 +135,21 @@ export function useRoomRealtime({
       });
     });
 
-    channel.listen('EncounterGroupUpdated', (event: EncounterGroupUpdatedPayload) => {
-      if (event.room_id !== roomId || !event.status || !Array.isArray(event.members) || !Array.isArray(event.required_voter_ids)) {
+    listen('EncounterGroupUpdated', roomEvents.EncounterGroupUpdated, event => {
+      if (event.room_id !== roomId
+          || event.votes.some(vote => vote.room_id !== roomId || vote.encounter_group_id !== event.group_id)
+          || (event.resolution && (event.resolution.room_id !== roomId || event.resolution.encounter_group_id !== event.group_id))) {
         void refreshRoomData();
         return;
       }
-      const resolution = event.resolution;
+      const { group_id: id, resolution, ...fields } = event;
       let currentQuestionChanged = false;
       patchRoomData((oldRoom: GameRoom) => {
         const groups = [...(oldRoom.encounter_groups ?? [])];
         const index = groups.findIndex(group => group.id === event.group_id);
         const previous = index >= 0 ? groups[index] : undefined;
         currentQuestionChanged = event.current_question_id !== previous?.current_question_id;
-        const updated: EncounterGroup = { ...previous, ...event, id: event.group_id };
+        const updated: EncounterGroup = { ...previous, ...fields, id };
         if (index >= 0) groups[index] = updated;
         else groups.push(updated);
         const resolutions = [...(oldRoom.question_resolutions ?? [])];
@@ -202,158 +163,127 @@ export function useRoomRealtime({
       if (event.status !== 'active' || currentQuestionChanged) void refreshRoomData();
     });
 
-    channel.listen('ItemsUnlocked', (e: ItemsUnlockedPayload) => {
+    listen('ItemsUnlocked', roomEvents.ItemsUnlocked, event => {
+      const { character_updates: updates, unlocked_evidences, unlocked_levels, unlocked_location_point_ids } = event;
       let requiresRefresh = Boolean(
-        e.unlocked_levels?.length || e.unlocked_evidences?.length || e.unlocked_location_point_ids?.length,
+        unlocked_levels.length || unlocked_evidences.length || unlocked_location_point_ids.length || event.refresh_characters,
       );
-
-      patchRoomData((oldRoom: GameRoom) => {
-        const updatedCharacters = [...(oldRoom.accumulated_characters || [])];
-
-        if (e.character_updates && e.character_updates.length > 0) {
-          e.character_updates.forEach(update => {
-            const targetId = Number(update.id ?? update.character_id);
-
-            // A partial update we cannot place (no id, or an unknown character
-            // shipped without a name) must not fabricate a phantom card.
-            if (!targetId) {
-              requiresRefresh = true;
-              return;
-            }
-
-            const index = updatedCharacters.findIndex(c => c.id === targetId);
-
-            if (index !== -1) {
-              // Overlay the sanitized update (no answer key) onto the known character.
-              updatedCharacters[index] = {
-                ...updatedCharacters[index],
-                ...update,
-                id: targetId,
-                current_status: update.status ?? updatedCharacters[index].current_status,
-              };
-            } else if (update.name) {
-              // Newly discovered person of interest shipped as a full object.
-              updatedCharacters.push({ ...update, id: targetId } as Character);
-            } else {
-              requiresRefresh = true;
-            }
-
-            if (update.is_unlocked) {
-              addGlobalToastRef.current({
-                type: 'character',
-                title: tRef.current('pages.gameRoom.hooks.phase.personOfInterest'),
-                message: tRef.current('pages.gameRoom.hooks.phase.personOfInterestMsg'),
-                icon: 'personOfInterest'
-              });
-            }
-            if (update.status === 'deceased') {
-              addGlobalToastRef.current({
-                type: 'system',
-                title: tRef.current('pages.gameRoom.hooks.phase.casualtyIdentified', 'Critical Update'),
-                message: tRef.current('pages.gameRoom.hooks.phase.casualtyIdentifiedMsg', 'A person of interest has been confirmed deceased.'),
-                icon: 'casualtyIdentified'
-              });
-            }
-          });
+      let wrongCase = false;
+      let known = new Set<number>();
+      patchRoomData(oldRoom => {
+        const characters = oldRoom.accumulated_characters ?? [];
+        known = new Set(characters.map(character => character.id));
+        wrongCase = unlocked_evidences.some(evidence => evidence.case_id !== oldRoom.case_id);
+        if (wrongCase || updates.some(update => !known.has(update.id) || update.is_unlocked === false)) {
+          requiresRefresh = true;
+          return oldRoom;
         }
-
-        if (e.unlocked_evidences && e.unlocked_evidences.length > 0) {
-          addGlobalToastRef.current({
-            type: 'evidence',
-            title: tRef.current('pages.gameRoom.hooks.phase.evidenceRecovered'),
-            message: tRef.current('pages.gameRoom.hooks.phase.evidenceRecoveredMsg', { count: e.unlocked_evidences.length }),
-            icon: 'evidenceRecovered'
-          });
-        }
-
-        if (e.unlocked_levels && e.unlocked_levels.length > 0) {
-          addGlobalToastRef.current({
-            type: 'level',
-            title: tRef.current('pages.gameRoom.hooks.phase.phaseUnlocked'),
-            message: tRef.current('pages.gameRoom.hooks.phase.phaseUnlockedMsg'),
-            icon: 'phaseUnlocked'
-          });
-        }
-
+        const byId = new Map(updates.map(update => [update.id, update]));
         return {
           ...oldRoom,
-          available_location_point_ids: Array.from(new Set([...(oldRoom.available_location_point_ids ?? []), ...(e.unlocked_location_point_ids ?? [])])),
-          unlocked_evidences: patchArray(oldRoom.unlocked_evidences, e.unlocked_evidences),
-          accumulated_evidences: patchArray(oldRoom.accumulated_evidences, e.unlocked_evidences),
-
-          unlocked_levels: patchArray(oldRoom.unlocked_levels, e.unlocked_levels),
-
-          accumulated_characters: updatedCharacters,
-
+          available_location_point_ids: Array.from(new Set([...(oldRoom.available_location_point_ids ?? []), ...unlocked_location_point_ids])),
+          accumulated_evidences: patchArray(oldRoom.accumulated_evidences, unlocked_evidences),
+          unlocked_levels: patchArray(oldRoom.unlocked_levels, unlocked_levels),
+          accumulated_characters: characters.map(character => {
+            const status = byId.get(character.id)?.status;
+            return status === undefined ? character : { ...character, current_status: status };
+          }),
         };
       });
-
-      if (requiresRefresh) {
-        void refreshRoomData();
+      if (requiresRefresh) void refreshRoomData();
+      if (wrongCase) return;
+      for (const update of updates) {
+        if (update.is_unlocked === false || (!known.has(update.id) && update.is_unlocked !== true)) continue;
+        if (update.is_unlocked) {
+          addGlobalToastRef.current({
+            type: 'character', title: tRef.current('pages.gameRoom.hooks.phase.personOfInterest'),
+            message: tRef.current('pages.gameRoom.hooks.phase.personOfInterestMsg'), icon: 'personOfInterest',
+          });
+        }
+        if (update.status === 'deceased') {
+          addGlobalToastRef.current({
+            type: 'system', title: tRef.current('pages.gameRoom.hooks.phase.casualtyIdentified', 'Critical Update'),
+            message: tRef.current('pages.gameRoom.hooks.phase.casualtyIdentifiedMsg', 'A person of interest has been confirmed deceased.'),
+            icon: 'casualtyIdentified',
+          });
+        }
+      }
+      if (unlocked_evidences.length) {
+        addGlobalToastRef.current({
+          type: 'evidence', title: tRef.current('pages.gameRoom.hooks.phase.evidenceRecovered'), icon: 'evidenceRecovered',
+          message: tRef.current('pages.gameRoom.hooks.phase.evidenceRecoveredMsg', { count: unlocked_evidences.length }),
+        });
+      }
+      if (unlocked_levels.length) {
+        addGlobalToastRef.current({
+          type: 'level', title: tRef.current('pages.gameRoom.hooks.phase.phaseUnlocked'),
+          message: tRef.current('pages.gameRoom.hooks.phase.phaseUnlockedMsg'), icon: 'phaseUnlocked',
+        });
       }
     });
 
-    channel.listen('LocationInspected', (e: LocationInspectedPayload) => {
+    listen('LocationInspected', roomEvents.LocationInspected, e => {
+      if (e.inspection.room_id !== roomId) { void refreshRoomData(); return; }
       patchRoomData((oldRoom: GameRoom) => {
         // Idempotent: the inspecting client already has an optimistic copy, so
         // dedupe by choice_id rather than blindly appending.
         const others = (oldRoom.inspections || []).filter(
-          (i: RoomInspection) => i.choice_id !== e.inspection.choice_id
+          i => i.choice_id !== e.inspection.choice_id
         );
         return { ...oldRoom, inspections: [...others, e.inspection] };
       });
       if (!e.inspection.is_dead_end) void refreshRoomData();
     });
 
-    channel.listen('RequestFiled', (e: RequestFiledPayload) => {
+    listen('RequestFiled', roomEvents.RequestFiled, e => {
+      const { room_id: eventRoomId, ...filedRequest } = e.filed_request;
+      if (eventRoomId !== roomId) { void refreshRoomData(); return; }
       let newlyCompleted = false;
       patchRoomData((oldRoom: GameRoom) => {
         // Events may be delivered more than once or race the response/snapshot.
         const existing = (oldRoom.filed_requests || []).filter(
-          (req) => Number(req.id) !== Number(e.filed_request.id)
+          (req) => req.id !== filedRequest.id
         );
-        newlyCompleted = !oldRoom.completed_requests?.some(request => Number(request.id) === Number(e.request_id));
+        newlyCompleted = !oldRoom.completed_requests?.some(request => request.id === e.request_id);
 
         return {
-          ...oldRoom, filed_requests: [e.filed_request, ...existing],
+          ...oldRoom, filed_requests: [filedRequest, ...existing],
           completed_requests: patchArray(oldRoom.completed_requests, [{ id: e.request_id }]),
         };
       });
       if (newlyCompleted) void refreshRoomData();
     });
 
-    channel.listen('RoomParticipantRemoved', () => { void refreshRoomData(); });
+    listen('RoomParticipantRemoved', roomEvents.RoomParticipantRemoved, () => { void refreshRoomData(); });
 
-    channel.listen('HostMigrated', (e: HostMigratedPayload) => {
+    listen('HostMigrated', roomEvents.HostMigrated, e => {
+      if (e.room_id !== roomId) { void refreshRoomData(); return; }
+      let placementFailed = false;
+      patchRoomData(room => {
+        if (room.host_user_id === e.new_host_id) return room;
+        if (!room.users?.some(user => user.user_id === e.new_host_id)) {
+          placementFailed = true;
+          return room;
+        }
+        return {
+          ...room,
+          host_user_id: e.new_host_id,
+          users: room.users.filter(user => user.user_id !== room.host_user_id)
+            .map(user => user.user_id === e.new_host_id ? { ...user, role: 'host' } : user),
+        };
+      });
+      if (placementFailed) { void refreshRoomData(); return; }
       setGlobalFeedback({
         type: 'success',
         title: tRef.current('pages.gameRoom.departmentUpdate', 'Department Update'),
         message: e.message
       });
 
-      patchRoomData((oldRoom: GameRoom) => {
-        const oldHostId = oldRoom.host_user_id;
-
-        const updatedUsers = oldRoom.users
-          ?.filter(u => u.user_id !== oldHostId)
-          .map(u => {
-            if (u.user_id === e.new_host_id) {
-              return { ...u, role: 'host' as const };
-            }
-            return u;
-          });
-
-        return {
-          ...oldRoom,
-          host_user_id: e.new_host_id,
-          users: updatedUsers
-        };
-      });
-
       scheduleTimeout(() => setGlobalFeedback(null), 5000);
     });
 
     return () => {
+      active = false;
       unsubscribeConnection();
       channel.stopListening('ManagementTrustChanged');
       channel.stopListening('LevelTransitioned');

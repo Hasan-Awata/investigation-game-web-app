@@ -1,20 +1,7 @@
-/**
- * Small pure helpers for defensively reading values that cross the API boundary.
- *
- * The backend hands back error shapes that are inconsistent by design of
- * accident -- a bare string, a Laravel `ErrorBag` (`{ message: {...} }`),
- * an `Error` instance, or an already-extracted field. These helpers make the
- * consumers (`useGameMutation`, the realtime `channel.listen` handlers)
- * independent of that shape.
- */
-
-/** Shape of the error envelopes the API layer rejects with. */
-type MaybeStringable = { message?: unknown };
-
 /** Reads a `message` off a value without trusting its type. */
 const readMessage = (val: unknown): unknown => {
-  if (val === null || typeof val !== 'object') return undefined;
-  return (val as MaybeStringable).message;
+  if (val === null || typeof val !== 'object' || !('message' in val)) return undefined;
+  return val.message;
 };
 
 /**
@@ -40,12 +27,6 @@ export const getSafeString = (val: unknown, fallback: string): string => {
 /**
  * Merges a realtime patch payload into an existing collection.
  *
- * Used by the `channel.listen('ItemsUnlocked' | 'LevelTransitioned')`
- * handlers in `GameRoom`, which receive only the *changed* rows but must
- * return the whole array to the state updater -- a partial payload is not a
- * replacement for the collection.
- *
- * Semantics preserved from the original inline implementation:
  *   - existing entries keep their original position and take the new value,
  *   - unknown entries are appended in payload order,
  *   - duplicate ids within the payload collapse to the last one.

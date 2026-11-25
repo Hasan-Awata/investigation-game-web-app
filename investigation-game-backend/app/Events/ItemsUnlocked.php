@@ -4,12 +4,12 @@ namespace App\Events;
 
 use App\Models\Evidence;
 use App\Models\GameRoom;
-use Illuminate\Broadcasting\InteractsWithSockets;
 use App\Support\RoomBroadcastChannels;
+use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Database\Eloquent\Collection;
 
 class ItemsUnlocked implements ShouldBroadcastNow
 {
@@ -20,7 +20,8 @@ class ItemsUnlocked implements ShouldBroadcastNow
         public readonly ?Collection $unlockedEvidences = null,
         public readonly ?Collection $unlockedLevels = null,
         public readonly ?array $characterUpdates = null,
-        public readonly ?array $unlockedLocationPointIds = null
+        public readonly ?array $unlockedLocationPointIds = null,
+        public readonly bool $refreshCharacters = false,
     ) {}
 
     public function broadcastOn(): array
@@ -30,6 +31,14 @@ class ItemsUnlocked implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
+        $updates = $this->characterUpdates ?? [];
+        $visible = $updates === [] ? [] : $this->room->unlockedCharacters()
+            ->where('characters.case_id', $this->room->case_id)
+            ->whereIn('characters.id', array_column($updates, 'id'))
+            ->pluck('characters.id')->flip()->all();
+        $releasedUpdates = array_values(array_filter($updates, fn ($update) => isset($visible[$update['id']])));
+        $refresh = $this->refreshCharacters || count($releasedUpdates) !== count($updates);
+
         // Evidences are stripped of the conviction flag so the realtime
         // payload stays identical to the sanitized REST room payload.
         return [
@@ -40,8 +49,9 @@ class ItemsUnlocked implements ShouldBroadcastNow
                     ->toArray()
                 : [],
             'unlocked_levels' => $this->unlockedLevels ? $this->unlockedLevels->toArray() : [],
-            'character_updates' => $this->characterUpdates ?? [],
+            'character_updates' => $releasedUpdates,
             'unlocked_location_point_ids' => $this->unlockedLocationPointIds ?? [],
+            ...($refresh ? ['refresh_characters' => true] : []),
         ];
     }
 }

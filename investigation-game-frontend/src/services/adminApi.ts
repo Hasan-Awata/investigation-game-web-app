@@ -1,21 +1,28 @@
 import { type Result, success } from '@/utils/Result';
 import { request, requestBlob } from './request';
-import type { GameCase, Zone, Level } from '@/types';
+import { messageResponse } from './accountContract';
+import { adminCase, adminLevel, adminZone, importResponse } from './adminContract';
+import { list, object, type Decoder } from './decode';
+import { reference } from './roomContract';
 
-const adminRequest = async <T>(endpoint: string, options: RequestInit): Promise<Result<T>> => {
-  return request<T>(`/admin${endpoint}`, options);
+const adminRequest = <T>(endpoint: string, decode: Decoder<T>, options: RequestInit) =>
+  request(`/admin${endpoint}`, decode, options);
+
+const entityWrite = (key: string) => (value: unknown) => {
+  object({ [key]: reference })(value);
+  return messageResponse(value);
 };
 
 // ==========================================
 // CASES
 // ==========================================
-export const fetchAdminCases = async (): Promise<Result<GameCase[]>> => {
-  const result = await adminRequest<{ cases: GameCase[] }>('/cases', { method: 'GET' });
+export const fetchAdminCases = async () => {
+  const result = await adminRequest('/cases', object({ cases: list(adminCase) }), { method: 'GET' });
   return result.isSuccess ? success(result.value.cases) : result;
 };
-export const createAdminCase = (fd: FormData) => adminRequest('/cases', { method: 'POST', body: fd });
-export const updateAdminCase = (id: number, fd: FormData) => { fd.append('_method', 'PUT'); return adminRequest(`/cases/${id}`, { method: 'POST', body: fd }); };
-export const deleteAdminCase = (id: number) => adminRequest(`/cases/${id}`, { method: 'DELETE' });
+export const createAdminCase = (fd: FormData) => adminRequest('/cases', entityWrite('case'), { method: 'POST', body: fd });
+export const updateAdminCase = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/cases/${id}`, entityWrite('case'), { method: 'POST', body: fd }); };
+export const deleteAdminCase = (id: number) => adminRequest(`/cases/${id}`, messageResponse, { method: 'DELETE' });
 
 /**
  * Import a full case bundle (`case-bundle.zip`) including media. Multipart, so
@@ -25,62 +32,62 @@ export const importAdminCase = (file: File, storeLocally: boolean) => {
   const fd = new FormData();
   fd.append('file', file);
   fd.append('store_locally', storeLocally ? '1' : '0');
-  return adminRequest<{ message: string; case_id: number }>('/cases/import', { method: 'POST', body: fd });
+  return adminRequest('/cases/import', importResponse, { method: 'POST', body: fd });
 };
 
 /**
  * Export a single case (graph + media) as a downloadable ZIP bundle.
  */
-export const exportAdminCase = (id: number): Promise<Result<Blob>> => requestBlob(`/admin/cases/${id}/export`, { method: 'GET' });
+export const exportAdminCase = (id: number): Promise<Result<Blob>> => requestBlob(`/admin/cases/${id}/export`, { method: 'GET' }, type => type === 'application/zip');
 
 // ==========================================
 // ZONES (Formerly Phases)
 // ==========================================
-export const fetchAdminZones = async (caseId: string | number): Promise<Result<Zone[]>> => {
+export const fetchAdminZones = async (caseId: string | number) => {
   if (!caseId) return success([]);
-  return await adminRequest<Zone[]>(`/cases/${caseId}/zones`, { method: 'GET' });
+  return await adminRequest(`/cases/${caseId}/zones`, list(adminZone), { method: 'GET' });
 };
 
-export const createAdminZone = (fd: FormData) => adminRequest('/zones', { method: 'POST', body: fd });
-export const updateAdminZone = (id: number, fd: FormData) => { fd.append('_method', 'PUT'); return adminRequest(`/zones/${id}`, { method: 'POST', body: fd }); };
-export const deleteAdminZone = (id: number) => adminRequest(`/zones/${id}`, { method: 'DELETE' });
+export const createAdminZone = (fd: FormData) => adminRequest('/zones', entityWrite('zone'), { method: 'POST', body: fd });
+export const updateAdminZone = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/zones/${id}`, entityWrite('zone'), { method: 'POST', body: fd }); };
+export const deleteAdminZone = (id: number) => adminRequest(`/zones/${id}`, messageResponse, { method: 'DELETE' });
 
 // ==========================================
 // LEVELS
 // ==========================================
-export const fetchAdminLevels = async (zoneId: string | number): Promise<Result<Level[]>> => {
+export const fetchAdminLevels = async (zoneId: string | number) => {
   if (!zoneId) return success([]);
-  return await adminRequest<Level[]>(`/zones/${zoneId}/levels`, { method: 'GET' });
+  return await adminRequest(`/zones/${zoneId}/levels`, list(adminLevel), { method: 'GET' });
 };
 
-export const createAdminLevel = (fd: FormData) => adminRequest('/levels', { method: 'POST', body: fd });
-export const updateAdminLevel = (id: number, fd: FormData) => { fd.append('_method', 'PUT'); return adminRequest(`/levels/${id}`, { method: 'POST', body: fd }); };
-export const deleteAdminLevel = (id: number) => adminRequest(`/levels/${id}`, { method: 'DELETE' });
+export const createAdminLevel = (fd: FormData) => adminRequest('/levels', entityWrite('level'), { method: 'POST', body: fd });
+export const updateAdminLevel = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/levels/${id}`, entityWrite('level'), { method: 'POST', body: fd }); };
+export const deleteAdminLevel = (id: number) => adminRequest(`/levels/${id}`, messageResponse, { method: 'DELETE' });
 
 // ==========================================
 // QUESTIONS (Nodes, Intercepts, Locations)
 // ==========================================
-export const createAdminQuestion = (fd: FormData) => adminRequest('/questions', { method: 'POST', body: fd });
-export const updateAdminQuestion = (id: number, fd: FormData) => { fd.append('_method', 'PUT'); return adminRequest(`/questions/${id}`, { method: 'POST', body: fd }); };
-export const deleteAdminQuestion = (id: number) => adminRequest(`/questions/${id}`, { method: 'DELETE' });
+export const createAdminQuestion = (fd: FormData) => adminRequest('/questions', entityWrite('question'), { method: 'POST', body: fd });
+export const updateAdminQuestion = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/questions/${id}`, entityWrite('question'), { method: 'POST', body: fd }); };
+export const deleteAdminQuestion = (id: number) => adminRequest(`/questions/${id}`, messageResponse, { method: 'DELETE' });
 
 // ==========================================
 // EVIDENCES
 // ==========================================
-export const createAdminEvidence = (fd: FormData) => adminRequest('/evidences', { method: 'POST', body: fd });
-export const updateAdminEvidence = (id: number, fd: FormData) => { fd.append('_method', 'PUT'); return adminRequest(`/evidences/${id}`, { method: 'POST', body: fd }); };
-export const deleteAdminEvidence = (id: number) => adminRequest(`/evidences/${id}`, { method: 'DELETE' });
+export const createAdminEvidence = (fd: FormData) => adminRequest('/evidences', entityWrite('evidence'), { method: 'POST', body: fd });
+export const updateAdminEvidence = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/evidences/${id}`, entityWrite('evidence'), { method: 'POST', body: fd }); };
+export const deleteAdminEvidence = (id: number) => adminRequest(`/evidences/${id}`, messageResponse, { method: 'DELETE' });
 
 // ==========================================
 // INVESTIGATION REQUESTS (Combos)
 // ==========================================
-export const createAdminInvestigationRequest = (fd: FormData) => adminRequest('/investigation-requests', { method: 'POST', body: fd });
-export const updateAdminInvestigationRequest = (id: number, fd: FormData) => { fd.append('_method', 'PUT'); return adminRequest(`/investigation-requests/${id}`, { method: 'POST', body: fd }); };
-export const deleteAdminInvestigationRequest = (id: number) => adminRequest(`/investigation-requests/${id}`, { method: 'DELETE' });
+export const createAdminInvestigationRequest = (fd: FormData) => adminRequest('/investigation-requests', entityWrite('investigation_request'), { method: 'POST', body: fd });
+export const updateAdminInvestigationRequest = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/investigation-requests/${id}`, entityWrite('investigation_request'), { method: 'POST', body: fd }); };
+export const deleteAdminInvestigationRequest = (id: number) => adminRequest(`/investigation-requests/${id}`, messageResponse, { method: 'DELETE' });
 
 // ==========================================
 // CHARACTERS
 // ==========================================
-export const createAdminCharacter = (fd: FormData) => adminRequest('/characters', { method: 'POST', body: fd });
-export const updateAdminCharacter = (id: number, fd: FormData) => { fd.append('_method', 'PUT'); return adminRequest(`/characters/${id}`, { method: 'POST', body: fd }); };
-export const deleteAdminCharacter = (id: number) => adminRequest(`/characters/${id}`, { method: 'DELETE' });
+export const createAdminCharacter = (fd: FormData) => adminRequest('/characters', entityWrite('character'), { method: 'POST', body: fd });
+export const updateAdminCharacter = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/characters/${id}`, entityWrite('character'), { method: 'POST', body: fd }); };
+export const deleteAdminCharacter = (id: number) => adminRequest(`/characters/${id}`, messageResponse, { method: 'DELETE' });

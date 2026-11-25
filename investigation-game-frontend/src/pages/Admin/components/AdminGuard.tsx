@@ -7,6 +7,7 @@ import LanguageToggle from '@/components/LanguageToggle';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FORBIDDEN_EVENT, getToken, request, type ForbiddenDetail } from '@/services/request';
+import { adminGrantResponse } from '@/services/accountContract';
 import { adminVerificationRequired, clearAdminGrant, getAdminGrant, rememberAdminGrant } from '@/services/adminGrant';
 import { useTranslation } from 'react-i18next';
 import type { FormEvent } from 'react';
@@ -38,7 +39,7 @@ export default function AdminGuard() {
     const token = getToken();
     setPending(true);
     setVerificationError(false);
-    const result = await request<{ grant: string; expires_at: string }>('/admin/session', {
+    const result = await request('/admin/session', adminGrantResponse, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: values.get('password'), code: values.get('code') }),

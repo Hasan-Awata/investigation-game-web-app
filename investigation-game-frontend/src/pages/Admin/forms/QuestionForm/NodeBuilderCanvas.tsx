@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { useAdminContext } from '@/pages/Admin/context/AdminContext.shared';
 import LevelBuilderGuard from '../Shared/LevelBuilderGuard';
-import type { Question, GameCase, Zone, Level } from '@/types';
+import type { Question, Zone, Level } from '@/types';
+import type { AdminCase } from '@/services/adminContract';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import adminDashboard from '../../AdminDashboard.module.css';
 
 interface CanvasContext {
   levelId: string;
-  selectedCase: GameCase | undefined;
+  selectedCase: Pick<AdminCase, 'id' | 'title'> | undefined;
   selectedZone: Zone | undefined;
   selectedLevel: Level | undefined;
   savedNodes: Question[];

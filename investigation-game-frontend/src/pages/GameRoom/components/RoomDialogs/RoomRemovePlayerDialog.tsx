@@ -4,6 +4,7 @@ import PopupDialog from '@/components/PopupDialog';
 import { useRoomData } from '@/context/RoomContext.shared';
 import { useGameMutation } from '@/hooks/useGameMutation';
 import { removeRoomParticipant } from '@/services/api';
+import { InvalidPayload } from '@/services/decode';
 import styles from './RoomRemovePlayerDialog.module.css';
 
 interface RoomRemovePlayerDialogProps {
@@ -14,12 +15,18 @@ interface RoomRemovePlayerDialogProps {
 export default function RoomRemovePlayerDialog({ member, onDismiss }: RoomRemovePlayerDialogProps) {
   const { t } = useTranslation();
   const { room, refreshRoomData } = useRoomData();
+  const refresh = () => {
+    void refreshRoomData().catch(() => console.warn('Could not refresh the room after removing a player.'));
+  };
   const removal = useGameMutation({
     mutationFn: () => removeRoomParticipant(room.id, member.id),
     dispatchErrorFeedback: false,
     onSuccess: () => {
       onDismiss();
-      void refreshRoomData().catch(() => console.warn('Could not refresh the room after removing a player.'));
+      refresh();
+    },
+    onError: error => {
+      if (error instanceof InvalidPayload) refresh();
     },
   });
 

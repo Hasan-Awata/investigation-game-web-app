@@ -2,6 +2,7 @@
 import { type Result, type ValidationErrors, success, failure } from '@/utils/Result';
 import { ENV } from '@/config/env';
 import { clearAdminGrant, getAdminGrant } from './adminGrant';
+import { dictionary, InvalidPayload, isRecord, list, string, type Decoder } from './decode';
 
 const API_BASE_URL = ENV.API_URL;
 
@@ -20,6 +21,31 @@ export interface ForbiddenDetail { endpoint: string; method: string; message: st
 export const FORBIDDEN_EVENT = 'api:forbidden';
 export interface RequestPolicy { public?: boolean }
 
+async function readError(response: Response) {
+  const body: unknown = await response.json().catch(() => undefined);
+  const data = isRecord(body) ? body : {};
+  let errors: ValidationErrors | undefined;
+  if (data.errors !== undefined) {
+    try {
+      errors = dictionary(list(string))(data.errors);
+    } catch (error) {
+      if (!(error instanceof InvalidPayload)) throw error;
+    }
+  }
+  return {
+    message: typeof data.message === 'string' && data.message ? data.message : undefined,
+    errors,
+    retryAfter: data.retry_after,
+  };
+}
+
+const invalidResponse = () => failure(new InvalidPayload().message, undefined, { kind: 'invalid-response' });
+
+function transportFailure(error: unknown, signal?: AbortSignal | null) {
+  const cancelled = signal?.aborted && !(signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError');
+  return failure(error instanceof Error ? error.message : 'Network error', undefined, cancelled ? { kind: 'cancelled' } : undefined);
+}
+
 export const handleUnauthorized = (token = getToken()) => {
   if (!token || token !== getToken()) return;
   localStorage.removeItem('auth_token');
@@ -27,7 +53,7 @@ export const handleUnauthorized = (token = getToken()) => {
   window.dispatchEvent(new CustomEvent('auth:unauthorized'));
 };
 
-export async function request<T>(endpoint: string, options: RequestInit = {}, policy: RequestPolicy = {}): Promise<Result<T>> {
+export async function request<T>(endpoint: string, decode: Decoder<T>, options: RequestInit = {}, policy: RequestPolicy = {}): Promise<Result<T>> {
   const token = getToken();
   const admin = endpoint.startsWith('/admin/') && endpoint !== '/admin/session';
   const grant = admin ? getAdminGrant(token)?.credential : undefined;
@@ -45,20 +71,26 @@ export async function request<T>(endpoint: string, options: RequestInit = {}, po
     if (!response.ok) {
       if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (!policy.public && response.status === 401) handleUnauthorized(token);
-      const data: { message?: string; errors?: ValidationErrors; retry_after?: unknown } = await response.json().catch(() => ({}));
+      const data = await readError(response);
       if (!policy.public && token === getToken() && response.status === 403) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));
-      return failure(data.message || `Operation failed (${response.status}).`, data.errors, { status: response.status, ...retryMetadata(response, data.retry_after) });
+      return failure(data.message || `Operation failed (${response.status}).`, data.errors, { status: response.status, ...retryMetadata(response, data.retryAfter) });
     }
     const text = await response.text();
-    const data = text ? JSON.parse(text) : null;
-    if (!policy.public && token !== getToken()) return failure('Session changed.', undefined, { status: 401 });
-    return success(data as T);
+    if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);
+    if (token !== getToken()) return failure('Session changed.', undefined, { status: 401 });
+    try {
+      const data: unknown = text ? JSON.parse(text) : undefined;
+      return success(decode(data));
+    } catch (error) {
+      if (error instanceof SyntaxError || error instanceof InvalidPayload) return invalidResponse();
+      throw error;
+    }
   } catch (error) {
-    return failure(error instanceof Error ? error.message : 'Network error');
+    return transportFailure(error, options.signal);
   }
 }
 
-export async function requestBlob(endpoint: string, options: RequestInit = {}): Promise<Result<Blob>> {
+export async function requestBlob(endpoint: string, options: RequestInit = {}, contentType?: (type: string) => boolean): Promise<Result<Blob>> {
   const token = getToken();
   const admin = endpoint.startsWith('/admin/');
   const grant = admin ? getAdminGrant(token)?.credential : undefined;
@@ -75,14 +107,16 @@ export async function requestBlob(endpoint: string, options: RequestInit = {}): 
     if (!response.ok) {
       if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (response.status === 401) handleUnauthorized(token);
-      const data: { message?: string; errors?: ValidationErrors; retry_after?: unknown } = await response.json().catch(() => ({}));
+      const data = await readError(response);
       if (token === getToken() && response.status === 403) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));
-      return failure(data.message || `Operation failed (${response.status}).`, data.errors, { status: response.status, ...retryMetadata(response, data.retry_after) });
+      return failure(data.message || `Operation failed (${response.status}).`, data.errors, { status: response.status, ...retryMetadata(response, data.retryAfter) });
     }
     const blob = await response.blob();
+    if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);
     if (token !== getToken()) return failure('Session changed.', undefined, { status: 401 });
+    if (contentType && (!blob.size || !contentType(blob.type.split(';', 1)[0]))) return invalidResponse();
     return success(blob);
   } catch (error) {
-    return failure(error instanceof Error ? error.message : 'Network error');
+    return transportFailure(error, options.signal);
   }
 }

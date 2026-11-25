@@ -6,6 +6,7 @@ import type { ToastNotification } from '@/context/RoomContext';
 import type { Result } from '@/utils/Result';
 import { getSafeString } from '@/utils/parsers';
 import { useSafeTimeout } from '@/hooks/useSafeTimeout';
+import { InvalidPayload } from '@/services/decode';
 
 /**
  * Unified mutation wrapper for every game action.
@@ -137,6 +138,7 @@ export function useGameMutation<TData, TVars = void, TContext = unknown>(
       }
 
       if (!result.isSuccess) {
+        if (result.kind === 'invalid-response') throw new InvalidPayload();
         // Phase 2 Amendment: the error is flattened to a string *here*, at the
         // throw site, so that every downstream consumer -- onError included --
         // can treat `error.message` as a plain string.

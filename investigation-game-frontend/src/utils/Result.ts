@@ -1,5 +1,9 @@
 export type ValidationErrors = Record<string, string[]>;
-export interface RetryMetadata { status?: number; retryAfterSeconds?: number }
+export interface RetryMetadata {
+  status?: number;
+  retryAfterSeconds?: number;
+  kind?: 'invalid-response' | 'cancelled';
+}
 
 export type Result<T, E = string> = 
   | { isSuccess: true; value: T; errorMessage?: never }

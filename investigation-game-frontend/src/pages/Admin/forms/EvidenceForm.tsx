@@ -10,7 +10,7 @@ import { readTemplate, templateDefinition } from '@/features/evidence/presentati
 import { useTranslation } from 'react-i18next';
 import EvidenceMetadataFields from './Shared/EvidenceMetadataFields';
 import { AdminCheckbox, AdminInput } from '@/pages/Admin/components/AdminUI';
-import type { Evidence } from '@/types/evidence';
+import type { AdminEvidence } from '@/types/evidence';
 import type { ValidationErrors } from '@/utils/Result';
 import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
@@ -98,7 +98,7 @@ export default function EvidenceForm() {
     handleSubmit(e, files);
   };
 
-  const onEdit = (ev: Evidence) => {
+  const onEdit = (ev: AdminEvidence) => {
     let rawMetadata = ev.metadata;
     const savedTemplate = readTemplate(rawMetadata);
     if (rawMetadata && savedTemplate?.id === 'financial_records' && savedTemplate.version === 1) {
@@ -142,7 +142,7 @@ export default function EvidenceForm() {
   };
 
   return (
-    <EntityDashboard<Evidence>
+    <EntityDashboard<AdminEvidence>
       entityName={t.entityName} listTitle={t.manageTitle} items={selectedCase?.evidences || []}
       editingId={editingId} isProcessing={isProcessing} emptyMessage={t.emptyMessage}
       contextHeader={t.targetCaseHeader(selectedCase?.title || '')} keyExtractor={(ev) => ev.id.toString()}

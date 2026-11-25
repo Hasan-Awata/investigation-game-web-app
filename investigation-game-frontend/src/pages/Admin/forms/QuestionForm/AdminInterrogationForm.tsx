@@ -5,7 +5,7 @@ import { useAdminMutations } from '@/pages/Admin/hooks/useAdminMutations';
 import { useConfirm } from '@/pages/Admin/components/AdminUI/ConfirmContext';
 import ChoiceEditorCard, { type DraftChoice } from '../Shared/ChoiceEditorCard';
 import { defaultRequirements, defaultOutcomes, buildNodeFormData } from '@/pages/Admin/utils/questionUtils';
-import type { Choice } from '@/types';
+import type { AdminChoice as Choice } from '@/types';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import choiceEditorCard from '../Shared/ChoiceEditorCard.module.css';
 import adminInterrogationBuilder from './AdminInterrogationBuilder.module.css';

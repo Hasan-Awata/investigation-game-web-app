@@ -7,11 +7,11 @@ import MediaUploader from '@/pages/Admin/components/MediaUploader';
 import { AdminInput, AdminTextarea, AdminCheckbox, AdminSelect } from '@/pages/Admin/components/AdminUI';
 import EntityDashboard from '@/pages/Admin/components/EntityDashboard';
 import { validateCharacterForm } from '../utils/validators';
-import { CharacterCharge, CharacterStatus, type Character } from '@/types';
+import { CharacterCharge, CharacterStatus, type AdminCharacter } from '@/types';
 import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
-const initialFormState = { name: '', background: '', is_initial: true, is_guilty: false, charge: '', default_status: CharacterStatus.Available, store_locally: false };
+const initialFormState = { name: '', background: '', is_initial: true, is_guilty: false, charge: '', default_status: CharacterStatus.Available as CharacterStatus, store_locally: false };
 
 export default function CharacterForm() {
   const { caseId, selectedCase } = useAdminContext();
@@ -30,14 +30,14 @@ export default function CharacterForm() {
     validator: validateCharacterForm 
   });
 
-  const onEdit = (character: Character) => {
+  const onEdit = (character: AdminCharacter) => {
     handleEditInit(character, (c) => ({
       name: c.name,
       background: c.background || '',
       is_initial: !!c.is_initial,
       is_guilty: !!c.is_guilty,
       charge: c.charge || '',
-      default_status: CharacterStatus.Available,
+      default_status: c.default_status,
       store_locally: false
     }));
     setImage(null);
@@ -58,7 +58,7 @@ export default function CharacterForm() {
   };
 
   return (
-    <EntityDashboard<Character>
+    <EntityDashboard<AdminCharacter>
       entityName={t.entityName} listTitle={t.manageTitle} items={selectedCase?.characters || []}
       editingId={editingId} isProcessing={isProcessing} emptyMessage={t.emptyMessage}
       contextHeader={`CASE: ${selectedCase?.title || ''}`} keyExtractor={(c) => c.id}

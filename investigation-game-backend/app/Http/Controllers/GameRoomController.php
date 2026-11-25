@@ -328,7 +328,10 @@ class GameRoomController extends Controller
         $releasedIds = array_fill_keys($questions->modelKeys(), true);
         $questions->flatMap->choices->each(function (Choice $choice) use ($releasedIds): void {
             $nextQuestionId = $choice->outcomes['next_question_id'] ?? null;
-            $choice->setAttribute('next_question_id', isset($releasedIds[$nextQuestionId]) ? $nextQuestionId : null);
+            $releasedNextId = (is_int($nextQuestionId) || is_string($nextQuestionId)) && isset($releasedIds[$nextQuestionId])
+                ? (int) $nextQuestionId
+                : null;
+            $choice->setAttribute('next_question_id', $releasedNextId);
             $choice->makeHidden(['outcomes']);
         });
     }

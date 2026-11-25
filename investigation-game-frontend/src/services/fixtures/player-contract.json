@@ -1,0 +1,700 @@
+{
+    "discovery": {
+        "cases": [
+            {
+                "id": 1,
+                "title": "Fixture Case",
+                "story": "Synthetic story",
+                "min_player_XP": 0,
+                "XP_on_solve": 10,
+                "img_url": null,
+                "rating_stars": 5,
+                "age_rating": "Unrated",
+                "estimated_playtime": null,
+                "difficulty": "Standard",
+                "tags": null,
+                "author_name": "System",
+                "user_status": null,
+                "active_room_invite_code": null
+            }
+        ],
+        "user": {
+            "id": 1,
+            "username": "fixture-host",
+            "name": "Fixture Host",
+            "email": "host@example.test",
+            "XP": 0,
+            "is_admin": 0
+        }
+    },
+    "acknowledgement": {
+        "message": "Successfully joined the room",
+        "room": {
+            "id": 1,
+            "case_id": 1,
+            "host_user_id": 1,
+            "invite_code": "FIX123",
+            "status": "active",
+            "management_trust": 100,
+            "created_at": "2026-01-02T12:00:00.000000Z",
+            "updated_at": "2026-01-02T12:00:00.000000Z",
+            "final_stats": null
+        }
+    },
+    "encounter": {
+        "message": "Encounter group started.",
+        "group": {
+            "room_id": 1,
+            "level_id": 1,
+            "creator_user_id": 1,
+            "active_room_id": 1,
+            "active_level_id": 1,
+            "status": "active",
+            "current_question_id": 1,
+            "updated_at": "2026-01-02T12:00:00.000000Z",
+            "created_at": "2026-01-02T12:00:00.000000Z",
+            "id": 1,
+            "members": [
+                {
+                    "id": 1,
+                    "encounter_group_id": 1,
+                    "user_id": 1,
+                    "active_user_id": 1,
+                    "joined_at": "2026-01-02T12:00:00.000000Z",
+                    "left_at": null,
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "user": {
+                        "id": 1,
+                        "name": "Fixture Host"
+                    }
+                }
+            ],
+            "level": {
+                "id": 1,
+                "title": "Interview",
+                "details": "Synthetic level",
+                "order_index": 1,
+                "created_at": "2026-01-02T12:00:00.000000Z",
+                "updated_at": "2026-01-02T12:00:00.000000Z",
+                "img_url": null,
+                "is_initial": true,
+                "presentation_type": "interrogation",
+                "zone_id": 1,
+                "required_request_id": null
+            },
+            "room": {
+                "id": 1,
+                "case_id": 1,
+                "host_user_id": 1,
+                "invite_code": "FIX123",
+                "status": "active",
+                "management_trust": 100,
+                "created_at": "2026-01-02T12:00:00.000000Z",
+                "updated_at": "2026-01-02T12:00:00.000000Z",
+                "final_stats": null
+            }
+        }
+    },
+    "active": {
+        "room": {
+            "id": 1,
+            "case_id": 1,
+            "host_user_id": 1,
+            "invite_code": "FIX123",
+            "status": "active",
+            "management_trust": 100,
+            "created_at": "2026-01-02T12:00:00.000000Z",
+            "updated_at": "2026-01-02T12:00:00.000000Z",
+            "final_stats": null,
+            "realtime_channel": "room.1.member.1.token.1",
+            "available_location_point_ids": [],
+            "procedural_requests": [],
+            "accumulated_evidences": [
+                {
+                    "id": 1,
+                    "case_id": 1,
+                    "title": "Fixture photo",
+                    "description": null,
+                    "evidence_type": "image",
+                    "audio_url": null,
+                    "img_url": null,
+                    "is_initial": true,
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "metadata": null,
+                    "pivot": {
+                        "room_id": 1,
+                        "evidence_id": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z"
+                    }
+                }
+            ],
+            "accumulated_characters": [
+                {
+                    "id": 1,
+                    "case_id": 1,
+                    "name": "Fixture suspect",
+                    "background": null,
+                    "img_url": null,
+                    "is_initial": true,
+                    "default_status": "available",
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "status": "available",
+                    "current_status": "available",
+                    "is_unlocked": true
+                }
+            ],
+            "host": {
+                "id": 1,
+                "username": "fixture-host",
+                "name": "Fixture Host",
+                "XP": 0
+            },
+            "game_case": {
+                "id": 1,
+                "title": "Fixture Case",
+                "story": "Synthetic story",
+                "min_player_XP": 0,
+                "XP_on_solve": 10,
+                "created_at": "2026-01-02T12:00:00.000000Z",
+                "updated_at": "2026-01-02T12:00:00.000000Z",
+                "img_url": null,
+                "rating_stars": 5,
+                "age_rating": "Unrated",
+                "estimated_playtime": null,
+                "difficulty": "Standard",
+                "tags": null,
+                "author_name": "System",
+                "is_published": true,
+                "map_url": null,
+                "zones": [
+                    {
+                        "id": 1,
+                        "case_id": 1,
+                        "title": "Fixture Zone",
+                        "description": null,
+                        "order_index": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z",
+                        "coord_x": null,
+                        "coord_y": null,
+                        "levels": [
+                            {
+                                "id": 1,
+                                "title": "Interview",
+                                "details": "Synthetic level",
+                                "order_index": 1,
+                                "created_at": "2026-01-02T12:00:00.000000Z",
+                                "updated_at": "2026-01-02T12:00:00.000000Z",
+                                "img_url": null,
+                                "is_initial": true,
+                                "presentation_type": "interrogation",
+                                "zone_id": 1,
+                                "required_request_id": null,
+                                "questions": [
+                                    {
+                                        "id": 1,
+                                        "level_id": 1,
+                                        "text": "Fixture question",
+                                        "img_url": null,
+                                        "created_at": "2026-01-02T12:00:00.000000Z",
+                                        "updated_at": "2026-01-02T12:00:00.000000Z",
+                                        "order_index": 1,
+                                        "choices": [
+                                            {
+                                                "id": 1,
+                                                "question_id": 1,
+                                                "text": "Fixture choice",
+                                                "created_at": "2026-01-02T12:00:00.000000Z",
+                                                "updated_at": "2026-01-02T12:00:00.000000Z",
+                                                "requirements": null,
+                                                "next_question_id": null
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "users": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "user_id": 1,
+                    "role": "host",
+                    "user": {
+                        "id": 1,
+                        "username": "fixture-host",
+                        "name": "Fixture Host",
+                        "XP": 0
+                    }
+                }
+            ],
+            "unlocked_levels": [
+                {
+                    "id": 1,
+                    "pivot": {
+                        "room_id": 1,
+                        "level_id": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z"
+                    }
+                }
+            ],
+            "completed_levels": [],
+            "completed_requests": [],
+            "encounter_groups": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "level_id": 1,
+                    "creator_user_id": 1,
+                    "active_room_id": 1,
+                    "active_level_id": 1,
+                    "status": "active",
+                    "current_question_id": 1,
+                    "finalizes_at": null,
+                    "roster_frozen_at": null,
+                    "completed_at": null,
+                    "abandoned_at": null,
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "required_voter_ids": [
+                        1
+                    ],
+                    "tally": [],
+                    "members": [
+                        {
+                            "id": 1,
+                            "encounter_group_id": 1,
+                            "user_id": 1,
+                            "active_user_id": 1,
+                            "joined_at": "2026-01-02T12:00:00.000000Z",
+                            "left_at": null,
+                            "created_at": "2026-01-02T12:00:00.000000Z",
+                            "updated_at": "2026-01-02T12:00:00.000000Z",
+                            "user": {
+                                "id": 1,
+                                "username": "fixture-host",
+                                "name": "Fixture Host",
+                                "XP": 0
+                            }
+                        }
+                    ],
+                    "level": {
+                        "id": 1,
+                        "title": "Interview",
+                        "details": "Synthetic level",
+                        "order_index": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z",
+                        "img_url": null,
+                        "is_initial": true,
+                        "presentation_type": "interrogation",
+                        "zone_id": 1,
+                        "required_request_id": null
+                    },
+                    "votes": []
+                }
+            ],
+            "question_resolutions": [],
+            "votes": [],
+            "inspections": [],
+            "filed_requests": []
+        }
+    },
+    "groupEvent": {
+        "group_id": 1,
+        "room_id": 1,
+        "level_id": 1,
+        "creator_user_id": 1,
+        "status": "active",
+        "current_question_id": 1,
+        "finalizes_at": null,
+        "members": [
+            {
+                "user_id": 1,
+                "joined_at": "2026-01-02T12:00:00.000000Z",
+                "user": {
+                    "id": 1,
+                    "name": "Fixture Host"
+                }
+            }
+        ],
+        "required_voter_ids": [
+            1
+        ],
+        "votes": [],
+        "tally": [],
+        "resolution": null
+    },
+    "unlock": {
+        "unlocked_evidences": [
+            {
+                "id": 1,
+                "case_id": 1,
+                "title": "Fixture photo",
+                "description": null,
+                "evidence_type": "image",
+                "audio_url": null,
+                "img_url": null,
+                "is_initial": true,
+                "created_at": "2026-01-02T12:00:00.000000Z",
+                "updated_at": "2026-01-02T12:00:00.000000Z",
+                "metadata": null
+            }
+        ],
+        "unlocked_levels": [],
+        "character_updates": [],
+        "unlocked_location_point_ids": []
+    },
+    "vote": {
+        "message": "Vote locked in.",
+        "vote": {
+            "id": 1,
+            "room_id": 1,
+            "user_id": 1,
+            "question_id": 1,
+            "choice_id": 1,
+            "created_at": "2026-01-02T12:00:00.000000Z",
+            "updated_at": "2026-01-02T12:00:00.000000Z",
+            "encounter_group_id": 1
+        },
+        "group": {
+            "id": 1,
+            "room_id": 1,
+            "level_id": 1,
+            "creator_user_id": 1,
+            "active_room_id": 1,
+            "active_level_id": 1,
+            "status": "active",
+            "current_question_id": 1,
+            "finalizes_at": "2026-01-02T12:00:05.000000Z",
+            "roster_frozen_at": null,
+            "completed_at": null,
+            "abandoned_at": null,
+            "created_at": "2026-01-02T12:00:00.000000Z",
+            "updated_at": "2026-01-02T12:00:00.000000Z",
+            "room": {
+                "id": 1,
+                "case_id": 1,
+                "host_user_id": 1,
+                "invite_code": "FIX123",
+                "status": "active",
+                "management_trust": 100,
+                "created_at": "2026-01-02T12:00:00.000000Z",
+                "updated_at": "2026-01-02T12:00:00.000000Z",
+                "final_stats": null
+            }
+        }
+    },
+    "verdict": {
+        "status": "failed",
+        "message": "The DA has rejected your indictment. There are still guilty people on your board that you have not accused.",
+        "trust_loss": 25,
+        "management_trust": 75
+    },
+    "terminal": {
+        "room": {
+            "id": 1,
+            "case_id": 1,
+            "host_user_id": 1,
+            "invite_code": "FIX123",
+            "status": "failed",
+            "management_trust": 0,
+            "created_at": "2026-01-02T12:00:00.000000Z",
+            "updated_at": "2026-01-02T12:01:00.000000Z",
+            "final_stats": {
+                "failure_reason": "failed_trust",
+                "time_taken": "1 minute",
+                "xp_gained": 0,
+                "xp_awards": {
+                    "1": 0
+                },
+                "max_xp": 10,
+                "suspects_caught": 0,
+                "total_guilty": 1,
+                "innocents_accused": 0
+            },
+            "realtime_channel": "room.1.member.1.token.1",
+            "available_location_point_ids": [],
+            "procedural_requests": [],
+            "accumulated_evidences": [
+                {
+                    "id": 1,
+                    "case_id": 1,
+                    "title": "Fixture photo",
+                    "description": null,
+                    "evidence_type": "image",
+                    "audio_url": null,
+                    "img_url": null,
+                    "is_initial": true,
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "metadata": null,
+                    "pivot": {
+                        "room_id": 1,
+                        "evidence_id": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z"
+                    }
+                }
+            ],
+            "accumulated_characters": [
+                {
+                    "id": 1,
+                    "case_id": 1,
+                    "name": "Fixture suspect",
+                    "background": null,
+                    "img_url": null,
+                    "is_initial": true,
+                    "default_status": "available",
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "status": "available",
+                    "current_status": "available",
+                    "is_unlocked": true
+                }
+            ],
+            "host": {
+                "id": 1,
+                "username": "fixture-host",
+                "name": "Fixture Host",
+                "XP": 0
+            },
+            "game_case": {
+                "id": 1,
+                "title": "Fixture Case",
+                "story": "Synthetic story",
+                "min_player_XP": 0,
+                "XP_on_solve": 10,
+                "created_at": "2026-01-02T12:00:00.000000Z",
+                "updated_at": "2026-01-02T12:00:00.000000Z",
+                "img_url": null,
+                "rating_stars": 5,
+                "age_rating": "Unrated",
+                "estimated_playtime": null,
+                "difficulty": "Standard",
+                "tags": null,
+                "author_name": "System",
+                "is_published": true,
+                "map_url": null,
+                "zones": [
+                    {
+                        "id": 1,
+                        "case_id": 1,
+                        "title": "Fixture Zone",
+                        "description": null,
+                        "order_index": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z",
+                        "coord_x": null,
+                        "coord_y": null,
+                        "levels": [
+                            {
+                                "id": 1,
+                                "title": "Interview",
+                                "details": "Synthetic level",
+                                "order_index": 1,
+                                "created_at": "2026-01-02T12:00:00.000000Z",
+                                "updated_at": "2026-01-02T12:00:00.000000Z",
+                                "img_url": null,
+                                "is_initial": true,
+                                "presentation_type": "interrogation",
+                                "zone_id": 1,
+                                "required_request_id": null,
+                                "questions": [
+                                    {
+                                        "id": 1,
+                                        "level_id": 1,
+                                        "text": "Fixture question",
+                                        "img_url": null,
+                                        "created_at": "2026-01-02T12:00:00.000000Z",
+                                        "updated_at": "2026-01-02T12:00:00.000000Z",
+                                        "order_index": 1,
+                                        "choices": [
+                                            {
+                                                "id": 1,
+                                                "question_id": 1,
+                                                "text": "Fixture choice",
+                                                "created_at": "2026-01-02T12:00:00.000000Z",
+                                                "updated_at": "2026-01-02T12:00:00.000000Z",
+                                                "requirements": null,
+                                                "next_question_id": null
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "users": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "user_id": 1,
+                    "role": "host",
+                    "user": {
+                        "id": 1,
+                        "username": "fixture-host",
+                        "name": "Fixture Host",
+                        "XP": 0
+                    }
+                }
+            ],
+            "unlocked_levels": [
+                {
+                    "id": 1,
+                    "pivot": {
+                        "room_id": 1,
+                        "level_id": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z"
+                    }
+                }
+            ],
+            "completed_levels": [],
+            "completed_requests": [],
+            "encounter_groups": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "level_id": 1,
+                    "creator_user_id": 1,
+                    "active_room_id": 1,
+                    "active_level_id": 1,
+                    "status": "active",
+                    "current_question_id": 1,
+                    "finalizes_at": "2026-01-02T12:00:05.000000Z",
+                    "roster_frozen_at": null,
+                    "completed_at": null,
+                    "abandoned_at": null,
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "required_voter_ids": [
+                        1
+                    ],
+                    "tally": {
+                        "1": 2
+                    },
+                    "members": [
+                        {
+                            "id": 1,
+                            "encounter_group_id": 1,
+                            "user_id": 1,
+                            "active_user_id": 1,
+                            "joined_at": "2026-01-02T12:00:00.000000Z",
+                            "left_at": null,
+                            "created_at": "2026-01-02T12:00:00.000000Z",
+                            "updated_at": "2026-01-02T12:00:00.000000Z",
+                            "user": {
+                                "id": 1,
+                                "username": "fixture-host",
+                                "name": "Fixture Host",
+                                "XP": 0
+                            }
+                        }
+                    ],
+                    "level": {
+                        "id": 1,
+                        "title": "Interview",
+                        "details": "Synthetic level",
+                        "order_index": 1,
+                        "created_at": "2026-01-02T12:00:00.000000Z",
+                        "updated_at": "2026-01-02T12:00:00.000000Z",
+                        "img_url": null,
+                        "is_initial": true,
+                        "presentation_type": "interrogation",
+                        "zone_id": 1,
+                        "required_request_id": null
+                    },
+                    "votes": [
+                        {
+                            "id": 1,
+                            "room_id": 1,
+                            "user_id": 1,
+                            "question_id": 1,
+                            "choice_id": 1,
+                            "created_at": "2026-01-02T12:00:00.000000Z",
+                            "updated_at": "2026-01-02T12:00:00.000000Z",
+                            "encounter_group_id": 1
+                        }
+                    ]
+                }
+            ],
+            "question_resolutions": [],
+            "votes": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "user_id": 1,
+                    "question_id": 1,
+                    "choice_id": 1,
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "encounter_group_id": 1
+                }
+            ],
+            "inspections": [],
+            "filed_requests": []
+        }
+    },
+    "transition": {
+        "room_id": 1,
+        "status": "failed",
+        "message": null,
+        "stats": {
+            "failure_reason": "failed_trust",
+            "time_taken": "1 minute",
+            "xp_gained": 0,
+            "xp_awards": {
+                "1": 0
+            },
+            "max_xp": 10,
+            "suspects_caught": 0,
+            "total_guilty": 1,
+            "innocents_accused": 0
+        },
+        "room_patch": {
+            "active_encounter_groups": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "level_id": 1,
+                    "creator_user_id": 1,
+                    "active_room_id": 1,
+                    "active_level_id": 1,
+                    "status": "active",
+                    "current_question_id": 1,
+                    "finalizes_at": "2026-01-02T12:00:05.000000Z",
+                    "roster_frozen_at": null,
+                    "completed_at": null,
+                    "abandoned_at": null,
+                    "created_at": "2026-01-02T12:00:00.000000Z",
+                    "updated_at": "2026-01-02T12:00:00.000000Z",
+                    "members": [
+                        {
+                            "id": 1,
+                            "encounter_group_id": 1,
+                            "user_id": 1,
+                            "active_user_id": 1,
+                            "joined_at": "2026-01-02T12:00:00.000000Z",
+                            "left_at": null,
+                            "created_at": "2026-01-02T12:00:00.000000Z",
+                            "updated_at": "2026-01-02T12:00:00.000000Z"
+                        }
+                    ]
+                }
+            ],
+            "status": "failed",
+            "completed_levels": []
+        }
+    }
+}

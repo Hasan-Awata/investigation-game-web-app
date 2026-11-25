@@ -17,7 +17,6 @@ const evidence: MediaEvidence = {
   img_url: '/photo.jpg',
   metadata: { url: '/fallback.jpg' },
   is_initial: false,
-  is_vital_for_conviction: false,
 };
 
 describe('Evidence images', () => {

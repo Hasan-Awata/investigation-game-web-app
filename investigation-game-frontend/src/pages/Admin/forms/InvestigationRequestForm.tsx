@@ -3,7 +3,8 @@ import { useAdminForm } from '@/pages/Admin/hooks/useAdminForm';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import EntityDashboard from '@/pages/Admin/components/EntityDashboard';
 import { getInvestigationRequestLabel, InvestigationRequestType } from '@/types';
-import type { Character, Evidence, Level, InvestigationRequest } from '@/types';
+import type { Character, Evidence, Level } from '@/types';
+import type { AdminInvestigationRequest } from '@/services/adminContract';
 import { AdminSelect } from '@/pages/Admin/components/AdminUI';
 import { validateInvestigationRequestForm } from '@/pages/Admin/utils/validators';
 import adminForms from './Shared/AdminForms.module.css';
@@ -29,17 +30,17 @@ export default function InvestigationRequestForm() {
     )
   });
 
-  const onEdit = (req: InvestigationRequest) => {
+  const onEdit = (req: AdminInvestigationRequest) => {
     handleEditInit(req, (r) => ({
       request_type: r.request_type,
-      required_evidence_ids: r.required_evidences?.map((ev: Evidence) => ev.id.toString()) || [],
-      required_character_ids: r.required_characters?.map((c: Character) => c.id.toString()) || [],
+      required_evidence_ids: r.required_evidences.map(evidence => evidence.id.toString()),
+      required_character_ids: r.required_characters.map(character => character.id.toString()),
       unlocks_evidence_id: r.unlocks_evidence_id?.toString() || '',
       unlocks_level_id: r.unlocks_level_id?.toString() || ''
     }));
   };
 
-  const allCaseLevels: Level[] = selectedCase?.zones?.flatMap(p => p.levels || []) || [];
+  const allCaseLevels = selectedCase?.zones.flatMap(zone => zone.levels) ?? [];
 
   const contextMissing = !caseId || !selectedCase ? (
     <div className={`${adminDashboard['admin-form-container']} glass-panel ${adminForms['admin-missing-context']}`}>
@@ -54,7 +55,7 @@ export default function InvestigationRequestForm() {
   };
 
   return (
-    <EntityDashboard<InvestigationRequest>
+    <EntityDashboard<AdminInvestigationRequest>
       entityName={t.entityName} listTitle={t.manageTitle} items={selectedCase?.investigation_requests || []}
       editingId={editingId} isProcessing={isProcessing} emptyMessage={t.emptyMessage}
       contextHeader={t.targetCaseHeader(selectedCase?.title || '')} keyExtractor={(req) => req.id}

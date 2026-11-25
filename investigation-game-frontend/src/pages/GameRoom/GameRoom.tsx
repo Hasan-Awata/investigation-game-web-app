@@ -49,7 +49,7 @@ export default function GameRoom() {
 
   const setGameOverData = useCallback((message: string, stats?: FinalStats) => {
     setResolution({ inviteCode, message });
-    if (stats) patchRoomData(previous => ({ ...previous, final_stats: stats }));
+    if (stats) patchRoomData(previous => previous.final_stats ? previous : { ...previous, final_stats: stats });
   }, [inviteCode, patchRoomData]);
 
   useEffect(() => {
@@ -88,7 +88,7 @@ export default function GameRoom() {
       <RoomUIProvider
         viewedEvidences={viewedEvidences} markEvidenceAsViewed={markEvidenceAsViewed}
         viewedCharacters={viewedCharacters} markCharacterAsViewed={markCharacterAsViewed}
-        setGameOverData={setGameOverData as (message: string, stats?: unknown) => void}
+        setGameOverData={setGameOverData}
         addGlobalToast={addGlobalToast}
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}
       >

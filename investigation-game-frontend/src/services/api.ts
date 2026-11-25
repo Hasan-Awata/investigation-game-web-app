@@ -1,70 +1,24 @@
 import { type Result, success } from '../utils/Result';
-import type { GameCase, GameRoom, User, FinalStats, RoomInspection, VoteResponse, EncounterGroup, Evidence, Level } from '../types';
+import type { GameRoom } from '../types';
 import { request, getToken } from './request';
 import { ENV } from '@/config/env';
+import { messageResponse } from './accountContract';
+import { caseDiscovery, groupResponse, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
+import { invalid, type Decoder } from './decode';
 
-interface RoomResponse {
-  message?: string;
-  room: GameRoom;
-}
-
-type LockVoteResponse = VoteResponse;
-
-export interface SubmitSuspectVerdictResponse {
-  status: 'success' | 'failed' | 'failed_final';
-  message: string;
-  management_trust?: number;
-  trust_loss?: number;
-  room?: GameRoom;
-  stats?: FinalStats;
-}
-
-interface InvestigationRequestApproved {
-  status: 'success';
-  message: string;
-  request_id: number;
-  unlocked_evidence: Evidence[];
-  unlocked_levels: Level[];
-  management_trust?: number;
-}
-
-interface InvestigationRequestRejected {
-  status: 'rejected' | 'failed_final';
-  message: string;
-  reason: 'extras' | 'mismatch';
-  management_trust: number;
-  trust_loss: number;
-  stats?: FinalStats;
-}
-
-export type InvestigationRequestResponse = InvestigationRequestApproved | InvestigationRequestRejected;
-
-interface InspectLocationResponse {
-  inspection: RoomInspection;
-}
-
-interface LeaveRoomResponse {
-  message: string;
-}
-
-export const fetchCases = async (): Promise<Result<{ cases: GameCase[], user: User }>> => {
-  const result = await request<{ cases: GameCase[], user: User }>('/cases');
-  return result;
-};
-
-interface ResumableRoomsResponse {
-  sessions: { id: number; case_title: string; created_at: string; invite_code: string }[];
-  next_before_id: number | null;
-}
+export type SubmitSuspectVerdictResponse = ReturnType<typeof verdictResponse>;
+export type InvestigationRequestResponse = ReturnType<typeof investigationResponse>;
+export const fetchCases = () => request('/cases', caseDiscovery);
 
 export const fetchResumableRooms = (beforeId: number | null, signal: AbortSignal) =>
-  request<ResumableRoomsResponse>(
+  request(
     beforeId === null ? '/rooms/resumable' : `/rooms/resumable?before_id=${beforeId}`,
+    resumableRooms,
     { signal },
   );
 
-export const createRoom = async (caseId: number): Promise<Result<GameRoom>> => {
-  const result = await request<RoomResponse>('/rooms', {
+export const createRoom = async (caseId: number) => {
+  const result = await request('/rooms', roomAcknowledgement, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ case_id: caseId }),
@@ -72,8 +26,8 @@ export const createRoom = async (caseId: number): Promise<Result<GameRoom>> => {
   return result.isSuccess ? success(result.value.room) : result;
 };
 
-export const joinRoom = async (inviteCode: string, signal?: AbortSignal): Promise<Result<GameRoom>> => {
-  const result = await request<RoomResponse>('/rooms/join', {
+export const joinRoom = async (inviteCode: string, signal?: AbortSignal) => {
+  const result = await request('/rooms/join', roomAcknowledgement, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ invite_code: inviteCode }),
@@ -82,8 +36,8 @@ export const joinRoom = async (inviteCode: string, signal?: AbortSignal): Promis
   return result.isSuccess ? success(result.value.room) : result;
 };
 
-export const restartRoom = async (caseId: number, inviteCode: string): Promise<Result<GameRoom>> => {
-  const result = await request<RoomResponse>('/rooms/restart', {
+export const restartRoom = async (caseId: number, inviteCode: string) => {
+  const result = await request('/rooms/restart', roomAcknowledgement, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ case_id: caseId, invite_code: inviteCode }),
@@ -93,54 +47,52 @@ export const restartRoom = async (caseId: number, inviteCode: string): Promise<R
 };
 
 export const fetchRoomState = async (roomId: number, signal?: AbortSignal): Promise<Result<GameRoom>> => {
-  const result = await request<RoomResponse>(`/rooms/${roomId}`, { signal });
+  const result = await request(`/rooms/${roomId}`, value => {
+    const snapshot = roomSnapshot(value);
+    return snapshot.room.id === roomId ? snapshot : invalid();
+  }, { signal });
   return result.isSuccess ? success(result.value.room) : result;
 };
 
-export const lockVote = async (roomId: number, questionId: number, choiceId: number): Promise<Result<LockVoteResponse>> => {
-  const result = await request<LockVoteResponse>(`/rooms/${roomId}/questions/${questionId}/vote`, {
+export const lockVote = (roomId: number, questionId: number, choiceId: number) =>
+  request(`/rooms/${roomId}/questions/${questionId}/vote`, voteResponse, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ choice_id: choiceId }),
   });
-  return result;
-};
 
-export const startEncounterGroup = async (roomId: number, levelId: number): Promise<Result<{ group: EncounterGroup }>> => {
-  const result = await request<{ group: EncounterGroup }>(`/rooms/${roomId}/levels/${levelId}/start`, {
+export const startEncounterGroup = (roomId: number, levelId: number) =>
+  request(`/rooms/${roomId}/levels/${levelId}/start`, groupResponse, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
-  return result;
-};
 
-export const joinEncounterGroup = async (roomId: number, groupId: number): Promise<Result<{ group: EncounterGroup }>> => {
-  return request<{ group: EncounterGroup }>(`/rooms/${roomId}/encounter-groups/${groupId}/join`, {
+export const joinEncounterGroup = (roomId: number, groupId: number) =>
+  request(`/rooms/${roomId}/encounter-groups/${groupId}/join`, groupResponse, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
   });
-};
 
-export const clearVote = async (roomId: number, questionId: number): Promise<Result<{ group: EncounterGroup }>> => {
-  return request<{ group: EncounterGroup }>(`/rooms/${roomId}/questions/${questionId}/vote`, { method: 'DELETE' });
-};
+export const clearVote = (roomId: number, questionId: number) =>
+  request(`/rooms/${roomId}/questions/${questionId}/vote`, groupResponse, { method: 'DELETE' });
 
-async function submitRoomAttempt<T>(path: string, payload: object): Promise<Result<T>> {
+async function submitRoomAttempt<T>(path: string, decode: Decoder<T>, payload: object): Promise<Result<T>> {
+  const token = getToken();
   const body = JSON.stringify({ ...payload, attempt_id: crypto.randomUUID() });
-  const send = () => request<T>(path, {
+  const send = () => request(path, decode, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
     signal: AbortSignal.timeout(15_000),
   });
   const result = await send();
-  return !result.isSuccess && result.status === undefined ? send() : result;
+  return !result.isSuccess && result.status === undefined && result.kind === undefined && token === getToken() ? send() : result;
 }
 
 export const submitSuspectVerdict = async (
   roomId: number,
   guiltyCharacterIds: number[]
 ): Promise<Result<SubmitSuspectVerdictResponse>> => {
-  return submitRoomAttempt<SubmitSuspectVerdictResponse>(`/rooms/${roomId}/suspects/submit`, {
+  return submitRoomAttempt(`/rooms/${roomId}/suspects/submit`, verdictResponse, {
     guilty_character_ids: guiltyCharacterIds,
   });
 };
@@ -149,32 +101,31 @@ export const submitInvestigationRequest = async (
   roomId: number,
   payload: { requestId: number; evidenceIds?: number[]; characterIds?: number[] }
 ): Promise<Result<InvestigationRequestResponse>> => {
-  return submitRoomAttempt<InvestigationRequestResponse>(`/rooms/${roomId}/investigate`, {
+  return submitRoomAttempt(`/rooms/${roomId}/investigate`, investigationResponse, {
     request_id: payload.requestId,
     evidence_ids: payload.evidenceIds ?? [],
     character_ids: payload.characterIds ?? [],
   });
 };
 
-export const inspectLocation = async (roomId: number, choiceId: number): Promise<Result<InspectLocationResponse>> => {
-  const result = await request<InspectLocationResponse>(`/rooms/${roomId}/inspect`, {
+export const inspectLocation = (roomId: number, choiceId: number) =>
+  request(`/rooms/${roomId}/inspect`, value => {
+    const result = inspectionResponse(value);
+    return result.inspection.room_id === roomId && result.inspection.choice_id === choiceId ? result : invalid();
+  }, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ choice_id: choiceId }),
   });
-  return result;
-};
 
-export const leaveRoom = async (roomId: number): Promise<Result<LeaveRoomResponse>> => {
-  const result = await request<LeaveRoomResponse>(`/rooms/${roomId}/leave`, {
+export const leaveRoom = (roomId: number) =>
+  request(`/rooms/${roomId}/leave`, messageResponse, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
-  return result;
-};
 
 export const removeRoomParticipant = (roomId: number, membershipId: number): Promise<Result<{ message: string }>> =>
-  request<{ message: string }>(`/rooms/${roomId}/members/${membershipId}`, { method: 'DELETE' });
+  request(`/rooms/${roomId}/members/${membershipId}`, messageResponse, { method: 'DELETE' });
 
 /**
  * Browser departure preserves lone-host sessions and migrates multiplayer hosts.

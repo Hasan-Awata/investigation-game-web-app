@@ -19,7 +19,7 @@ vi.mock('./GameRoomLayout', async () => {
     const { setGameOverData } = useRoomUI();
     return <>
       <p>Room {room.id}: {room.status}</p>
-      <button onClick={() => setGameOverData('First room result', room.final_stats)}>Result callback</button>
+      <button onClick={() => setGameOverData('First room result', room.final_stats ?? undefined)}>Result callback</button>
       <GameEndOverlay status={room.status} {...props} />
     </>;
   } };
@@ -59,7 +59,7 @@ it('renders a usable first-load Retry control and recovers without rejoining', a
   view.unmount();
 });
 
-it.each(['solved', 'failed'])('renders persisted %s statistics after HTTP-only recovery and reload', async status => {
+it.each(['solved', 'failed'] as const)('renders persisted %s statistics after HTTP-only recovery and reload', async status => {
   const view = setup();
   await screen.findByText('Room 1: active');
   vi.mocked(fetchRoomState).mockResolvedValue(success({ ...active, status, final_stats: stats }));
@@ -119,7 +119,7 @@ it('reconciles realtime terminal statistics with the authoritative HTTP snapshot
   vi.mocked(fetchRoomState).mockResolvedValue(success({ ...active, status: 'solved', final_stats: stats }));
   await act(async () => {
     handlers.get('LevelTransitioned')?.({
-      status: 'solved', message: 'Realtime result', room_patch: { status: 'solved' },
+      room_id: 1, status: 'solved', message: 'Realtime result', room_patch: { status: 'solved', completed_levels: [] },
       stats: { ...stats, time_taken: 'Broadcast time', xp_awards: { 2: 900 } },
     });
   });

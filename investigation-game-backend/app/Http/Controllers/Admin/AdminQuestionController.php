@@ -5,91 +5,117 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreQuestionRequest;
 use App\Http\Requests\Admin\UpdateQuestionRequest;
+use App\Models\GameCase;
 use App\Models\Level;
 use App\Models\Question;
 use App\Services\MediaService;
+use App\Services\QuestionAuthoring;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AdminQuestionController extends Controller
 {
-    public function __construct(private readonly MediaService $mediaService) {}
+    public function __construct(
+        private readonly MediaService $mediaService,
+        private readonly QuestionAuthoring $authoring,
+    ) {}
 
     public function store(StoreQuestionRequest $request): JsonResponse
     {
-        $validated = $request->validated();
-        $storeLocally = $request->boolean('store_locally');
-        $caseTitle = $this->caseTitleFor($validated['level_id']);
-        $caseId = $this->caseIdFor($validated['level_id']);
-        $subfolder = $this->subfolderFor($validated['level_id']);
-
-        $imageUrl = $this->mediaService->store($request->file('image'), $caseTitle, $subfolder, $storeLocally, $caseId);
-        $question = DB::transaction(function () use ($validated, $imageUrl, $request) {
-            $question = Question::create([
-                'level_id' => $validated['level_id'],
-                'order_index' => (int) ($validated['order_index'] ?? 0),
-                'text' => $validated['text'],
-                'img_url' => $imageUrl,
-            ]);
-
-            $this->syncChoices($question, $request->input('choices', []));
-
-            return $question;
-        });
+        $question = $this->save($request, null);
 
         return response()->json([
             'message' => 'Question and choices created successfully.',
-            'question' => $question->load('choices'),
+            'question' => $question,
         ], 201);
     }
 
     public function update(UpdateQuestionRequest $request, Question $question): JsonResponse
     {
-        $validated = $request->validated();
-        $storeLocally = $request->boolean('store_locally');
-        $caseTitle = $this->caseTitleFor($validated['level_id']);
-        $caseId = $this->caseIdFor($validated['level_id']);
-        $subfolder = $this->subfolderFor($validated['level_id']);
+        $question = $this->save($request, $question);
 
-        $oldImage = $question->getRawOriginal('img_url');
-        $newImage = $request->hasFile('image')
-            ? $this->mediaService->store($request->file('image'), $caseTitle, $subfolder, $storeLocally, $caseId)
-            : null;
-
-        $updateData = [
-            'level_id' => $validated['level_id'],
-            'text' => $validated['text'],
-        ];
-
-        if (array_key_exists('order_index', $validated)) {
-            $updateData['order_index'] = (int) ($validated['order_index'] ?? 0);
-        }
-
-        if ($newImage !== null) {
-            $updateData['img_url'] = $newImage;
-        }
-
-        DB::transaction(function () use ($question, $updateData, $request) {
-            $question->update($updateData);
-            $this->syncChoices($question, $request->input('choices', []));
-        });
-
-        if ($newImage !== null && $newImage !== $oldImage) {
-            $this->mediaService->delete($oldImage);
-        }
-
-        return response()->json(['message' => 'Question updated.', 'question' => $question->load('choices')], 200);
+        return response()->json(['message' => 'Question updated.', 'question' => $question]);
     }
 
     public function destroy(Question $question): JsonResponse
     {
-        $image = $question->getRawOriginal('img_url');
-        DB::transaction(fn () => $question->delete());
+        $caseId = $question->level->zone->case_id;
+        DB::transaction(function () use ($caseId, $question) {
+            GameCase::query()->lockForUpdate()->findOrFail($caseId);
+            $question->refresh();
+            $this->authoring->validate($question->level, $question, null);
+            $image = $question->getRawOriginal('img_url');
+            $question->delete();
+            DB::afterCommit(fn () => $this->cleanupMedia($caseId, [$image]));
+        }, 3);
 
-        $this->mediaService->delete($image);
+        return response()->json(['message' => 'Question deleted.']);
+    }
 
-        return response()->json(['message' => 'Question deleted.'], 200);
+    private function save(StoreQuestionRequest|UpdateQuestionRequest $request, ?Question $question): Question
+    {
+        $data = $request->validated();
+        $level = Level::with('zone.gameCase')->findOrFail($data['level_id']);
+        $case = $level->zone->gameCase;
+        $choices = $data['choices'] ?? [];
+        $this->authoring->validate($level, $question, $choices);
+        $created = [];
+        try {
+            return DB::transaction(function () use ($case, $level, $question, $data, $choices, $request, &$created) {
+                GameCase::query()->lockForUpdate()->findOrFail($case->id);
+                $destination = $level->fresh('zone.gameCase');
+                $current = $question?->fresh('level.zone');
+                if (! $destination || (int) $destination->zone->case_id !== (int) $case->id
+                    || ($question && (int) $current?->level->zone->case_id !== (int) $case->id)) {
+                    throw ValidationException::withMessages(['level_id' => 'Choose an available level in this case.']);
+                }
+                $this->authoring->validate($destination, $current, $choices);
+                $image = $this->mediaService->store(
+                    $request->file('image'), $destination->zone->gameCase->title, 'Levels/'.Str::slug($destination->title),
+                    $request->boolean('store_locally'), $case->id, $created,
+                );
+                $oldImage = $current?->getRawOriginal('img_url');
+                $saved = $current ?? new Question;
+                $saved->fill(['level_id' => $destination->id, 'text' => $data['text']]);
+                if ($current === null || array_key_exists('order_index', $data)) {
+                    $saved->order_index = (int) ($data['order_index'] ?? 0);
+                }
+                if ($image !== null || $current === null) {
+                    $saved->img_url = $image;
+                }
+                $saved->save();
+                $this->syncChoices($saved, $choices);
+                if ($image !== null && $oldImage !== null && $image !== $oldImage) {
+                    DB::afterCommit(fn () => $this->cleanupMedia($case->id, [$oldImage]));
+                }
+
+                return $saved->unsetRelations()->load('choices');
+            }, 3);
+        } catch (Throwable $exception) {
+            $this->cleanupMedia($case->id, $created);
+            throw $exception;
+        }
+    }
+
+    private function cleanupMedia(int $caseId, array $urls): void
+    {
+        if (array_filter($urls) === []) {
+            return;
+        }
+        try {
+            DB::transaction(function () use ($caseId, $urls) {
+                GameCase::query()->lockForUpdate()->find($caseId);
+                foreach ($urls as $url) {
+                    $this->mediaService->delete($url);
+                }
+            }, 3);
+        } catch (Throwable $exception) {
+            Log::warning('Failed to clean up question media.', ['exception_class' => $exception::class]);
+        }
     }
 
     /**
@@ -107,14 +133,34 @@ class AdminQuestionController extends Controller
         foreach ($choices as $choiceData) {
             $id = isset($choiceData['id']) ? (int) $choiceData['id'] : null;
             $outcomes = $choiceData['outcomes'] ?? [];
-            if (isset($outcomes['trust_loss'])) {
-                $outcomes['trust_loss'] = (int) $outcomes['trust_loss'];
+            $requirements = $choiceData['requirements'] ?? [];
+            foreach (['next_question_id', 'trust_loss'] as $field) {
+                if (isset($outcomes[$field])) {
+                    $outcomes[$field] = (int) $outcomes[$field];
+                }
+            }
+            foreach (['unlock_evidence', 'unlock_levels', 'unlock_location_points'] as $field) {
+                if (isset($outcomes[$field])) {
+                    $outcomes[$field] = array_map(intval(...), $outcomes[$field]);
+                }
+            }
+            foreach (['required_evidence', 'required_choices'] as $field) {
+                if (isset($requirements[$field])) {
+                    $requirements[$field] = array_map(intval(...), $requirements[$field]);
+                }
+            }
+            foreach ($outcomes['character_updates'] ?? [] as $index => $update) {
+                $update['id'] = (int) $update['id'];
+                if (isset($update['is_unlocked'])) {
+                    $update['is_unlocked'] = (bool) $update['is_unlocked'];
+                }
+                $outcomes['character_updates'][$index] = $update;
             }
 
             $attributes = [
                 'text' => $choiceData['text'],
                 'outcomes' => $outcomes ?: null,
-                'requirements' => ! empty($choiceData['requirements']) ? $choiceData['requirements'] : null,
+                'requirements' => $requirements ?: null,
             ];
 
             if ($id !== null && $existing->has($id)) {
@@ -128,22 +174,5 @@ class AdminQuestionController extends Controller
         $existing->keys()->diff($keptIds)->each(function ($removedId) use ($existing) {
             $existing->get($removedId)->delete();
         });
-    }
-
-    private function caseTitleFor(int $levelId): string
-    {
-        return Level::with('zone.gameCase')->find($levelId)?->zone?->gameCase?->title ?? 'General';
-    }
-
-    private function caseIdFor(int $levelId): ?int
-    {
-        return Level::with('zone.gameCase')->find($levelId)?->zone?->gameCase?->id;
-    }
-
-    private function subfolderFor(int $levelId): string
-    {
-        $levelTitle = Level::whereKey($levelId)->value('title') ?? 'General-Level';
-
-        return 'Levels/'.Str::slug($levelTitle).'/Questions';
     }
 }

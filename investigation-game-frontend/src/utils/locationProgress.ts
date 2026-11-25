@@ -10,10 +10,10 @@ export function getOpenLocationQuestions(
 
   for (const question of questions) {
     for (const choice of question.choices ?? []) {
-      const nextId = choice.next_question_id ?? choice.outcomes?.next_question_id;
+      const nextId = choice.next_question_id;
       if (!nextId) continue;
-      linkedIds.add(Number(nextId));
-      if (successfulIds.has(choice.id)) openedIds.add(Number(nextId));
+      linkedIds.add(nextId);
+      if (successfulIds.has(choice.id)) openedIds.add(nextId);
     }
   }
 

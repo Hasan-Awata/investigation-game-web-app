@@ -44,14 +44,14 @@ export interface Character {
   id: number;
   case_id: number;
   name: string;
-  background?: string;
-  img_url?: string;
+  background?: string | null;
+  img_url?: string | null;
   is_initial: boolean;
-  is_guilty?: boolean;
-  charge?: CharacterCharge | string;
   default_status: CharacterStatus | string;
   current_status?: string;
 }
+
+export type AdminCharacter = Character & { is_guilty: boolean; charge?: CharacterCharge | null; default_status: CharacterStatus };
 
 export const CaseUserStatus = {
   SolvedPerfect: 'solved_perfect',
@@ -68,29 +68,25 @@ export interface GameCase {
   id: number;
   title: string;
   story: string;
-  map_url?: string;
+  map_url?: string | null;
   min_player_XP: number;
   XP_on_solve: number;
-  rating_stars?: number;
-  age_rating?: string;
-  estimated_playtime?: string;
-  difficulty?: string;
-  tags?: string[];
-  author_name?: string;
-  img_url?: string; 
-  active_room_invite_code?: string; 
-  is_published?: boolean; 
+  rating_stars?: number | null;
+  age_rating?: string | null;
+  estimated_playtime?: string | null;
+  difficulty?: string | null;
+  tags?: string[] | null;
+  author_name?: string | null;
+  img_url?: string | null;
+  active_room_invite_code?: string | null;
   zones?: Zone[]; 
-  evidences?: Evidence[]; 
-  characters?: Character[];
-  investigation_requests?: InvestigationRequest[];
-  user_status?: CaseUserStatus | null; 
+  user_status?: CaseUserStatus | 'solved' | null;
 }
 
 export interface RoomVote {
   id: number;
   room_id: number;
-  encounter_group_id: number;
+  encounter_group_id: number | null;
   user_id: number;
   question_id: number;
   choice_id: number;
@@ -104,11 +100,11 @@ export interface RoomInspection {
 }
 
 export interface FiledRequest {
-  id: number | string;
-  request_type: string;
+  id: number;
+  request_type: InvestigationRequestType;
   created_at: string;
   evidence_ids: number[];
-  character_ids?: number[];
+  character_ids?: number[] | null;
 }
 
 /** Player-facing metadata; analysis requirements stay on the server. */
@@ -124,16 +120,14 @@ export interface GameRoom {
   case_id: number;
   host_user_id: number;
   realtime_channel?: string;
-  status: string;
+  status: 'active' | 'solved' | 'failed';
   management_trust: number | null;
   final_stats?: FinalStats | null; 
   game_case?: GameCase;
   users?: RoomUser[];
-  unlocked_evidences?: Evidence[]; 
-  unlocked_levels?: Level[];
-  completed_requests?: Pick<InvestigationRequest, 'id'>[];
-  characters?: Character[];
-  completed_levels?: Level[];
+  unlocked_levels?: { id: number }[];
+  completed_requests?: { id: number }[];
+  completed_levels?: { id: number }[];
   votes?: RoomVote[];
   encounter_groups?: EncounterGroup[];
   question_resolutions?: RoomQuestionResolution[];
@@ -181,44 +175,34 @@ export interface Choice {
    * Narrative link to a question already released in the player payload.
    */
   next_question_id?: number | null;
-  /** Present only on admin payloads; stripped from player payloads. */
-  outcomes?: ChoiceOutcomes | null;
   requirements?: ChoiceRequirements | null;
 }
 
-/**
- * Success payload returned by `POST /rooms/{room}/questions/{question}/vote`.
- * `character_updates` carries full sanitized Character objects (no
- * `is_guilty` / `charge`).
- */
-export interface VoteResponse {
-  message: string;
-  vote: RoomVote | null;
-  group: EncounterGroup;
-}
+export type AdminChoice = Choice & { outcomes?: ChoiceOutcomes | null };
 
 export interface Question {
   id: number;
   level_id: number;
   order_index?: number;
   text: string;
-  img_url?: string;
+  img_url?: string | null;
   choices?: Choice[];
 }
+
+export type AdminQuestion = Omit<Question, 'choices'> & { choices?: AdminChoice[] };
 
 export interface EncounterGroup {
   id: number;
   room_id: number;
   level_id: number;
   creator_user_id: number;
-  status: 'active' | 'completed' | 'abandoned' | 'failed' | string;
+  status: 'active' | 'completed' | 'abandoned' | 'failed';
   current_question_id: number | null;
-  finalizes_at: string | null;
+  finalizes_at?: string | null;
   members?: { user_id: number; joined_at: string; left_at?: string | null; user?: RoomPlayerIdentity }[];
   votes?: RoomVote[];
   required_voter_ids?: number[];
   tally?: Record<number, number>;
-  resolution?: RoomQuestionResolution | null;
 }
 
 export interface RoomQuestionResolution {
@@ -242,10 +226,10 @@ export interface Zone {
   id: number;
   case_id: number;
   title: string;
-  description?: string;
+  description?: string | null;
   order_index: number;
-  coord_x?: number;
-  coord_y?: number;
+  coord_x?: number | null;
+  coord_y?: number | null;
   levels?: Level[]; 
 }
 
@@ -254,7 +238,7 @@ export interface Level {
   zone_id: number;
   title: string;
   details: string;
-  img_url?: string; 
+  img_url?: string | null;
   order_index: number;
   is_initial: boolean; 
   presentation_type?: LevelPresentationType; 
@@ -280,15 +264,3 @@ export const getInvestigationRequestLabel = (type: string): string => {
   };
   return labels[type] || 'Procedural Request';
 };
-
-export interface InvestigationRequest {
-  id: number;
-  case_id: number;
-  request_type: InvestigationRequestType | string; 
-  unlocks_evidence_id?: number | null;
-  unlocks_level_id?: number | null;
-  required_evidences?: Evidence[];
-  required_characters?: Character[];
-  created_at?: string;
-  updated_at?: string;
-}

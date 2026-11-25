@@ -6,6 +6,7 @@ use App\Enums\LevelPresentationType;
 use App\Enums\RoomStatus;
 use App\Models\EncounterGroup;
 use App\Models\EncounterGroupMember;
+use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\Level;
 use App\Models\Question;
@@ -13,7 +14,6 @@ use App\Models\RoomVote;
 use App\Models\User;
 use App\Models\Choice;
 use App\Models\Evidence;
-use App\Models\Character;
 use App\Jobs\FinalizeEncounterQuestion;
 use App\Events\EncounterGroupUpdated;
 use App\Events\ItemsUnlocked;
@@ -55,6 +55,7 @@ class EncounterGroupService
     {
         return DB::transaction(function () use ($room, $level, $user): Result {
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            GameCase::query()->whereKey($room->case_id)->sharedLock()->firstOrFail();
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $level = Level::query()->with('zone')->whereKey($level->id)->firstOrFail();
 
@@ -140,6 +141,7 @@ class EncounterGroupService
     {
         return DB::transaction(function () use ($room, $question, $user, $choiceId): Result {
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            GameCase::query()->whereKey($room->case_id)->sharedLock()->firstOrFail();
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             if ($room->status !== RoomStatus::Active) {
                 return Result::failure('This investigation is no longer active.');
@@ -227,6 +229,7 @@ class EncounterGroupService
             // Room first matches leaveRoom's lock order and prevents a room/group deadlock.
             $room = GameRoom::query()->whereKey($candidate->room_id)->lockForUpdate()->first();
             if (!$room || $room->status !== RoomStatus::Active) return;
+            GameCase::query()->whereKey($room->case_id)->sharedLock()->firstOrFail();
             $group = EncounterGroup::query()->whereKey($candidate->id)->lockForUpdate()->first();
             if (!$group || $group->status !== 'active' || (int) $group->current_question_id !== $questionId) return;
             if (!$group->finalizes_at || $group->finalizes_at->toISOString() !== $deadline || $group->finalizes_at->isFuture()) return;
@@ -286,7 +289,6 @@ class EncounterGroupService
         $outcomes = $choice->outcomes ?? [];
         $evidence = new \Illuminate\Database\Eloquent\Collection();
         $levels = new \Illuminate\Database\Eloquent\Collection();
-        $characterUpdates = [];
         if (!empty($outcomes['unlock_evidence'])) {
             $evidence = Evidence::query()->where('case_id', $room->case_id)->whereIn('id', $outcomes['unlock_evidence'])->get();
             $room->unlockedEvidences()->syncWithoutDetaching($evidence->modelKeys());
@@ -296,17 +298,9 @@ class EncounterGroupService
             $room->unlockedLevels()->syncWithoutDetaching($levels->modelKeys());
         }
         $unlockedLocationPointIds = $this->locationInspections->unlockPoints($room, $outcomes['unlock_location_points'] ?? []);
-        foreach ($outcomes['character_updates'] ?? [] as $update) {
-            if (empty($update['id'])) continue;
-            $character = Character::query()->where('case_id', $room->case_id)->find($update['id']);
-            if (!$character) continue;
-            $pivotUpdate = array_intersect_key($update, array_flip(['status', 'is_unlocked']));
-            if (!$pivotUpdate) continue;
-            $room->characters()->syncWithoutDetaching([$character->id => $pivotUpdate]);
-            $characterUpdates[] = ['id' => $character->id] + $pivotUpdate;
-        }
-        if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $characterUpdates || $unlockedLocationPointIds) {
-            $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $characterUpdates, $unlockedLocationPointIds));
+        $changes = app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
+        if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $changes['deltas'] || $changes['refresh'] || $unlockedLocationPointIds) {
+            $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $changes['deltas'], $unlockedLocationPointIds, $changes['refresh']));
         }
         $loss = (int) ($outcomes['trust_loss'] ?? 0);
         if ($loss > 0) {

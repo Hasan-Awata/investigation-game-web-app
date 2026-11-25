@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchAdminCases, fetchAdminZones, fetchAdminLevels } from '@/services/adminApi';
-import type { GameCase, Zone, Level } from '@/types';
+
 
 // 1. Fetch Top-Level Cases
 export function useAdminCases() {
-  return useQuery<GameCase[]>({
+  return useQuery({
     queryKey: ['adminCases'],
     queryFn: async () => {
       const result = await fetchAdminCases();
@@ -16,7 +16,7 @@ export function useAdminCases() {
 
 // 2. Fetch zones (Only triggers when a Case is selected)
 export function useAdminZones(caseId: string) {
-  return useQuery<Zone[]>({
+  return useQuery({
     queryKey: ['adminZones', caseId],
     queryFn: async () => {
       const result = await fetchAdminZones(caseId);
@@ -29,7 +29,7 @@ export function useAdminZones(caseId: string) {
 
 // 3. Fetch Levels & Nodes (Only triggers when a Zone is selected)
 export function useAdminLevels(zoneId: string) {
-  return useQuery<Level[]>({
+  return useQuery({
     queryKey: ['adminLevels', zoneId],
     queryFn: async () => {
       const result = await fetchAdminLevels(zoneId);

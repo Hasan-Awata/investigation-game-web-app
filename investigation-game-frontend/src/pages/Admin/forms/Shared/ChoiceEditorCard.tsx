@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAdminContext } from '@/pages/Admin/context/AdminContext.shared';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import { getChoiceCoordinate, type ChoiceCoordinate } from '@/pages/Admin/utils/coordinates';
-import type { Evidence, Level, Character, Choice } from '@/types';
+import type { Evidence, Level, Character, AdminChoice as Choice } from '@/types';
 import choiceEditorCardStyles from './ChoiceEditorCard.module.css';
 import adminDashboard from '../../AdminDashboard.module.css';
 

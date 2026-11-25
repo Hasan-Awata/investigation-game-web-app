@@ -62,7 +62,7 @@ export default function CaseCard({ gameCase, imageUrl, userXp = 0 }: CaseCardPro
           {gameCase.difficulty && (
             <CaseMetadataBadge kind="difficulty">{gameCase.difficulty}</CaseMetadataBadge>
           )}
-          <CaseRating rating={gameCase.rating_stars} />
+          <CaseRating rating={gameCase.rating_stars ?? undefined} />
           <CaseMetadataBadge kind="reward">{gameCase.XP_on_solve}</CaseMetadataBadge>
           <CaseMetadataBadge kind="price">{t('components.caseBriefing.freePrice')}</CaseMetadataBadge>
         </div>

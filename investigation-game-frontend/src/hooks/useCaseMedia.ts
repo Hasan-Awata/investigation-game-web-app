@@ -3,6 +3,8 @@ import { RoomDataContext } from '@/context/RoomContext.shared';
 import { getToken, requestBlob } from '@/services/request';
 import { getAdminGrant, subscribeAdminGrant } from '@/services/adminGrant';
 
+const isCaseMediaType = (type: string) => /^(?:image\/(?:jpeg|png|webp)|audio\/(?:mpeg|ogg|wav))$/.test(type);
+
 export function useCaseMedia(source?: string | null, admin = false): string {
   const roomId = useContext(RoomDataContext)?.room.id;
   const grant = useSyncExternalStore(subscribeAdminGrant, () => getAdminGrant(getToken())?.credential);
@@ -14,7 +16,7 @@ export function useCaseMedia(source?: string | null, admin = false): string {
     if (!endpoint) return;
     const controller = new AbortController();
     let url: string | undefined;
-    void requestBlob(endpoint, { signal: controller.signal }).then(result => {
+    void requestBlob(endpoint, { signal: controller.signal }, isCaseMediaType).then(result => {
       if (!controller.signal.aborted && result.isSuccess) {
         url = URL.createObjectURL(result.value);
         setObject({ endpoint, url, grant: admin ? grant : undefined });

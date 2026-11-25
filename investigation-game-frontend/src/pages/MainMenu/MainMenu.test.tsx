@@ -5,8 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGameRoom } from '@/hooks/useGameRoom';
 import i18n from '@/i18n';
 import MainMenu from './MainMenu';
+import fixture from '@/services/fixtures/player-contract.json';
 
-const user = { id: 2, username: 'agent', XP: 0 };
+const user = { ...fixture.discovery.user, id: 2, username: 'agent' };
 const session = { id: 30, case_title: 'Unpublished case', created_at: '2026-11-24T09:00:00Z', invite_code: 'FIXTURE' };
 
 function RoomProbe() {
@@ -21,7 +22,7 @@ function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse = ()
     if (url.pathname === '/api/cases') return catalogResponse();
     if (url.pathname === '/api/rooms/resumable') return resumeResponse(url);
     if (url.pathname === '/api/rooms/join' || url.pathname === '/api/rooms/30') {
-      return Response.json({ room: { id: 30, invite_code: 'FIXTURE', status: 'active' } });
+      return Response.json({ room: { ...fixture.active.room, id: 30, invite_code: 'FIXTURE' } });
     }
     throw new Error(`Unexpected route ${url.pathname}`);
   });
@@ -74,7 +75,7 @@ it('keeps the catalog visible when discovery fails and can retry', async () => {
   let attempts = 0;
   renderMenu(
     () => ++attempts === 1 ? Response.json({}, { status: 503 }) : Response.json({ sessions: [session], next_before_id: null }),
-    () => Response.json({ cases: [{ id: 1, title: 'Published case', tags: [] }], user }),
+    () => Response.json({ cases: [{ ...fixture.discovery.cases[0], title: 'Published case', tags: [] }], user }),
   );
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load investigations.');

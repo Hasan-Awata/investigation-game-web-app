@@ -1,19 +1,15 @@
 import { type Result } from '../utils/Result';
-import type { User } from '../types';
 import { request, getToken, handleUnauthorized } from './request';
+import { authResponse, messageResponse } from './accountContract';
 
 const AUTH_TOKEN_KEY = 'auth_token';
 
-interface AuthResponse {
-  message: string;
-  user: User;
-  token: string;
-}
+type AuthResponse = ReturnType<typeof authResponse>;
 
 export { getToken };
 
 export const login = async (email: string, password: string): Promise<Result<AuthResponse>> => {
-  const result = await request<AuthResponse>('/login', {
+  const result = await request('/login', authResponse, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
@@ -26,7 +22,7 @@ export const login = async (email: string, password: string): Promise<Result<Aut
 };
 
 export const register = async (username: string, name: string, email: string, password: string): Promise<Result<AuthResponse>> => {
-  const result = await request<AuthResponse>('/register', {
+  const result = await request('/register', authResponse, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, name, email, password }),
@@ -40,7 +36,7 @@ export const register = async (username: string, name: string, email: string, pa
 
 export const logout = async () => {
   const token = getToken();
-  const result = await request<{ message: string }>('/logout', { method: 'POST' });
+  const result = await request('/logout', messageResponse, { method: 'POST' });
   if (result.isSuccess || result.status === 401) handleUnauthorized(token);
   return result;
 };

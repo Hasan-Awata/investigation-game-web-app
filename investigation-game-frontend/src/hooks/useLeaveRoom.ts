@@ -4,6 +4,7 @@ import { leaveRoom } from '@/services/api';
 import { clearRoomSessionData } from '@/utils/storage';
 import { useGameMutation } from './useGameMutation';
 import type { GameRoom } from '@/types';
+import { InvalidPayload } from '@/services/decode';
 
 export function useLeaveRoom(room: GameRoom, onFailure: () => void) {
   const navigate = useNavigate();
@@ -16,6 +17,12 @@ export function useLeaveRoom(room: GameRoom, onFailure: () => void) {
       void queryClient.invalidateQueries({ queryKey: ['cases'] });
       navigate('/');
     },
-    onError: onFailure,
+    onError: error => {
+      if (error instanceof InvalidPayload) {
+        void queryClient.invalidateQueries({ queryKey: ['gameRoom', room.invite_code] });
+        void queryClient.invalidateQueries({ queryKey: ['cases'] });
+      }
+      onFailure();
+    },
   });
 }

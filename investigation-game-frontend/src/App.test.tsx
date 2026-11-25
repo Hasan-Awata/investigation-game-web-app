@@ -13,8 +13,8 @@ afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
 
 it('enters case discovery immediately after successful login without reloading', async () => {
   localStorage.clear();
-  const user = { id: 1, username: 'launch', email: 'launch@example.test', XP: 50, is_admin: false };
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ user, token: 'synthetic-token' })));
+  const user = { id: 1, username: 'launch', name: 'Launch', email: 'launch@example.test', XP: 50, is_admin: false };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ message: 'Login successful', user, token: 'synthetic-token' })));
   render(<App />);
   fireEvent.change(screen.getByPlaceholderText('pages.auth.emailPlaceholder'), { target: { value: user.email } });
   fireEvent.change(screen.getByPlaceholderText('pages.auth.passwordPlaceholder'), { target: { value: 'synthetic-password' } });

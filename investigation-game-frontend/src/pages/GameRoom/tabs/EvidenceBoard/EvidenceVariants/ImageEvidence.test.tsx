@@ -8,7 +8,7 @@ import styles from './ImageEvidence.module.css';
 const observers: { callback: IntersectionObserverCallback; disconnect: ReturnType<typeof vi.fn> }[] = [];
 const evidence = (url: string): MediaEvidence => ({
   id: 1, case_id: 1, title: 'Photo', evidence_type: 'image',
-  img_url: url, is_initial: true, is_vital_for_conviction: false,
+  img_url: url, is_initial: true,
 });
 function intersect() {
   act(() => observers.at(-1)!.callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));

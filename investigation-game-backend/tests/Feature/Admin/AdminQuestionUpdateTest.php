@@ -6,8 +6,14 @@ use App\Models\Choice;
 use App\Models\GameCase;
 use App\Models\Level;
 use App\Models\Question;
+use App\Models\User;
 use App\Models\Zone;
+use App\Services\EncounterGroupService;
+use App\Services\GameRoomService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Admin\Concerns\ActsAsAdmin;
 use Tests\TestCase;
 
@@ -137,5 +143,77 @@ class AdminQuestionUpdateTest extends TestCase
         $this->assertSame('Edited dialogue', $question->fresh()->text);
         $this->assertSame([$point->id], $choice->fresh()->outcomes['unlock_location_points']);
         $this->assertSame([$choice->id], $question->choices()->pluck('id')->all());
+    }
+
+    public function test_question_writes_reject_invalid_references_without_changing_saved_choices(): void
+    {
+        $choice = $this->question->choices()->create(['text' => 'Original']);
+        $neighbor = $this->level->questions()->create(['text' => 'Neighbor']);
+        $foreign = $neighbor->choices()->create(['text' => 'Neighbor choice', 'outcomes' => ['next_question_id' => $this->question->id]]);
+        $otherLevel = $this->level->zone->levels()->create(['title' => 'Other level', 'details' => 'Fixture', 'order_index' => 2]);
+        $other = $otherLevel->questions()->create(['text' => 'Other question']);
+        $otherCase = GameCase::create(['title' => 'Other case', 'story' => 'Fixture', 'XP_on_solve' => 10]);
+        $evidence = $otherCase->evidences()->create(['title' => 'Foreign evidence', 'evidence_type' => 'image']);
+        $base = ['level_id' => $this->level->id, 'text' => 'Changed', 'store_locally' => true];
+        $updatePath = "/api/admin/questions/{$this->question->id}";
+        $invalid = [
+            ['outcomes' => ['next_question_id' => $other->id], 'field' => 'outcomes.next_question_id'],
+            ['outcomes' => ['unlock_evidence' => [$evidence->id]], 'field' => 'outcomes.unlock_evidence.0'],
+            ['outcomes' => ['unlock_levels' => [9999]], 'field' => 'outcomes.unlock_levels.0'],
+            ['outcomes' => ['character_updates' => [['id' => 9999, 'status' => 'available']]], 'field' => 'outcomes.character_updates.0.id'],
+            ['requirements' => ['required_choices' => [9999]], 'field' => 'requirements.required_choices.0'],
+            ['id' => $foreign->id, 'field' => 'id'],
+        ];
+        foreach ($invalid as $row) {
+            $field = $row['field'];
+            unset($row['field']);
+            $payload = $base + ['choices' => [$row + ['text' => 'Changed choice']]];
+            $this->postJson('/api/admin/questions', $payload)->assertUnprocessable()->assertJsonValidationErrors("choices.0.$field");
+            $this->putJson($updatePath, $payload)->assertUnprocessable()->assertJsonValidationErrors("choices.0.$field");
+        }
+        $this->putJson($updatePath, $base + ['choices' => [
+            ['id' => $choice->id, 'text' => 'Cycle', 'outcomes' => ['next_question_id' => $neighbor->id]],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('choices.0.outcomes.next_question_id');
+        $this->putJson($updatePath, $base + ['choices' => [
+            ['id' => $choice->id, 'text' => 'First'],
+            ['id' => (string) $choice->id, 'text' => 'Duplicate'],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('choices.1.id');
+        $this->assertSame('Initial question?', $this->question->fresh()->text);
+        $this->assertSame('Original', $this->question->choices()->sole()->text);
+        $this->assertSame(2, $this->level->questions()->count());
+    }
+
+    public function test_question_edits_preserve_saved_links_and_pending_encounters(): void
+    {
+        Queue::fake();
+        $disk = Storage::fake('local');
+        $answer = $this->question->choices()->create(['text' => 'Answer']);
+        $other = $this->level->questions()->create(['text' => 'Neighbor', 'order_index' => 2]);
+        $link = $other->choices()->create(['text' => 'Return', 'outcomes' => ['next_question_id' => $this->question->id]]);
+        $to = $this->level->zone->levels()->create(['title' => 'Other level', 'details' => 'Fixture', 'order_index' => 2]);
+        $path = "/api/admin/questions/{$this->question->id}";
+        $this->putJson($path, ['level_id' => $to->id, 'text' => 'Move', 'store_locally' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors('level_id');
+        $this->deleteJson($path)->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $link->delete();
+
+        $player = User::factory()->create();
+        $room = app(GameRoomService::class)->createRoom($this->level->zone->gameCase, $player)->value;
+        $encounters = app(EncounterGroupService::class);
+        $group = $encounters->start($room, $this->level, $player)->value;
+        $this->assertTrue($encounters->vote($room, $this->question, $answer->id, $player)->isSuccess);
+        $deadline = $group->fresh()->finalizes_at->toISOString();
+        $this->putJson($path, ['level_id' => $this->level->id, 'text' => 'Remove', 'store_locally' => true, 'choices' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $image = UploadedFile::fake()->createWithContent('fixture.png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ));
+        $this->post($path, ['_method' => 'PUT', 'level_id' => $this->level->id, 'text' => 'Remove', 'store_locally' => '1', 'image' => $image],
+            ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $this->deleteJson($path)->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $this->assertSame($deadline, $group->fresh()->finalizes_at->toISOString());
+        $this->assertDatabaseHas('room_votes', ['room_id' => $room->id, 'choice_id' => $answer->id]);
+        $this->assertSame('Answer', $answer->fresh()->text);
+        $this->assertSame([], $disk->allFiles('case-media'));
     }
 }

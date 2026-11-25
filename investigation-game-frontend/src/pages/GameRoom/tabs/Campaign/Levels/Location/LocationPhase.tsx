@@ -8,6 +8,7 @@ import { useRoomData } from '@/context/RoomContext.shared';
 import { getSafeStorage, setSafeStorage, getLocationStateKey, pruneStaleLocationState } from '@/utils/storage';
 import type { Level, Choice, RoomInspection, GameRoom } from '@/types';
 import * as api from '@/services/api';
+import { InvalidPayload } from '@/services/decode';
 import { checkIsLockedByNarrative } from '@/utils/narrativeLocks';
 import locationPhase from './LocationPhase.module.css';
 import { getOpenLocationQuestions } from '@/utils/locationProgress';
@@ -70,16 +71,13 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
 
   const inspectMutation = useGameMutation({
     mutationFn: (choiceId: number) => api.inspectLocation(room.id, choiceId),
+    onError: error => {
+      if (error instanceof InvalidPayload) void refreshRoomData();
+    },
     // Replace the optimistic guess (and any broadcast copy) with the
     // authoritative server record, keyed by choice_id so it never duplicates.
     onSuccess: (data, choiceId) => {
       setActiveBubbles(prev => new Set(prev).add(choiceId));
-      // Guaranteed fallback: if the response body is missing `inspection`,
-      // refetch the room instead of silently losing the inspection state.
-      if (!data?.inspection) {
-        void refreshRoomData();
-        return;
-      }
       queryClient.setQueryData(['gameRoom', room.invite_code], (old: GameRoom | undefined) => {
         if (!old) return old;
         const others = (old.inspections || []).filter((i: RoomInspection) => i.choice_id !== choiceId);
@@ -327,7 +325,7 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
         <div key={q.id} className={locationPhase['location-thumbnail-container']}>
           <SceneButton type="button" className={locationPhase['location-thumbnail']}
             aria-describedby={`scene-hint-${level.id}-${q.id}`}
-            source={q.img_url}
+            source={q.img_url ?? undefined}
             onClick={() => setInspectingQuestionId(q.id)}>
             <span className={locationPhase['thumbnail-overlay']}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">

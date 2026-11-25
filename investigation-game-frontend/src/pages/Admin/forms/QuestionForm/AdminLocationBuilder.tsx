@@ -61,7 +61,7 @@ export default function AdminLocationBuilder() {
                   keyExtractor={(q) => q.id} isProcessing={status.isProcessing} onEdit={actions.handleEdit} onDelete={actions.handleDelete}
                   renderItemContent={(scene) => (
                     <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
-                      <SceneThumbnail source={scene.img_url} />
+                      <SceneThumbnail source={scene.img_url ?? undefined} />
                       <div>
                         <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)', fontSize: '0.8rem' }}>{t.sceneIdBadge(scene.id)}</span>
                         <h4 style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>{scene.text || t.unnamedScene}</h4>

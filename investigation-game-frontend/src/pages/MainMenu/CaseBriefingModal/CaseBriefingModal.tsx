@@ -160,6 +160,9 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
         if (!gameCase.active_room_invite_code) void queryClient.invalidateQueries({ queryKey: ['cases'] });
         navigate(`/room/${result.value.invite_code}`);
       } else {
+        if (result.kind === 'invalid-response' && !gameCase.active_room_invite_code) {
+          void queryClient.invalidateQueries({ queryKey: ['cases'] });
+        }
         setError(gameCase.active_room_invite_code
           ? `${t('components.caseBriefing.restartFailed')} ${result.errorMessage}`
           : result.errorMessage);
@@ -267,7 +270,7 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
               </CaseMetadataBadge>
               <CaseMetadataBadge kind="playtime">{gameCase.estimated_playtime || t('components.caseBriefing.unknown')}</CaseMetadataBadge>
               <CaseMetadataBadge kind="difficulty">{gameCase.difficulty || t('components.caseBriefing.standard')}</CaseMetadataBadge>
-              <CaseRating rating={gameCase.rating_stars} />
+              <CaseRating rating={gameCase.rating_stars ?? undefined} />
               <CaseMetadataBadge kind="advisory">{gameCase.age_rating || t('components.caseBriefing.unrated')}</CaseMetadataBadge>
               <CaseMetadataBadge kind="reward" rewardState={rewardState}>{gameCase.XP_on_solve}</CaseMetadataBadge>
               <CaseMetadataBadge kind="price">{t('components.caseBriefing.freePrice')}</CaseMetadataBadge>

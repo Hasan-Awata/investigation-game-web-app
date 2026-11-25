@@ -5,9 +5,9 @@ namespace App\Services;
 use App\Enums\LevelPresentationType;
 use App\Enums\RoomStatus;
 use Illuminate\Database\Eloquent\Collection;
-use App\Models\Character;
 use App\Models\Choice;
 use App\Models\Evidence;
+use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\Level;
 use App\Models\Question;
@@ -29,6 +29,7 @@ class LocationInspectionService
     {
         return DB::transaction(function () use ($room, $choiceId, $user): Result {
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            GameCase::query()->whereKey($room->case_id)->sharedLock()->firstOrFail();
             if ($room->status !== RoomStatus::Active) {
                 return Result::failure('This investigation has already concluded.');
             }
@@ -81,7 +82,6 @@ class LocationInspectionService
 
             $evidence = new Collection();
             $levels = new Collection();
-            $characters = [];
             if (!empty($outcomes['unlock_evidence'])) {
                 $evidence = Evidence::query()->where('case_id', $room->case_id)->whereIn('id', $outcomes['unlock_evidence'])->get();
                 $room->unlockedEvidences()->syncWithoutDetaching($evidence->modelKeys());
@@ -91,19 +91,10 @@ class LocationInspectionService
                 $room->unlockedLevels()->syncWithoutDetaching($levels->modelKeys());
             }
             $unlockedLocationPointIds = $this->unlockPoints($room, $outcomes['unlock_location_points'] ?? []);
-            foreach ($outcomes['character_updates'] ?? [] as $update) {
-                if (empty($update['id'])) continue;
-                $character = Character::query()->where('case_id', $room->case_id)->find($update['id']);
-                if (!$character) continue;
-                $pivotData = array_intersect_key($update, array_flip(['status', 'is_unlocked']));
-                if ($pivotData) {
-                    $room->characters()->syncWithoutDetaching([$character->id => $pivotData]);
-                    $characters[] = ['id' => $character->id] + $pivotData;
-                }
-            }
+            $changes = app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
             $this->broadcastAfterCommit(new LocationInspected($room, $inspection));
-            if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $characters || $unlockedLocationPointIds) {
-                $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $characters, $unlockedLocationPointIds));
+            if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $changes['deltas'] || $changes['refresh'] || $unlockedLocationPointIds) {
+                $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $changes['deltas'], $unlockedLocationPointIds, $changes['refresh']));
             }
             return Result::success(['inspection' => $inspection, 'duplicate' => false]);
         });

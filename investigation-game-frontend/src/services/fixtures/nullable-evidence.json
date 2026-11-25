@@ -1,0 +1,17 @@
+{
+  "paper": {
+    "template": {
+      "id": "background_check",
+      "version": 3,
+      "values": {
+        "subject": "Fixture Subject",
+        "birth_date": null,
+        "arrests": [{ "description": "Fixture entry", "date": null }]
+      }
+    }
+  },
+  "testimony": {
+    "interviewer": null,
+    "transcript": [{ "type": null, "speaker": "Witness", "text": "Fixture transcript" }]
+  }
+}

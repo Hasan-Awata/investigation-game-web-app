@@ -31,7 +31,7 @@ async function setup(overrides: Partial<ComponentProps<typeof ProceduralRequestT
 it('distinguishes evidence and people and lets players reveal the full tray title', async () => {
   const title = 'The recovered recording from the far side of the old workshop';
   await setup({
-    accumulatedEvidences: [{ id: 7, case_id: 1, title, evidence_type: 'audio', is_initial: true, is_vital_for_conviction: false }],
+    accumulatedEvidences: [{ id: 7, case_id: 1, title, evidence_type: 'audio', is_initial: true }],
     trayEvidences: [7], trayCharacters: [9],
   });
 

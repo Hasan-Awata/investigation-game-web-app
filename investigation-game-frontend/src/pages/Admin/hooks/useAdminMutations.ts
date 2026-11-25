@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as adminApi from '@/services/adminApi';
 import type { Result, ValidationErrors } from '@/utils/Result';
+import { InvalidPayload } from '@/services/decode';
 
 export type AdminEntityType =
   | 'case'
@@ -41,9 +42,7 @@ export function useAdminMutations(entityType: AdminEntityType) {
 
   const methods = apiMap[entityType];
 
-  const handleSuccess = (action: 'created' | 'updated' | 'deleted' | 'imported') => {
-    toast.success(`${methods.name} successfully ${action === 'imported' ? 'imported successfully' : action}.`, { icon: notificationIcons[action] });
-    
+  const refresh = () => {
     // Always refresh the master case list (handles base stats, character arrays, etc.)
     queryClient.invalidateQueries({ queryKey: ['adminCases'] });
 
@@ -54,36 +53,36 @@ export function useAdminMutations(entityType: AdminEntityType) {
     }
   };
 
+  const handleSuccess = (action: 'created' | 'updated' | 'deleted' | 'imported') => {
+    toast.success(`${methods.name} successfully ${action === 'imported' ? 'imported successfully' : action}.`, { icon: notificationIcons[action] });
+    refresh();
+  };
+
   const handleError = (error: Error) => {
+    if (error instanceof InvalidPayload) refresh();
     toast.error(error.message);
   };
 
+  const unwrap = (result: Result<unknown>) => {
+    if (result.isSuccess) return result.value;
+    if (result.kind === 'invalid-response') throw new InvalidPayload();
+    throw Object.assign(new Error(result.errorMessage), { errors: result.errors });
+  };
+
   const createMutation = useMutation({
-    mutationFn: async (formData: FormData) => {
-      const result = await methods.create(formData);
-      if (!result.isSuccess) throw Object.assign(new Error(result.errorMessage), { errors: result.errors });
-      return result.value;
-    },
+    mutationFn: async (formData: FormData) => unwrap(await methods.create(formData)),
     onSuccess: () => handleSuccess('created'),
     onError: handleError,
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, formData }: { id: number, formData: FormData }) => {
-      const result = await methods.update(id, formData);
-      if (!result.isSuccess) throw Object.assign(new Error(result.errorMessage), { errors: result.errors });
-      return result.value;
-    },
+    mutationFn: async ({ id, formData }: { id: number, formData: FormData }) => unwrap(await methods.update(id, formData)),
     onSuccess: () => handleSuccess('updated'),
     onError: handleError,
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: number) => {
-      const result = await methods.del(id);
-      if (!result.isSuccess) throw new Error(result.errorMessage);
-      return result.value;
-    },
+    mutationFn: async (id: number) => unwrap(await methods.del(id)),
     onSuccess: () => handleSuccess('deleted'),
     onError: handleError,
   });
@@ -91,9 +90,7 @@ export function useAdminMutations(entityType: AdminEntityType) {
   const importMutation = useMutation<unknown, Error & { errors?: ValidationErrors }, ImportBundlePayload>({
     mutationFn: async ({ file, storeLocally }: ImportBundlePayload) => {
       if (!methods.import) throw new Error(`Bundle import is not supported for ${methods.name}.`);
-      const result = await methods.import(file, storeLocally);
-      if (!result.isSuccess) throw Object.assign(new Error(result.errorMessage), { errors: result.errors });
-      return result.value;
+      return unwrap(await methods.import(file, storeLocally));
     },
     onSuccess: () => handleSuccess('imported'),
     onError: handleError,
