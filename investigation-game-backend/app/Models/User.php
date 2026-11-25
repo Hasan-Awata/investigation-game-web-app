@@ -10,6 +10,16 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
+    protected static function booted(): void
+    {
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('is_admin') && ! $user->is_admin) {
+                \Illuminate\Support\Facades\DB::table('admin_grants')
+                    ->whereIn('token_id', $user->tokens()->select('id')->toBase())->delete();
+            }
+        });
+    }
+
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 

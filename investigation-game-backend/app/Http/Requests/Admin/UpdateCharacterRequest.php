@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateCharacterRequest extends FormRequest
 {
@@ -15,6 +16,14 @@ class UpdateCharacterRequest extends FormRequest
 
     public function rules(): array
     {
-        return $this->characterRules();
+        return [
+            ...$this->characterRules(),
+            'case_id' => ['required', 'integer', Rule::in([$this->route('character')->case_id])],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return ['case_id.in' => 'This character belongs to its original case.'];
     }
 }

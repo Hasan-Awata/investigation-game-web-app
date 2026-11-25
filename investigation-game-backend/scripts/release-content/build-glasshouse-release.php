@@ -6,13 +6,14 @@ declare(strict_types=1);
 $source = $argv[1] ?? '';
 $destination = $argv[2] ?? '';
 $authoring = ($argv[3] ?? '') === '--authoring';
-$content = dirname(__DIR__, 2).'/database/release-content/glasshouse-files';
-$inventory = json_decode(file_get_contents($content.'/source.json'), true, flags: JSON_THROW_ON_ERROR);
+$content = getenv('GLASSHOUSE_PRIVATE_RELEASE_SOURCE') ?: '';
 
-if (!is_file($source) || $destination === '' || file_exists($destination)) {
+if (!is_file($source) || $destination === '' || file_exists($destination)
+    || $content === '' || !is_file($content.'/source.json') || !is_file($content.'/case.json')) {
     fwrite(STDERR, "Usage: php scripts/release-content/build-glasshouse-release.php ORIGINAL.zip NEW.zip (output must not exist)\n");
     exit(1);
 }
+$inventory = json_decode(file_get_contents($content.'/source.json'), true, flags: JSON_THROW_ON_ERROR);
 
 $archive = new ZipArchive();
 if ($archive->open($source, ZipArchive::RDONLY) !== true) {

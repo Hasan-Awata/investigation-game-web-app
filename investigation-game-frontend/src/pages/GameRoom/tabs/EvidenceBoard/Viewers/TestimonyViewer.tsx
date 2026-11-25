@@ -5,6 +5,16 @@ import ViewersContainer from './ViewersContainer';
 import { documentAsset } from '@/features/evidence/presentation/documentAssets';
 import testimonyViewer from './TestimonyViewer.module.css';
 
+function displayText(value: unknown): string | number | undefined {
+  if (typeof value === 'string' || typeof value === 'number') return value;
+}
+
+function isTranscriptLine(value: unknown): value is { speaker: string; text: string; type?: unknown } {
+  return value !== null && typeof value === 'object'
+    && 'speaker' in value && typeof value.speaker === 'string'
+    && 'text' in value && typeof value.text === 'string';
+}
+
 export default function TestimonyViewer({ evidence }: { evidence: TestimonyEvidence }) {
   const { t } = useTranslation();
   
@@ -20,12 +30,14 @@ export default function TestimonyViewer({ evidence }: { evidence: TestimonyEvide
     transcript = []
   } = evidence.metadata || {};
 
-  const displayAgency = agency || t('pages.gameRoom.evidence.viewers.testimony.policeDept');
-  const displayTitle = title || t('pages.gameRoom.evidence.viewers.testimony.officialTranscript');
-  const displayDate = date || new Date().toLocaleDateString();
-  const displayCaseNumber = case_number || `EX-${evidence.id.toString().padStart(3, '0')}`;
-  const displaySubject = subject || subject_name || t('pages.gameRoom.evidence.viewers.testimony.subjectFallback');
-  const displayInterviewer = interviewer || t('pages.gameRoom.evidence.viewers.testimony.interviewerFallback');
+  const displayAgency = displayText(agency) || t('pages.gameRoom.evidence.viewers.testimony.policeDept');
+  const displayTitle = displayText(title) || t('pages.gameRoom.evidence.viewers.testimony.officialTranscript');
+  const displayDate = displayText(date) || new Date().toLocaleDateString();
+  const displayCaseNumber = displayText(case_number) || `EX-${evidence.id.toString().padStart(3, '0')}`;
+  const displaySubject = displayText(subject) || displayText(subject_name) || t('pages.gameRoom.evidence.viewers.testimony.subjectFallback');
+  const displayInterviewer = displayText(interviewer) || t('pages.gameRoom.evidence.viewers.testimony.interviewerFallback');
+  const displayContext = displayText(context);
+  const transcriptLines = Array.isArray(transcript) ? transcript.filter(isTranscriptLine) : [];
 
   return (
     <ViewersContainer>
@@ -59,9 +71,9 @@ export default function TestimonyViewer({ evidence }: { evidence: TestimonyEvide
             </div>
           </div>
 
-          {context && (
+          {displayContext && (
             <div className={testimonyViewer['testimony-context']}>
-              {context}
+              {displayContext}
             </div>
           )}
 
@@ -71,16 +83,16 @@ export default function TestimonyViewer({ evidence }: { evidence: TestimonyEvide
             </div>
             
             <div className={testimonyViewer['transcript-content']}>
-              {Array.isArray(transcript) ? (
-                transcript.map((line: { speaker: string; text: string; type?: string }, idx: number) => (
+              {typeof transcript === 'string' ? (
+                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(transcript) }} />
+              ) : (
+                transcriptLines.map((line, idx) => (
                   <div key={idx} 
                     className={`${testimonyViewer['transcript-line']} ${line.type === 'q' ? testimonyViewer['transcript-q'] : testimonyViewer['transcript-a']}`}>
                     <span className={testimonyViewer['speaker-tag']}>{line.speaker}:</span>
                     {line.text}
                   </div>
                 ))
-              ) : (
-                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(transcript) }} />
               )}
             </div>
           </div>

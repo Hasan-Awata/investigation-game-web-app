@@ -62,7 +62,7 @@ export default function ZoneForm() {
     processing: t.processingData
   };
 
-  const caseMapUrl = selectedCase?.map_url;
+  const caseMapUrl = useCaseMedia(selectedCase?.map_url, true);
 
   const onEdit = (zone: Zone) => {
     handleEditInit(zone, (z) => ({
@@ -152,3 +152,4 @@ export default function ZoneForm() {
     </EntityDashboard>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

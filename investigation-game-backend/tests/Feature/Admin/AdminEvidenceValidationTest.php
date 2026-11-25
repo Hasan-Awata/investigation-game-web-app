@@ -249,7 +249,7 @@ class AdminEvidenceValidationTest extends TestCase
         $template = ['id' => 'background_check', 'version' => 3, 'values' => [
             'subject' => 'Case subject',
             'signature_asset' => 'signature_07',
-            'fingerprint_asset' => 'loop',
+            'fingerprint_asset' => 'default',
             'stamp_asset' => 'filed',
         ]];
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];

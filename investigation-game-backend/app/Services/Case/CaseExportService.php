@@ -30,6 +30,8 @@ class CaseExportService
 
     private array $archivedMedia = [];
 
+    private int $archivedMediaBytes = 0;
+
     public function __construct(private readonly CaseBundleMediaResolver $mediaResolver) {}
 
     /**
@@ -43,6 +45,7 @@ class CaseExportService
         $this->tempFiles = [];
         $this->usedEntries = [];
         $this->archivedMedia = [];
+        $this->archivedMediaBytes = 0;
 
         $case->load([
             'zones.levels.questions.choices',
@@ -73,10 +76,11 @@ class CaseExportService
                 throw ValidationException::withMessages($this->mediaErrors);
             }
 
-            if (! $archive->addFromString(
-                'case.json',
-                json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
-            )) {
+            $manifestJson = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            if (strlen($manifestJson) > $this->remainingBytes()) {
+                throw ValidationException::withMessages(['file' => 'The case bundle exceeds the maximum expanded size.']);
+            }
+            if (! $archive->addFromString('case.json', $manifestJson)) {
                 throw new \RuntimeException('Could not write the case bundle manifest.');
             }
 
@@ -340,6 +344,13 @@ class CaseExportService
         if (isset($this->archivedMedia[$rawUrl])) {
             return $this->archivedMedia[$rawUrl];
         }
+        if (count($this->archivedMedia) + 1 >= (int) config('case_bundles.max_entries')) {
+            throw ValidationException::withMessages([$field => 'The case bundle exceeds the maximum archive entry count.']);
+        }
+        $remainingBytes = $this->remainingBytes();
+        if ($remainingBytes <= 0) {
+            throw ValidationException::withMessages([$field => 'The case bundle exceeds the maximum expanded size.']);
+        }
 
         $extension = $this->extensionFromUrl($rawUrl);
         $entry = $extension !== '' ? "{$baseEntry}.{$extension}" : $baseEntry;
@@ -349,7 +360,7 @@ class CaseExportService
         if ($absolutePath === null && filter_var($rawUrl, FILTER_VALIDATE_URL)
             && strtolower((string) parse_url($rawUrl, PHP_URL_HOST)) !== strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST))) {
             try {
-                $absolutePath = $this->mediaResolver->fetchRemote($rawUrl);
+                $absolutePath = $this->mediaResolver->fetchRemote($rawUrl, $remainingBytes);
             } catch (ValidationException $exception) {
                 throw ValidationException::withMessages([$field => Arr::flatten($exception->errors())]);
             }
@@ -359,10 +370,14 @@ class CaseExportService
             }
         }
 
-        if ($absolutePath === null || ! is_file($absolutePath) || ! is_readable($absolutePath)) {
+        $fileBytes = $absolutePath !== null && is_file($absolutePath) && is_readable($absolutePath) ? filesize($absolutePath) : false;
+        if ($fileBytes === false) {
             $this->mediaErrors[$field] = 'The referenced media file is missing or unreadable.';
 
             return null;
+        }
+        if ($fileBytes > $remainingBytes) {
+            throw ValidationException::withMessages([$field => 'The case bundle exceeds the maximum expanded size.']);
         }
 
         if (! $archive->addFile($absolutePath, $entry)) {
@@ -371,7 +386,14 @@ class CaseExportService
             return null;
         }
 
+        $this->archivedMediaBytes += $fileBytes;
+
         return $this->archivedMedia[$rawUrl] = $entry;
+    }
+
+    private function remainingBytes(): int
+    {
+        return (int) config('case_bundles.max_total_bytes') - $this->archivedMediaBytes;
     }
 
     private function uniqueEntry(string $entry): string

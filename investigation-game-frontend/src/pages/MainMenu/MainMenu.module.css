@@ -120,8 +120,107 @@
 
 .casesGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 2rem;
+}
+
+.resumeSection {
+  margin-block-end: 2rem;
+}
+
+.resumeSection h2 {
+  margin-block: 0 0.75rem;
+  font-size: 1.25rem;
+}
+
+.resumeList {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  margin-block: 0 0.75rem;
+  list-style: none;
+}
+
+.resumeRow,
+.resumeFeedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.resumeRow {
+  padding: 0.75rem 1rem;
+  background: var(--bg-panel);
+  border: var(--border-thin);
+  border-radius: 4px;
+}
+
+.resumeDetails {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.resumeDetails time {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.resumeAction {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 0.75rem;
+  max-inline-size: 100%;
+  color: var(--text-primary);
+  background: var(--bg-dark);
+  border: var(--border-thin);
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.resumeAction:hover {
+  border-color: var(--accent-cyan);
+}
+
+.resumeAction:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 3px;
+}
+
+.resumeAction:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.loadingStatus {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.loadingStatus::before {
+  content: '';
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  border: 2px solid var(--text-secondary);
+  border-inline-start-color: transparent;
+  border-radius: 50%;
+  animation: resumeLoading 0.8s linear infinite;
+}
+
+@keyframes resumeLoading {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingStatus::before { animation: none; }
 }
 
 .caseCardWrapper {

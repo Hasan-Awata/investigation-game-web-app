@@ -11,6 +11,11 @@ import type { Question } from '@/types';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import adminLocationBuilder from './AdminLocationBuilder.module.css';
 
+function SceneThumbnail({ source }: { source?: string }) {
+  const image = useCaseMedia(source, true);
+  return <div className={adminLocationBuilder['scene-thumbnail']} style={{ backgroundImage: `url(${image || '/placeholder-crime-scene.jpg'})` }} />;
+}
+
 export default function AdminLocationBuilder() {
   const [image, setImage] = useState<File | null>(null);
   const imageObjectUrl = useObjectUrl(image);
@@ -56,7 +61,7 @@ export default function AdminLocationBuilder() {
                   keyExtractor={(q) => q.id} isProcessing={status.isProcessing} onEdit={actions.handleEdit} onDelete={actions.handleDelete}
                   renderItemContent={(scene) => (
                     <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
-                      <div className={adminLocationBuilder['scene-thumbnail']} style={{ backgroundImage: `url(${scene.img_url || '/placeholder-crime-scene.jpg'})` }} />
+                      <SceneThumbnail source={scene.img_url} />
                       <div>
                         <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)', fontSize: '0.8rem' }}>{t.sceneIdBadge(scene.id)}</span>
                         <h4 style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>{scene.text || t.unnamedScene}</h4>
@@ -81,3 +86,4 @@ export default function AdminLocationBuilder() {
     </NodeBuilderCanvas>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

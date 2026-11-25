@@ -102,6 +102,7 @@ class InvestigationRequestSubmissionTest extends TestCase
             'invite_code' => strtoupper(substr(md5(uniqid()), 0, 6)),
             'status' => 'active',
         ]);
+        $this->room->users()->create(['user_id' => $this->user->id, 'role' => 'host', 'joined_at' => now()]);
 
         // Possession is runtime pivot state, seeded on room creation. Mirror
         // that contract here so the room "possesses" its initial items.

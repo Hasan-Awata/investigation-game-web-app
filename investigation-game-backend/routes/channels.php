@@ -3,14 +3,17 @@
 use Illuminate\Support\Facades\Broadcast;
 use App\Models\RoomUser;
 use App\Models\User;
+use Laravel\Sanctum\PersonalAccessToken;
 
-// Prefix with 'api' to inherit CORS, and enforce 'auth:sanctum' for the Bearer token
-Broadcast::routes(['prefix' => 'api', 'middleware' => ['auth:sanctum']]);
+Broadcast::channel('room.{roomId}.member.{membershipId}.token.{tokenId}', function (User $user, string $roomId, string $membershipId, string $tokenId): bool {
+    $token = $user->currentAccessToken();
+    if (!$token instanceof PersonalAccessToken || (string) $token->getKey() !== $tokenId
+        || !ctype_digit($roomId) || !ctype_digit($membershipId)) {
+        return false;
+    }
 
-Broadcast::channel('room.{roomId}', function (User $user, int $roomId) {
-    $isParticipant = RoomUser::where('room_id', $roomId)
+    return RoomUser::whereKey($membershipId)
+        ->where('room_id', $roomId)
         ->where('user_id', $user->id)
         ->exists();
-
-    return $isParticipant;
 });

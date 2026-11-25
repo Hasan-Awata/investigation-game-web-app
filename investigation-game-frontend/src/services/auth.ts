@@ -1,6 +1,6 @@
 import { type Result } from '../utils/Result';
 import type { User } from '../types';
-import { request, getToken } from './request';
+import { request, getToken, handleUnauthorized } from './request';
 
 const AUTH_TOKEN_KEY = 'auth_token';
 
@@ -38,6 +38,9 @@ export const register = async (username: string, name: string, email: string, pa
   return result;
 };
 
-export const logout = () => {
-  localStorage.removeItem(AUTH_TOKEN_KEY);
+export const logout = async () => {
+  const token = getToken();
+  const result = await request<{ message: string }>('/logout', { method: 'POST' });
+  if (result.isSuccess || result.status === 401) handleUnauthorized(token);
+  return result;
 };

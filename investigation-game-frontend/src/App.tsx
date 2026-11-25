@@ -7,7 +7,7 @@ import Auth from '@/pages/Auth/Auth';
 import GameRoom from '@/pages/GameRoom/GameRoom';
 import AdminGuard from '@/pages/Admin/components/AdminGuard';
 import AdminDashboard from '@/pages/Admin/AdminDashboard';
-import { getToken, logout } from '@/services/auth';
+import { getToken } from '@/services/auth';
 import { AUTH_USER_KEY } from '@/utils/userState';
 import { removeSafeStorage } from '@/utils/storage';
 import { useAuthSession } from '@/hooks/useAuth';
@@ -35,8 +35,6 @@ function AppRouter() {
     const handleForceLogout = () => {
       if (revoked.current) return;
       revoked.current = true;
-      // 1. Nuke the token immediately
-      logout();
       setToken(null);
 
       // Safe execution context: removeSafeStorage already swallows the
@@ -90,7 +88,7 @@ function AppRouter() {
           <BrowserRouter>
             <Routes>
               {/* Standard Player Routes */}
-              <Route path="/" element={<MainMenu />} />
+              <Route path="/" element={<MainMenu userId={user.id} />} />
               <Route path="/room/:inviteCode" element={<GameRoom />} />
 
               {/* Protected Admin Routes */}

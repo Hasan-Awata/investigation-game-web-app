@@ -259,8 +259,8 @@ class RoomRestartTest extends TestCase
         $this->postJson("/api/rooms/{$first->id}/levels/{$level->id}/start")->assertCreated();
         $second = GameRoom::findOrFail($this->restart($first)->assertOk()->json('room.id'));
         $this->postJson("/api/rooms/{$second->id}/levels/{$level->id}/start")->assertCreated();
-        $this->postJson("/api/rooms/{$source->id}/leave", ['reason' => 'pagehide'])->assertBadRequest();
-        $this->postJson("/api/rooms/{$first->id}/leave", ['reason' => 'pagehide'])->assertBadRequest();
+        $this->postJson("/api/rooms/{$source->id}/leave", ['reason' => 'pagehide'])->assertForbidden();
+        $this->postJson("/api/rooms/{$first->id}/leave", ['reason' => 'pagehide'])->assertForbidden();
         $this->assertSame(RoomStatus::Active, $second->fresh()->status);
         $this->assertSame(1, $second->encounterGroups()->firstOrFail()->members()->whereNull('left_at')->count());
         $this->assertDatabaseCount('case_user', 0);

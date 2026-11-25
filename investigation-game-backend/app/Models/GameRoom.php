@@ -66,6 +66,7 @@ class GameRoom extends Model
     public function getPossessedEvidenceIds(): array
     {
         return $this->unlockedEvidences()
+            ->where('evidences.case_id', $this->case_id)
             ->pluck('evidences.id')
             ->map(fn ($id) => (int) $id)
             ->all();
@@ -74,6 +75,7 @@ class GameRoom extends Model
     public function getUnlockedCharacterIds(): array
     {
         return $this->unlockedCharacters()
+            ->where('characters.case_id', $this->case_id)
             ->pluck('characters.id')
             ->map(fn ($id) => (int) $id)
             ->all();
@@ -81,15 +83,12 @@ class GameRoom extends Model
 
     public function isLevelUnlocked(int $levelId): bool
     {
-        return $this->unlockedLevels()->where('levels.id', $levelId)->exists();
+        return $this->unlockedLevels()->where('levels.id', $levelId)
+            ->whereHas('zone', fn ($zone) => $zone->where('case_id', $this->case_id))->exists();
     }
 
     public function isParticipant(int $userId): bool
     {
-        if ((int) $this->host_user_id === $userId) {
-            return true;
-        }
-
         return $this->users()->where('user_id', $userId)->exists();
     }
 

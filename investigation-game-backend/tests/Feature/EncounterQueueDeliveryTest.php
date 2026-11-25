@@ -79,8 +79,8 @@ class EncounterQueueDeliveryTest extends TestCase
         $this->assertSame(1, DB::table('jobs')->count(), 'A transient error must leave the answer retryable.');
         $this->assertSame(0, DB::table('failed_jobs')->count());
         $this->assertSame(0, $room->questionResolutions()->count());
-        app(\App\Http\Controllers\GameRoomController::class)->show($room->fresh());
-        app(\App\Http\Controllers\GameRoomController::class)->show($room->fresh());
+        $this->actingAs($player)->getJson('/api/rooms/'.$room->id)->assertOk();
+        $this->getJson('/api/rooms/'.$room->id)->assertOk();
         $this->assertSame(0, $room->questionResolutions()->count(), 'Reads cannot replace a stopped worker.');
         $this->travel(120)->seconds();
         $this->assertSame(0, Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 3]));

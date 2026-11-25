@@ -10,12 +10,14 @@ export interface User {
   is_admin?: boolean;
 }
 
+export type RoomPlayerIdentity = Pick<User, 'id' | 'name'> & Partial<Pick<User, 'username' | 'XP'>>;
+
 export interface RoomUser {
   id: number;
   room_id: number;
   user_id: number;
   role: 'host' | 'participant';
-  user?: User; 
+  user?: RoomPlayerIdentity;
 }
 
 export const CharacterStatus = {
@@ -121,6 +123,7 @@ export interface GameRoom {
   invite_code: string;
   case_id: number;
   host_user_id: number;
+  realtime_channel?: string;
   status: string;
   management_trust: number | null;
   final_stats?: FinalStats | null; 
@@ -175,9 +178,7 @@ export interface Choice {
   question_id: number;
   text: string;
   /**
-   * Narrative link to the next question in the dialogue tree. Hydrated at the
-   * top level by the backend for player payloads because `outcomes` itself is
-   * hidden from clients (answer key).
+   * Narrative link to a question already released in the player payload.
    */
   next_question_id?: number | null;
   /** Present only on admin payloads; stripped from player payloads. */
@@ -213,7 +214,7 @@ export interface EncounterGroup {
   status: 'active' | 'completed' | 'abandoned' | 'failed' | string;
   current_question_id: number | null;
   finalizes_at: string | null;
-  members?: { user_id: number; joined_at: string; left_at?: string | null; user?: User }[];
+  members?: { user_id: number; joined_at: string; left_at?: string | null; user?: RoomPlayerIdentity }[];
   votes?: RoomVote[];
   required_voter_ids?: number[];
   tally?: Record<number, number>;

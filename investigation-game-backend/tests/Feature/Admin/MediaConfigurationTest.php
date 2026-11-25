@@ -31,27 +31,6 @@ class MediaConfigurationTest extends TestCase
                 $client = $app->make(Cloudinary\Cloudinary::class);
                 $media = $app->make(App\Services\MediaService::class);
                 $url = 'https://res.cloudinary.com/cached-cloud/image/upload/cases/test/Cover/new.png';
-                $api = Mockery::mock(Cloudinary\Api\Upload\UploadApi::class);
-                $api->shouldReceive('upload')->twice()->with(Mockery::type('string'), [
-                    'folder' => 'cases/test/Cover', 'resource_type' => 'image', 'overwrite' => false,
-                ])->andReturn(
-                    new Cloudinary\Api\ApiResponse(['secure_url' => $url], []),
-                    new Cloudinary\Api\ApiResponse(['secure_url' => $url, 'existing' => true], []),
-                );
-                $fake = Mockery::mock(Cloudinary\Cloudinary::class);
-                $fake->shouldReceive('uploadApi')->twice()->andReturn($api);
-                $app->instance(Cloudinary\Cloudinary::class, $fake);
-                $source = tempnam(sys_get_temp_dir(), 'cached-upload-');
-                try {
-                    file_put_contents($source, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
-                    $created = [];
-                    $stored = $media->storeFromPath($source, 'image.png', 'Test', 'Cover', false, createdMedia: $created);
-                    $reused = [];
-                    $existing = $media->storeFromPath($source, 'image.png', 'Test', 'Cover', false, createdMedia: $reused);
-                    Mockery::close();
-                } finally {
-                    unlink($source);
-                }
                 echo json_encode([
                     'cached' => $app->configurationIsCached(),
                     'environment_absent' => env('CLOUDINARY_CLOUD_NAME') === null
@@ -60,9 +39,7 @@ class MediaConfigurationTest extends TestCase
                         && $client->configuration->cloud->apiKey === 'test-key'
                         && $client->configuration->cloud->apiSecret === 'test-secret',
                     'secure' => $client->configuration->url->secure,
-                    'upload_tracking' => $stored === $url && $created === [$url]
-                        && $existing === $url && $reused === [],
-                    'owned' => $media->ownsCloudinaryAsset($stored),
+                    'owned' => $media->ownsCloudinaryAsset($url),
                     'unowned' => $media->ownsCloudinaryAsset('https://res.cloudinary.com/other-cloud/image/upload/cases/test/Cover/new.png'),
                 ]);
                 PHP;
@@ -79,7 +56,6 @@ class MediaConfigurationTest extends TestCase
                 'environment_absent' => true,
                 'credentials' => true,
                 'secure' => true,
-                'upload_tracking' => true,
                 'owned' => true,
                 'unowned' => false,
             ], json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR));

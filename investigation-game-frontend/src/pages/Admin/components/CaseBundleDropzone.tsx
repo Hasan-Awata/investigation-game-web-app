@@ -1,6 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { useAdminMutations } from '@/pages/Admin/hooks/useAdminMutations';
-import { AdminCheckbox } from '@/pages/Admin/components/AdminUI';
 import type { ValidationErrors } from '@/utils/Result';
 import styles from './CaseBundleDropzone.module.css';
 
@@ -25,7 +24,6 @@ export default function CaseBundleDropzone() {
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<{ message: string; errors?: ValidationErrors } | null>(null);
-  const [storeLocally, setStoreLocally] = useState(true);
 
   const validateAndSet = (candidate: File | undefined) => {
     if (isProcessing || !candidate) return;
@@ -68,7 +66,7 @@ export default function CaseBundleDropzone() {
   const handleImport = () => {
     if (!file || isProcessing) return;
     setError(null);
-    importEntity({ file, storeLocally }, {
+    importEntity({ file, storeLocally: true }, {
       onSuccess: () => setFile(current => current === file ? null : current),
       onError: setError,
     });
@@ -120,14 +118,6 @@ export default function CaseBundleDropzone() {
           </button>
         </div>
       )}
-
-      <AdminCheckbox
-        checked={storeLocally}
-        disabled={isProcessing}
-        onChange={(e) => setStoreLocally(e.target.checked)}
-        labelTitle="Store media locally"
-        description="Keep bundle media on this server instead of Cloudinary"
-      />
 
       <button
         type="button"

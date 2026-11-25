@@ -41,7 +41,7 @@ it('shows server field errors through the real API and mutation, then retries su
   await waitFor(() => expect(screen.queryByText('bundle.zip')).not.toBeInTheDocument());
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(input.value).toBe('');
-  expect(screen.getByRole('checkbox')).toBeEnabled();
+  expect(input).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Import bundle' })).toBeDisabled();
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['adminCases'] });
   expect(fetchMock).toHaveBeenCalledTimes(2);

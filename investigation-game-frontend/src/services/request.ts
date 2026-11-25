@@ -1,6 +1,7 @@
 // Single source of truth for fetch + auth + error handling
 import { type Result, type ValidationErrors, success, failure } from '@/utils/Result';
 import { ENV } from '@/config/env';
+import { clearAdminGrant, getAdminGrant } from './adminGrant';
 
 const API_BASE_URL = ENV.API_URL;
 
@@ -22,11 +23,14 @@ export interface RequestPolicy { public?: boolean }
 export const handleUnauthorized = (token = getToken()) => {
   if (!token || token !== getToken()) return;
   localStorage.removeItem('auth_token');
+  clearAdminGrant();
   window.dispatchEvent(new CustomEvent('auth:unauthorized'));
 };
 
 export async function request<T>(endpoint: string, options: RequestInit = {}, policy: RequestPolicy = {}): Promise<Result<T>> {
   const token = getToken();
+  const admin = endpoint.startsWith('/admin/') && endpoint !== '/admin/session';
+  const grant = admin ? getAdminGrant(token)?.credential : undefined;
   if (!policy.public && !token) return failure('Authentication required.', undefined, { status: 401 });
   try {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
@@ -35,9 +39,11 @@ export async function request<T>(endpoint: string, options: RequestInit = {}, po
         'Accept': 'application/json',
         ...(!policy.public && token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
+        ...(grant ? { 'X-Admin-Grant': grant } : {}),
       },
     });
     if (!response.ok) {
+      if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (!policy.public && response.status === 401) handleUnauthorized(token);
       const data: { message?: string; errors?: ValidationErrors; retry_after?: unknown } = await response.json().catch(() => ({}));
       if (!policy.public && token === getToken() && response.status === 403) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));
@@ -54,6 +60,8 @@ export async function request<T>(endpoint: string, options: RequestInit = {}, po
 
 export async function requestBlob(endpoint: string, options: RequestInit = {}): Promise<Result<Blob>> {
   const token = getToken();
+  const admin = endpoint.startsWith('/admin/');
+  const grant = admin ? getAdminGrant(token)?.credential : undefined;
   if (!token) return failure('Authentication required.', undefined, { status: 401 });
   try {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
@@ -61,9 +69,11 @@ export async function requestBlob(endpoint: string, options: RequestInit = {}): 
       headers: {
         'Authorization': `Bearer ${token}`,
         ...options.headers,
+        ...(grant ? { 'X-Admin-Grant': grant } : {}),
       },
     });
     if (!response.ok) {
+      if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (response.status === 401) handleUnauthorized(token);
       const data: { message?: string; errors?: ValidationErrors; retry_after?: unknown } = await response.json().catch(() => ({}));
       if (token === getToken() && response.status === 403) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));

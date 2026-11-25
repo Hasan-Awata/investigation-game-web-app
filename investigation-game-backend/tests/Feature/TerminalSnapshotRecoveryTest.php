@@ -32,7 +32,7 @@ final class TerminalSnapshotRecoveryTest extends TestCase
         config(['queue.default' => 'database', 'broadcasting.default' => 'null']);
         $host = User::factory()->create(['username' => 'recovery-host', 'XP' => 0]);
         $viewer = User::factory()->create(['username' => 'recovery-viewer', 'XP' => 900]);
-        $case = GameCase::create(['title' => 'Terminal recovery', 'story' => 'Synthetic', 'XP_on_solve' => 900]);
+        $case = GameCase::create(['title' => 'Terminal recovery', 'story' => 'Synthetic', 'XP_on_solve' => 900, 'is_published' => true]);
         DB::table('case_user')->insert([
             'case_id' => $case->id, 'user_id' => $viewer->id, 'status' => 'solved_perfect',
             'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),

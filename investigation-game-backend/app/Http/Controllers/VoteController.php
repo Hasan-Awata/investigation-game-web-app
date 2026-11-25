@@ -17,7 +17,7 @@ class VoteController extends Controller
     public function store(Request $request, GameRoom $room, Question $question): JsonResponse
     {
         $validated = $request->validate([
-            'choice_id' => 'required|exists:choices,id',
+            'choice_id' => 'required|integer',
         ]);
 
         $user = $request->user();

@@ -15,14 +15,28 @@ Fresh databases can run `php artisan migrate` directly. For an existing database
 
 Case imports and exports use bundle format v2. To update a v1 ZIP, import it into an isolated database on the previous Management Trust release and export the resulting case. Keep the original ZIP and upload the new export to this release.
 
+### Verify case playability
+
+The backend suite plays a synthetic case through import, inspection, interrogation, a procedural request, and a perfect verdict. Run the same check against any publisher bundle by supplying the case ZIP and a private walkthrough JSON file. The check uses an isolated in-memory database and temporary media storage.
+
+```powershell
+$env:CASE_PLAYABILITY_BUNDLE = 'PATH_TO_PRIVATE_CASE.zip'
+$env:CASE_PLAYABILITY_WALKTHROUGH = 'PATH_TO_PRIVATE_WALKTHROUGH.json'
+php vendor/phpunit/phpunit/phpunit --bootstrap vendor/autoload.php --do-not-cache-result --filter CasePlayabilityTest
+Remove-Item Env:CASE_PLAYABILITY_BUNDLE, Env:CASE_PLAYABILITY_WALKTHROUGH
+```
+
+The walkthrough is a JSON list such as `[{"action":"inspect","index":1},{"action":"vote","index":2},{"action":"investigate","index":1}]`. For `inspect` and `vote`, count choices from 1 across the bundle's zones, levels, nodes, and choices in manifest order. For `investigate`, count from 1 within `investigation_requests`. The test starts the relevant interrogation on its first vote, files each request with its authored prerequisites, and submits all authored guilty suspects and vital evidence at the end. The gameplay API must accept each step and record a perfect solve. Update the walkthrough if the bundle's order changes. This verifies the supplied route through the case.
+
 ### Verified local Glasshouse installation
 
 The local milestone uses MySQL, database queue/cache, Reverb and desktop Chromium. Glasshouse is published with zero minimum XP; registration and rewards are unchanged. VPS deployment remains a separate qualification.
 
-From this backend directory, build a new output (never overwrite a source):
+Publishers can build a new bundle from the separately supplied private release sources:
 
 ```powershell
-php scripts/release-content/build-glasshouse-release.php ../cases/the-glasshouse-files.zip ../cases/glasshouse-v2-local-zero-xp.zip --authoring
+$env:GLASSHOUSE_PRIVATE_RELEASE_SOURCE = 'PATH_TO_PRIVATE_RELEASE_SOURCES'
+php scripts/release-content/build-glasshouse-release.php PRIVATE_ORIGINAL.zip PRIVATE_RELEASE.zip --authoring
 ```
 
 The adjacent provenance JSON records hashes. The exact reviewed-export input remains supported without `--authoring`. Unknown sources or differing media bytes are rejected.
@@ -31,7 +45,7 @@ Create a dedicated empty local MySQL database, set its name in local `.env`, kee
 
 ```powershell
 php artisan migrate --force
-php artisan case:install-glasshouse ../cases/glasshouse-v2-local-zero-xp.zip --confirm-database=investigation_game_local_release
+php artisan case:install-glasshouse PRIVATE_RELEASE.zip --approved-sha256=INDEPENDENTLY_APPROVED_DIGEST --confirm-database=investigation_game_local_release
 composer run dev
 ```
 
@@ -139,9 +153,11 @@ After deploying the backend and restarting queue workers, run `php artisan encou
 
 Enable PHP's ZIP extension for both CLI and web requests before running `composer install`. Run `composer check-platform-reqs --lock` to verify the installed extensions.
 
-Local case media lives in `public/assets/cases`. Preserve this directory across deployments and back it up together with the database; restoring only the database leaves broken media references. The web server (Nginx/Apache) must deny script execution in this directory. PHP needs write access here and in `storage/app/private`, where bundle extraction uses temporary `tmp/case-bundle-*` directories. Allow disk space for the uploaded ZIP, up to 200 MiB of extraction and another copy of the referenced local media during import.
+New case media lives in `storage/app/private/case-media`. Back it up with the database. Laravel checks publication, room membership and revealed media on download. PHP also uses private storage for temporary bundle extraction. Allow disk space for the upload, up to 200 MiB of extraction and another copy during import.
 
-Cloudinary uploads remain optional. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` before running `php artisan config:cache`. The existing provider client and media ownership checks both use `filesystems.disks.cloudinary`; rebuild the configuration cache after changing credentials. Preserve the provider's case assets when redeploying or restoring the database. The default filesystem and the admin's local-storage choice are unchanged.
+Run `php artisan case:privatize-media CASE_ID` to verify legacy references. Use `--inventory=PRIVATE_FILE` to write a private retirement inventory that contains old URLs and file hashes. Use `--source-root=PRIVATE_PUBLIC_ROOT` for a relocated legacy file tree and `--fetch-cloudinary` for owned Cloudinary assets. The operator must specify `--apply --confirm-database=DATABASE` to copy, verify and switch references. The command preserves originals. Retire old URLs in a separately authorized cutover after checking playback and backups.
+
+Enroll existing admin accounts with `php artisan admin:enroll USER_ID` from a trusted interactive terminal. Store the one-use codes privately. Use `--recover` for an approved owner recovery and add `--reset-password` only when a new password is required. Recovery invalidates the selected account's sessions. Authoring requires a password and authenticator or recovery code with each 15-minute grant.
 
 ### Synchronous request budget
 

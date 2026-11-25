@@ -4,7 +4,7 @@ namespace App\Events;
 
 use App\Models\EncounterGroup;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Broadcasting\PrivateChannel;
+use App\Support\RoomBroadcastChannels;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -16,7 +16,10 @@ class EncounterGroupUpdated implements ShouldBroadcastNow
 
     public function __construct(public readonly EncounterGroup $group) {}
 
-    public function broadcastOn(): array { return [new PrivateChannel('room.'.$this->group->room_id)]; }
+    public function broadcastOn(): array
+    {
+        return RoomBroadcastChannels::forRoom($this->group->room_id);
+    }
 
     public function broadcastWith(): array
     {

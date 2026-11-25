@@ -26,6 +26,8 @@ class EncounterGroupService
 {
     use BroadcastsAfterCommit;
 
+    public function __construct(private readonly LocationInspectionService $locationInspections) {}
+
     public function closeForConcludedRoom(GameRoom $room): int
     {
         return DB::transaction(function () use ($room): int {
@@ -52,8 +54,8 @@ class EncounterGroupService
     public function start(GameRoom $room, Level $level, User $user): Result
     {
         return DB::transaction(function () use ($room, $level, $user): Result {
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $level = Level::query()->with('zone')->whereKey($level->id)->firstOrFail();
 
             if ($room->status !== RoomStatus::Active || !$room->isParticipant((int) $user->id)) {
@@ -106,10 +108,12 @@ class EncounterGroupService
     public function join(GameRoom $room, EncounterGroup $group, User $user): Result
     {
         return DB::transaction(function () use ($room, $group, $user): Result {
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
-            $group = EncounterGroup::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
-            if ($room->status !== RoomStatus::Active || (int) $group->room_id !== (int) $room->id || $group->status !== 'active' || !$room->isParticipant((int) $user->id)) {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $group = EncounterGroup::query()->whereKey($group->id)->where('room_id', $room->id)
+                ->whereHas('level.zone', fn ($zone) => $zone->where('case_id', $room->case_id))
+                ->lockForUpdate()->first();
+            if ($room->status !== RoomStatus::Active || !$group || $group->status !== 'active' || !$room->isParticipant((int) $user->id)) {
                 return Result::failure('This encounter group is unavailable.');
             }
             if (EncounterGroupMember::query()->where('user_id', $user->id)->whereNull('left_at')->exists()) {
@@ -135,15 +139,20 @@ class EncounterGroupService
     private function updateVote(GameRoom $room, Question $question, User $user, ?int $choiceId): Result
     {
         return DB::transaction(function () use ($room, $question, $user, $choiceId): Result {
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             if ($room->status !== RoomStatus::Active) {
                 return Result::failure('This investigation is no longer active.');
             }
             $membership = EncounterGroupMember::query()->where('user_id', $user->id)->whereNull('left_at')->first();
             if (!$membership) return Result::failure('You are not in an active encounter group.');
-            $group = EncounterGroup::query()->whereKey($membership->encounter_group_id)->lockForUpdate()->firstOrFail();
-            if ((int) $group->room_id !== (int) $room->id || (int) $group->current_question_id !== (int) $question->id || (int) $question->level_id !== (int) $group->level_id) {
+            $group = EncounterGroup::query()->whereKey($membership->encounter_group_id)->where('room_id', $room->id)
+                ->where('status', 'active')->lockForUpdate()->first();
+            if (!$group || (int) $group->current_question_id !== (int) $question->id) {
+                return Result::failure('This question is not open for your group.');
+            }
+            $question = $this->currentQuestionInCase($room, $group, (int) $question->id);
+            if (!$question) {
                 return Result::failure('This question is not open for your group.');
             }
             if ($room->questionResolutions()->where('level_id', $group->level_id)->where('question_id', $question->id)->exists()) {
@@ -222,7 +231,8 @@ class EncounterGroupService
             if (!$group || $group->status !== 'active' || (int) $group->current_question_id !== $questionId) return;
             if (!$group->finalizes_at || $group->finalizes_at->toISOString() !== $deadline || $group->finalizes_at->isFuture()) return;
             if ((int) $group->room_id !== (int) $room->id) return;
-            $question = Question::query()->whereKey($questionId)->firstOrFail();
+            $question = $this->currentQuestionInCase($room, $group, $questionId);
+            if (!$question) return;
             if (!$this->readyToFinalize($group, $question)) {
                 $group->update(['finalizes_at' => null]);
                 return;
@@ -240,6 +250,13 @@ class EncounterGroupService
             ]);
             $this->applyChoiceOutcome($room, $group, $choice);
         });
+    }
+
+    private function currentQuestionInCase(GameRoom $room, EncounterGroup $group, int $questionId): ?Question
+    {
+        return Question::query()->whereKey($questionId)->where('level_id', $group->level_id)
+            ->whereHas('level', fn ($level) => $level->where('presentation_type', LevelPresentationType::Interrogation)
+                ->whereHas('zone', fn ($zone) => $zone->where('case_id', $room->case_id)))->first();
     }
 
     private function readyToFinalize(EncounterGroup $group, Question $question): bool
@@ -270,7 +287,6 @@ class EncounterGroupService
         $evidence = new \Illuminate\Database\Eloquent\Collection();
         $levels = new \Illuminate\Database\Eloquent\Collection();
         $characterUpdates = [];
-        $unlockedLocationPointIds = [];
         if (!empty($outcomes['unlock_evidence'])) {
             $evidence = Evidence::query()->where('case_id', $room->case_id)->whereIn('id', $outcomes['unlock_evidence'])->get();
             $room->unlockedEvidences()->syncWithoutDetaching($evidence->modelKeys());
@@ -279,12 +295,7 @@ class EncounterGroupService
             $levels = Level::query()->whereHas('zone', fn ($query) => $query->where('case_id', $room->case_id))->whereIn('id', $outcomes['unlock_levels'])->get();
             $room->unlockedLevels()->syncWithoutDetaching($levels->modelKeys());
         }
-        if (!empty($outcomes['unlock_location_points'])) {
-            foreach ($outcomes['unlock_location_points'] as $targetChoiceId) {
-                DB::table('room_unlocked_location_points')->insertOrIgnore(['room_id' => $room->id, 'choice_id' => $targetChoiceId, 'created_at' => now(), 'updated_at' => now()]);
-                $unlockedLocationPointIds[] = (int) $targetChoiceId;
-            }
-        }
+        $unlockedLocationPointIds = $this->locationInspections->unlockPoints($room, $outcomes['unlock_location_points'] ?? []);
         foreach ($outcomes['character_updates'] ?? [] as $update) {
             if (empty($update['id'])) continue;
             $character = Character::query()->where('case_id', $room->case_id)->find($update['id']);
@@ -292,7 +303,7 @@ class EncounterGroupService
             $pivotUpdate = array_intersect_key($update, array_flip(['status', 'is_unlocked']));
             if (!$pivotUpdate) continue;
             $room->characters()->syncWithoutDetaching([$character->id => $pivotUpdate]);
-            $characterUpdates[] = $update;
+            $characterUpdates[] = ['id' => $character->id] + $pivotUpdate;
         }
         if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $characterUpdates || $unlockedLocationPointIds) {
             $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $characterUpdates, $unlockedLocationPointIds));
@@ -358,7 +369,7 @@ class EncounterGroupService
 
     private function loadActiveMembers(EncounterGroup $group): EncounterGroup
     {
-        $group->setRelation('members', $group->members()->whereNull('left_at')->with('user')->get());
+        $group->setRelation('members', $group->members()->whereNull('left_at')->with('user:id,name')->get());
         return $group->load('level');
     }
 

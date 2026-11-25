@@ -2,16 +2,23 @@
 
 namespace App\Events;
 
-use Illuminate\Broadcasting\PrivateChannel;
+use App\Support\RoomBroadcastChannels;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 
 class RoomParticipantRemoved implements ShouldBroadcastNow
 {
-    public function __construct(public readonly int $roomId) {}
+    public function __construct(
+        public readonly int $roomId,
+        public readonly int $membershipId,
+        public readonly int $userId,
+    ) {}
 
-    public function broadcastOn(): PrivateChannel
+    public function broadcastOn(): array
     {
-        return new PrivateChannel('room.'.$this->roomId);
+        return [
+            ...RoomBroadcastChannels::forRoom($this->roomId),
+            ...RoomBroadcastChannels::forDepartedMember($this->roomId, $this->membershipId, $this->userId),
+        ];
     }
 
     public function broadcastWith(): array

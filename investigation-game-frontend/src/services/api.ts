@@ -52,6 +52,17 @@ export const fetchCases = async (): Promise<Result<{ cases: GameCase[], user: Us
   return result;
 };
 
+interface ResumableRoomsResponse {
+  sessions: { id: number; case_title: string; created_at: string; invite_code: string }[];
+  next_before_id: number | null;
+}
+
+export const fetchResumableRooms = (beforeId: number | null, signal: AbortSignal) =>
+  request<ResumableRoomsResponse>(
+    beforeId === null ? '/rooms/resumable' : `/rooms/resumable?before_id=${beforeId}`,
+    { signal },
+  );
+
 export const createRoom = async (caseId: number): Promise<Result<GameRoom>> => {
   const result = await request<RoomResponse>('/rooms', {
     method: 'POST',

@@ -37,11 +37,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Case Discovery
     Route::get('/cases', [CaseController::class, 'index']);
+    Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'player'])
+        ->whereNumber('case')->middleware('throttle:case-media');
 
     // Room Management
+    Route::get('/rooms/resumable', [GameRoomController::class, 'resumable']);
     Route::post('/rooms', [GameRoomController::class, 'store']);
     Route::post('/rooms/restart', [GameRoomController::class, 'restart']);
-    Route::post('/rooms/join', [GameRoomController::class, 'join']);
+    Route::post('/rooms/join', [GameRoomController::class, 'join'])->middleware('throttle:room-join');
 
     // Room-scoped gameplay routes: participant-only (IDOR guard)
     Route::middleware([EnsureRoomParticipant::class])->group(function () {
@@ -51,8 +54,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/rooms/{room}', [GameRoomController::class, 'show']);
 
         // Core Gameplay Loop
-        Route::post('/rooms/{room}/questions/{question}/vote', [VoteController::class, 'store']);
-        Route::delete('/rooms/{room}/questions/{question}/vote', [VoteController::class, 'clear']);
+        Route::middleware('throttle:room-vote')->group(function () {
+            Route::post('/rooms/{room}/questions/{question}/vote', [VoteController::class, 'store']);
+            Route::delete('/rooms/{room}/questions/{question}/vote', [VoteController::class, 'clear']);
+        });
         Route::post('/rooms/{room}/levels/{level}/start', [GameRoomController::class, 'startLevel']);
         Route::post('/rooms/{room}/encounter-groups/{group}/join', [GameRoomController::class, 'joinEncounterGroup']);
         Route::post('/rooms/{room}/inspect', [GameRoomController::class, 'inspect']);
@@ -61,7 +66,12 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Admin Dashboard Routes (Protected by auth:sanctum from outer group + IsAdmin middleware)
-    Route::middleware([IsAdmin::class])->prefix('admin')->group(function () {
+    Route::post('/admin/session', [\App\Http\Controllers\Admin\AdminSessionController::class, 'store'])
+        ->middleware([IsAdmin::class, 'throttle:admin-verification']);
+
+    Route::middleware([IsAdmin::class, \App\Http\Middleware\RequireAdminGrant::class])->prefix('admin')->group(function () {
+        Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'admin'])
+            ->whereNumber('case')->middleware('throttle:case-media');
         // GET (Fetch) Granular Endpoints
         Route::get('/cases', [AdminCaseController::class, 'index']);
         Route::get('/cases/{case}/export', [AdminCaseController::class, 'export']);

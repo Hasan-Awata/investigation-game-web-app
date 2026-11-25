@@ -80,11 +80,22 @@ class AssessmentService
                 return Result::failure("This investigation has already been concluded.");
             }
 
-            $vitalEvidenceIds = \App\Models\Evidence::where('case_id', $case->id)
-                ->where('is_vital_for_conviction', true)->pluck('id')->toArray();
+            $submittedCharacterIds = array_unique(array_map('intval', $submittedCharacterIds));
+            $unlockedCharIds = $room->getUnlockedCharacterIds();
+            if (array_diff($submittedCharacterIds, $unlockedCharIds)) {
+                return Result::failure('You cannot indict suspects who have not yet been discovered in your investigation.');
+            }
 
             $allPossessedEvidenceIds = $room->getPossessedEvidenceIds();
+            if ($presentedEvidenceIds !== null) {
+                $presentedEvidenceIds = array_unique(array_map('intval', $presentedEvidenceIds));
+                if (array_diff($presentedEvidenceIds, $allPossessedEvidenceIds)) {
+                    return Result::failure('You cannot present evidence your team has not discovered.');
+                }
+            }
 
+            $vitalEvidenceIds = \App\Models\Evidence::where('case_id', $case->id)
+                ->where('is_vital_for_conviction', true)->pluck('id')->toArray();
             $missingVital = array_diff($vitalEvidenceIds, $allPossessedEvidenceIds);
             $totalGuiltyCount = Character::where('case_id', $case->id)->where('is_guilty', true)->count();
 
@@ -102,28 +113,11 @@ class AssessmentService
                 ]);
             }
 
-            if ($presentedEvidenceIds !== null) {
-                $presentedEvidenceIds = collect($presentedEvidenceIds)
-                    ->map(fn ($id) => (int) $id)
-                    ->unique()
-                    ->values()
-                    ->all();
-
-                if (array_diff($presentedEvidenceIds, $allPossessedEvidenceIds)) {
-                    return Result::failure('You cannot present evidence your team has not discovered.');
-                }
-
-                if (array_diff($vitalEvidenceIds, $presentedEvidenceIds)) {
-                    return Result::failure('The final case must present every piece of vital evidence.');
-                }
+            if ($presentedEvidenceIds !== null && array_diff($vitalEvidenceIds, $presentedEvidenceIds)) {
+                return Result::failure('The final case must present every piece of vital evidence.');
             }
 
             $trueGuiltyIds = Character::where('case_id', $case->id)->where('is_guilty', true)->pluck('id')->toArray();
-
-            $unlockedCharIds = $room->getUnlockedCharacterIds();
-            if (!empty(array_diff($submittedCharacterIds, $unlockedCharIds))) {
-                return Result::failure('You cannot indict suspects who have not yet been discovered in your investigation.');
-            }
 
             $innocentsSubmitted = array_diff($submittedCharacterIds, $trueGuiltyIds);
             $missedGuilty = array_diff($trueGuiltyIds, $submittedCharacterIds);
@@ -198,8 +192,7 @@ class AssessmentService
                 ]);
             }
 
-            $possessedCharacterIds = $room->getUnlockedCharacterIds();
-            $unpossessedMissedGuilty = array_diff($missedGuilty, $possessedCharacterIds);
+            $unpossessedMissedGuilty = array_diff($missedGuilty, $unlockedCharIds);
 
             if (count($unpossessedMissedGuilty) > 0) {
                 $stats = $this->generateFinalStats($room, 0, count($correctGuesses), $totalGuiltyCount, count($innocentsSubmitted));
@@ -236,7 +229,10 @@ class AssessmentService
     /** @return array<int, int> Actual awards, including replay reductions, by participant. */
     private function finalizeCaseForParticipants(GameRoom $room, string $finalStatus, int $xpGained): array
     {
-        $userIds = $room->users()->pluck('user_id');
+        $userIds = $room->users()->orderBy('user_id')->pluck('user_id');
+        foreach ($userIds as $userId) {
+            \App\Models\User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+        }
         $case = $room->gameCase;
         $awards = [];
 

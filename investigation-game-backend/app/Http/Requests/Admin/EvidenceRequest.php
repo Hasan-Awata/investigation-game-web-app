@@ -6,6 +6,7 @@ use App\Enums\EvidenceType;
 use App\Support\EvidenceTemplateCatalog;
 use App\Support\MediaValidationRules;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Validator;
 
@@ -76,8 +77,12 @@ class EvidenceRequest extends FormRequest
 
     public function rules(): array
     {
+        $evidence = $this->route('evidence');
+
         return [
-            'case_id' => ['required', 'exists:cases,id'],
+            'case_id' => $evidence
+                ? ['required', 'integer', Rule::in([$evidence->case_id])]
+                : ['required', 'exists:cases,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'evidence_type' => ['required', new Enum(EvidenceType::class)],
@@ -94,5 +99,10 @@ class EvidenceRequest extends FormRequest
             'clear_audio' => ['nullable', 'boolean'],
             'store_locally' => ['required', 'boolean'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['case_id.in' => 'This evidence belongs to its original case.'];
     }
 }

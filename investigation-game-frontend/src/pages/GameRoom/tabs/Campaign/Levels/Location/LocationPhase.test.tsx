@@ -68,7 +68,7 @@ describe('LocationPhase', () => {
     });
   });
 
-  it('inspects a location point without submitting an ordinary encounter vote', async () => {
+  it('inspects a location point and refreshes the room for newly released content', async () => {
     const refreshRoomData = vi.fn().mockResolvedValue(undefined);
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     render(
@@ -89,6 +89,7 @@ describe('LocationPhase', () => {
 
     await waitFor(() => expect(inspectLocationMock).toHaveBeenCalledWith(room.id, 501));
     expect(inspectLocationMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(refreshRoomData).toHaveBeenCalledOnce());
   });
 });
 

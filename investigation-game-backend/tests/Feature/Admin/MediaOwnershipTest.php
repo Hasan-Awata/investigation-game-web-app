@@ -10,10 +10,12 @@ use App\Services\MediaService;
 use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Cloudinary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\TestCase;
 use ZipArchive;
@@ -222,5 +224,43 @@ class MediaOwnershipTest extends TestCase
         $this->assertFileExists(public_path($url));
         $this->deleteJson("/api/admin/evidences/{$retained->id}")->assertOk();
         $this->assertFileDoesNotExist(public_path($url));
+    }
+
+    #[DataProvider('evidenceMutations')]
+    public function test_failed_evidence_save_cleans_up_the_new_upload(bool $updating): void
+    {
+        $this->actingAsAdmin();
+        $case = GameCase::create(['title' => 'Evidence upload', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $evidence = $updating ? Evidence::create([
+            'case_id' => $case->id, 'title' => 'Existing image', 'evidence_type' => 'image',
+        ]) : null;
+        Evidence::saving(static fn () => throw new RuntimeException('Fixture persistence failure.'));
+        $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+
+        $data = [
+            'case_id' => $case->id,
+            'title' => 'New image',
+            'evidence_type' => 'image',
+            'image' => UploadedFile::fake()->createWithContent('image.png', $image),
+            'is_initial' => false,
+            'is_vital_for_conviction' => false,
+            'store_locally' => true,
+        ];
+        $path = '/api/admin/evidences';
+        if ($evidence !== null) {
+            $path .= '/'.$evidence->id;
+            $data['_method'] = 'PUT';
+        }
+
+        $this->post($path, $data, ['Accept' => 'application/json'])->assertStatus(500);
+
+        $this->assertDatabaseCount('evidences', $updating ? 1 : 0);
+        $this->assertNull($evidence?->fresh()->getRawOriginal('img_url'));
+        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles('case-media'));
+    }
+
+    public static function evidenceMutations(): array
+    {
+        return ['create' => [false], 'update' => [true]];
     }
 }

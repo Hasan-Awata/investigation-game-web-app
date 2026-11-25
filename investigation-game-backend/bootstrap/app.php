@@ -5,19 +5,22 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
-        channels: __DIR__.'/../routes/channels.php',
         health: '/up',
         then: fn () => require __DIR__.'/../routes/assets.php',
     )
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', ['prefix' => 'api', 'middleware' => ['auth:sanctum']])
     ->withMiddleware(function (Middleware $middleware): void {
         //
     })
@@ -37,16 +40,33 @@ return Application::configure(basePath: dirname(__DIR__))
             return false;
         });
         $exceptions->shouldRenderJsonWhen(function ($request, \Throwable $e) {
-            return $request->is('api/*') || $request->expectsJson();
+            return $request->is('api', 'api/*') || $request->expectsJson();
         });
 
-        // Every API surface maps exceptions to a clean, predictable JSON
-        // envelope with an explicit status code. Renderable closures in this
-        // pipeline bypass Laravel's debug page entirely, so a stack trace can
-        // never leak into the payload when APP_DEBUG=false; omitted classes
-        // fall through to the framework's own (safe) formatting.
         $exceptions->render(function (\Throwable $e, Request $request) {
-            if (!$request->is('api/*') && !$request->expectsJson()) {
+            if ($e instanceof \App\Exceptions\InsufficientExperience) {
+                return response()->json([
+                    'error' => 'INSUFFICIENT_XP',
+                    'message' => $e->getMessage(),
+                    'required_xp' => $e->requiredXp,
+                ], 403);
+            }
+
+            $expectsJson = $request->is('api', 'api/*') || $request->expectsJson();
+            $production = app()->isProduction();
+            if ($production) {
+                $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500;
+                if ($status >= 500 && !$e instanceof ValidationException && !$e instanceof AuthenticationException
+                    && !$e instanceof HttpResponseException) {
+                    $headers = $e instanceof HttpExceptionInterface ? $e->getHeaders() : [];
+
+                    return $expectsJson
+                        ? response()->json(['message' => 'Server Error'], $status, $headers)
+                        : response('Server Error', $status, $headers);
+                }
+            }
+
+            if (!$expectsJson) {
                 return null;
             }
 
@@ -68,7 +88,9 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($e instanceof NotFoundHttpException) {
                 return response()->json([
                     'error' => 'Not Found',
-                    'message' => $e->getMessage() ?: 'The requested resource could not be found.',
+                    'message' => $production || $e->getMessage() === ''
+                        ? 'The requested resource could not be found.'
+                        : $e->getMessage(),
                 ], 404);
             }
 
@@ -84,6 +106,14 @@ return Application::configure(basePath: dirname(__DIR__))
                     'error' => 'Forbidden',
                     'message' => $e->getMessage() ?: 'You do not have permission to perform this action.',
                 ], 403);
+            }
+
+            if ($production && $e instanceof HttpExceptionInterface) {
+                $status = $e->getStatusCode();
+
+                return response()->json([
+                    'message' => Response::$statusTexts[$status] ?? 'Request failed.',
+                ], $status, $e->getHeaders());
             }
 
             return null;

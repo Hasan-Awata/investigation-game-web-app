@@ -24,7 +24,7 @@ class RoomParticipantRemovalTest extends TestCase
     {
         $host = User::factory()->create();
         $member = User::factory()->create();
-        $case = GameCase::create(['title' => 'Test case', 'story' => 'Story', 'XP_on_solve' => 100]);
+        $case = GameCase::create(['title' => 'Test case', 'story' => 'Story', 'XP_on_solve' => 100, 'is_published' => true]);
         $service = app(GameRoomService::class);
         $room = $service->createRoom($case, $host)->value;
         $service->joinRoom($room->invite_code, $member);

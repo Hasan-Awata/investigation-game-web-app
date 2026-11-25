@@ -32,6 +32,7 @@ const CampaignTab = ({ onOpenRequiredRequest }: { onOpenRequiredRequest: (reques
   const levels = zone?.levels?.slice().sort((a, b) => a.order_index - b.order_index) ?? [];
   const previewLevel = activeLevel ?? levels.find(level => level.id === selectedLevelId)
     ?? levels.find(level => level.is_initial || unlockedIds.has(level.id)) ?? levels[0] ?? null;
+  const previewImage = useCaseMedia(previewLevel?.img_url);
   const completedIds = new Set(room.completed_levels?.map(level => level.id) ?? []);
   const completedRequestIds = new Set(room.completed_requests?.map(request => request.id) ?? []);
   const isFree = !activeGroup;
@@ -86,7 +87,7 @@ const CampaignTab = ({ onOpenRequiredRequest }: { onOpenRequiredRequest: (reques
             </button>
           </div>
           {previewLevel && <div className={campaignTab['preview-column']}>
-            <div className={`${campaignTab['preview-bg-layer']} ${showContent ? campaignTab['blurred'] : ''} ${discovered && gated ? campaignTab['gated-image'] : ''}`} style={{ backgroundImage: `url(${discovered ? previewLevel.img_url || '/placeholder-crime-scene.jpg' : ''})` }} />
+            <div className={`${campaignTab['preview-bg-layer']} ${showContent ? campaignTab['blurred'] : ''} ${discovered && gated ? campaignTab['gated-image'] : ''}`} style={{ backgroundImage: `url(${discovered ? previewImage || '/placeholder-crime-scene.jpg' : ''})` }} />
             <div className={campaignTab['top-right-actions']}>
               {canSwap && (
                 <button 
@@ -152,3 +153,4 @@ const CampaignTab = ({ onOpenRequiredRequest }: { onOpenRequiredRequest: (reques
 };
 
 export default React.memo(CampaignTab);
+import { useCaseMedia } from '@/hooks/useCaseMedia';

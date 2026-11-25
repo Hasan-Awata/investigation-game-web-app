@@ -128,7 +128,6 @@ export default function EvidenceForm() {
   };
 
   const requiresImage = formData.evidence_type === 'image';
-  const requiresLocalToggle = requiresImage || formData.evidence_type === 'audio' || isDocType;
 
   const contextMissing = !caseId || !selectedCase ? (
     <div className={`${adminDashboard['admin-form-container']} glass-panel ${adminForms['admin-missing-context']}`}>
@@ -197,14 +196,6 @@ export default function EvidenceForm() {
               }} />
           : formData.evidence_type === 'testimony' && <EvidenceMetadataFields metadata={formData.metadata} updateMeta={(key, value) => setFormData(prev => ({ ...prev, metadata: { ...prev.metadata, [key]: value } }))} />}
 
-        {requiresLocalToggle && (
-          <AdminCheckbox
-            checked={formData.store_locally}
-            onChange={(e) => updateField('store_locally', e.target.checked)}
-            labelTitle={t.storeLocallyLabel}
-            className={adminForms['amber']}
-          />
-        )}
 
 {requiresImage && <MediaUploader label={t.evidenceImageLabel} hint={t.imageHint} accept="image/*" previewUrl={imagePreviewUrl} onChange={setImage} />}
         {requiresImage && <AdminInput label="Image URL" value={String(formData.img_url || '')} onChange={(e) => { updateField('img_url', e.target.value); updateField('clear_img', false); setImage(null); }} />}

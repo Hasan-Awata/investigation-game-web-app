@@ -13,7 +13,6 @@ use App\Models\Zone;
 use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
 use App\Events\EncounterGroupUpdated;
-use App\Http\Controllers\GameRoomController;
 use App\Models\Question;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -96,7 +95,7 @@ class EncounterGroupLifecycleTest extends TestCase
         RoomUser::query()->where('room_id', $room->id)->where('user_id', $joiner->id)->delete();
         RoomUser::create(['room_id' => $room->id, 'user_id' => $joiner->id, 'role' => 'participant', 'joined_at' => now()]);
 
-        $roomPayload = app(GameRoomController::class)->show($room->fresh())->getData(true)['room'];
+        $roomPayload = $this->actingAs($starter)->getJson('/api/rooms/'.$room->id)->assertOk()->json('room');
         $snapshotGroup = collect($roomPayload['encounter_groups'])->firstWhere('id', $group->id);
         $this->assertSame([$starter->id], collect($snapshotGroup['members'])->pluck('user_id')->all());
 

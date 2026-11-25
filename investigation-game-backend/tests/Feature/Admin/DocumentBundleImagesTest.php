@@ -7,8 +7,6 @@ use App\Models\Evidence;
 use App\Models\GameCase;
 use App\Services\Case\CaseExportService;
 use App\Services\MediaService;
-use Cloudinary\Api\ApiResponse;
-use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Cloudinary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -108,15 +106,13 @@ class DocumentBundleImagesTest extends TestCase
                 $this->assertSame($exported['case']['cover'], $exported['evidences'][0]['metadata']['url']);
                 $zip->close();
 
-                foreach (File::allFiles(public_path('assets/cases')) as $file) {
-                    File::delete($file->getPathname());
-                }
+                Storage::disk('local')->deleteDirectory('case-media');
                 $source->update(['title' => 'Source unavailable']);
                 $response = $this->importBundle($export)->assertCreated();
                 $copy = GameCase::findOrFail($response->json('case_id'))->evidences()->firstOrFail();
                 foreach ([self::DOCUMENT_URL, self::PORTRAIT] as $path) {
                     $url = Arr::get($copy->metadata, $path);
-                    $this->assertSame($path === self::PORTRAIT ? $nestedImage : base64_decode(self::IMAGE), file_get_contents(public_path($url)));
+                    $this->assertSame($path === self::PORTRAIT ? $nestedImage : base64_decode(self::IMAGE), file_get_contents(app(\App\Services\MediaService::class)->localPath($url)));
                 }
                 $this->assertNotSame($copy->metadata['url'], Arr::get($copy->metadata, self::PORTRAIT));
                 $this->assertSame($evidence->metadata, $evidence->fresh()->metadata);
@@ -171,18 +167,6 @@ class DocumentBundleImagesTest extends TestCase
     #[DataProvider('storageModes')]
     public function test_shared_embedded_images_use_the_import_cache_and_failure_cleanup(bool $local, bool $fail): void
     {
-        $url = 'https://res.cloudinary.com/owned-cloud/image/upload/cases/test/Evidences/image.png';
-        if (! $local) {
-            config(['filesystems.disks.cloudinary.cloud' => 'owned-cloud']);
-            $api = Mockery::mock(UploadApi::class);
-            $api->shouldReceive('upload')->once()->andReturn(new ApiResponse(['secure_url' => $url], []));
-            if ($fail) {
-                $api->shouldReceive('destroy')->once()->with('cases/test/Evidences/image', ['resource_type' => 'image'])->andReturn(['result' => 'ok']);
-            }
-            $cloudinary = Mockery::mock(Cloudinary::class);
-            $cloudinary->shouldReceive('uploadApi')->times($fail ? 2 : 1)->andReturn($api);
-            $this->app->bind(Cloudinary::class, fn () => $cloudinary);
-        }
         if ($fail) {
             Choice::creating(fn () => throw new \RuntimeException('Injected late graph failure'));
         }
@@ -200,21 +184,15 @@ class DocumentBundleImagesTest extends TestCase
                 $response->assertStatus(500);
                 $this->assertDatabaseCount('cases', 0);
                 $this->assertDatabaseCount('evidences', 0);
-                if ($local) {
-                    $this->assertSame([], File::allFiles(public_path('assets/cases')));
-                }
+                $this->assertSame([], Storage::disk('local')->allFiles('case-media'));
             } else {
                 $response->assertCreated();
                 $evidence = Evidence::firstOrFail();
                 $stored = $evidence->getRawOriginal('img_url');
                 $this->assertSame($stored, Arr::get($evidence->metadata, self::PORTRAIT));
                 $this->assertSame($stored, Arr::get($evidence->metadata, self::DOCUMENT_URL));
-                if ($local) {
-                    $this->assertSame(base64_decode(self::IMAGE), file_get_contents(public_path($stored)));
-                    $this->assertCount(1, File::allFiles(public_path('assets/cases')));
-                } else {
-                    $this->assertSame($url, $stored);
-                }
+                $this->assertSame(base64_decode(self::IMAGE), file_get_contents(app(\App\Services\MediaService::class)->localPath($stored)));
+                $this->assertCount(1, Storage::disk('local')->allFiles('case-media'));
             }
             $this->assertSame([], Storage::disk('local')->allDirectories('tmp'));
         } finally {

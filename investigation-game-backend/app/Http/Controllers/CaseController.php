@@ -13,7 +13,7 @@ class CaseController extends Controller
         $userId = $request->user()->id;
 
         $cases = GameCase::select(
-        'id', 'title', 'story', 'map_url', 'min_player_XP', 'XP_on_solve', 'img_url',
+        'id', 'title', 'story', 'min_player_XP', 'XP_on_solve', 'img_url',
         'rating_stars', 'age_rating', 'estimated_playtime', 'difficulty', 'tags', 'author_name'
         )
             ->where('is_published', true) 
@@ -24,12 +24,8 @@ class CaseController extends Controller
                 // Eager load any active rooms where this user is participating
                 'rooms' => function ($query) use ($userId) {
                     $query->where('status', 'active')
-                          ->where(function ($q) use ($userId) {
-                              $q->where('host_user_id', $userId)
-                                ->orWhereHas('users', function ($q2) use ($userId) {
-                                    $q2->where('user_id', $userId);
-                                });
-                          })->latest('updated_at')->limit(20);
+                        ->whereHas('users', fn ($members) => $members->where('user_id', $userId))
+                        ->latest('updated_at')->limit(20);
                 }
             ])
             ->orderBy('created_at', 'desc')

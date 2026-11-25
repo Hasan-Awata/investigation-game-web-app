@@ -18,6 +18,7 @@ trait ImportsCaseBundles
         $this->mediaRoot = sys_get_temp_dir() . '/case-media-' . Str::uuid();
         File::ensureDirectoryExists($this->mediaRoot);
         $this->app->usePublicPath($this->mediaRoot);
+        \Illuminate\Support\Facades\Storage::fake('local');
     }
 
     protected function tearDownImportsCaseBundles(): void

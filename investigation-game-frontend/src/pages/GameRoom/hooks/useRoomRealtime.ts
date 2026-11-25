@@ -64,6 +64,7 @@ interface RequestFiledPayload {
 
 interface RoomRealtimeOptions {
   roomId: GameRoom['id'] | undefined;
+  channelName: string | undefined;
   patchRoomData: (update: (room: GameRoom) => GameRoom) => void;
   refreshRoomData: () => Promise<void>;
   setGlobalFeedback: (feedback: GlobalFeedback | null) => void;
@@ -74,6 +75,7 @@ interface RoomRealtimeOptions {
 
 export function useRoomRealtime({
   roomId,
+  channelName,
   patchRoomData,
   refreshRoomData,
   setGlobalFeedback,
@@ -94,7 +96,7 @@ export function useRoomRealtime({
   });
 
   useEffect(() => {
-    if (!roomId || !window.Echo) return;
+    if (!roomId || !channelName || !window.Echo) return;
 
     const echo = window.Echo;
     let previousStatus = echo.connectionStatus();
@@ -103,7 +105,7 @@ export function useRoomRealtime({
       previousStatus = status;
       if (reconnected && document.visibilityState === 'visible') void refreshRoomData();
     });
-    const channel = echo.private(`room.${roomId}`);
+    const channel = echo.private(channelName);
 
     let announcedTrust = 101;
     channel.listen('ManagementTrustChanged', (event: {
@@ -180,10 +182,12 @@ export function useRoomRealtime({
         return;
       }
       const resolution = event.resolution;
+      let currentQuestionChanged = false;
       patchRoomData((oldRoom: GameRoom) => {
         const groups = [...(oldRoom.encounter_groups ?? [])];
         const index = groups.findIndex(group => group.id === event.group_id);
         const previous = index >= 0 ? groups[index] : undefined;
+        currentQuestionChanged = event.current_question_id !== previous?.current_question_id;
         const updated: EncounterGroup = { ...previous, ...event, id: event.group_id };
         if (index >= 0) groups[index] = updated;
         else groups.push(updated);
@@ -195,11 +199,13 @@ export function useRoomRealtime({
         }
         return { ...oldRoom, encounter_groups: groups, question_resolutions: resolutions };
       });
-      if (event.status !== 'active') void refreshRoomData();
+      if (event.status !== 'active' || currentQuestionChanged) void refreshRoomData();
     });
 
     channel.listen('ItemsUnlocked', (e: ItemsUnlockedPayload) => {
-      let requiresRefresh = !!e.unlocked_levels?.length;
+      let requiresRefresh = Boolean(
+        e.unlocked_levels?.length || e.unlocked_evidences?.length || e.unlocked_location_point_ids?.length,
+      );
 
       patchRoomData((oldRoom: GameRoom) => {
         const updatedCharacters = [...(oldRoom.accumulated_characters || [])];
@@ -296,20 +302,24 @@ export function useRoomRealtime({
         );
         return { ...oldRoom, inspections: [...others, e.inspection] };
       });
+      if (!e.inspection.is_dead_end) void refreshRoomData();
     });
 
     channel.listen('RequestFiled', (e: RequestFiledPayload) => {
+      let newlyCompleted = false;
       patchRoomData((oldRoom: GameRoom) => {
         // Events may be delivered more than once or race the response/snapshot.
         const existing = (oldRoom.filed_requests || []).filter(
           (req) => Number(req.id) !== Number(e.filed_request.id)
         );
+        newlyCompleted = !oldRoom.completed_requests?.some(request => Number(request.id) === Number(e.request_id));
 
         return {
           ...oldRoom, filed_requests: [e.filed_request, ...existing],
           completed_requests: patchArray(oldRoom.completed_requests, [{ id: e.request_id }]),
         };
       });
+      if (newlyCompleted) void refreshRoomData();
     });
 
     channel.listen('RoomParticipantRemoved', () => { void refreshRoomData(); });
@@ -355,7 +365,7 @@ export function useRoomRealtime({
       channel.stopListening('HostMigrated');
       channel.stopListening('RoomParticipantRemoved');
 
-      echo.leave(`room.${roomId}`);
+      echo.leave(channelName);
     };
-  }, [roomId, patchRoomData, refreshRoomData, setGlobalFeedback, scheduleTimeout]);
+  }, [roomId, channelName, patchRoomData, refreshRoomData, setGlobalFeedback, scheduleTimeout]);
 }

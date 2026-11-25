@@ -5,7 +5,7 @@ namespace App\Events;
 use App\Models\GameRoom;
 use App\Models\RoomInspection;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Broadcasting\PrivateChannel;
+use App\Support\RoomBroadcastChannels;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -21,9 +21,7 @@ class LocationInspected implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel('room.' . $this->room->id)
-        ];
+        return RoomBroadcastChannels::forRoom($this->room->id);
     }
 
     public function broadcastWith(): array

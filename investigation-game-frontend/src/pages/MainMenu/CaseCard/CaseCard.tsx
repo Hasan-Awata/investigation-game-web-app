@@ -13,6 +13,7 @@ interface CaseCardProps {
 }
 
 export default function CaseCard({ gameCase, imageUrl, userXp = 0 }: CaseCardProps) {
+  const cover = useCaseMedia(imageUrl);
   const { t } = useTranslation();
   
   const isSolved = gameCase.user_status === CaseUserStatus.SolvedPerfect ||
@@ -30,7 +31,7 @@ export default function CaseCard({ gameCase, imageUrl, userXp = 0 }: CaseCardPro
       <div className={caseCardStyles['case-card-hero']}>
         <div
           className={caseCardStyles['case-card-background']}
-          style={{ backgroundImage: `url(${imageUrl || '/placeholder-crime-scene.jpg'})` }}
+          style={{ backgroundImage: `url(${cover || '/placeholder-crime-scene.jpg'})` }}
         />
         <div className={caseCardStyles['case-card-overlay']} />
 
@@ -70,3 +71,4 @@ export default function CaseCard({ gameCase, imageUrl, userXp = 0 }: CaseCardPro
     </div>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

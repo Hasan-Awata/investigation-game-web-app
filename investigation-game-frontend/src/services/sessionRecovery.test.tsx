@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { login } from './auth';
+import { login, logout } from './auth';
 import { request, requestBlob } from './request';
 import App from '@/App';
 
@@ -43,4 +43,25 @@ it('does not revoke a replacement token on a late old-session failure or bad log
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ message: 'Invalid credentials provided.' }, { status: 401 })));
   expect(await login('player@example.test', 'wrong')).toMatchObject({ isSuccess: false, errorMessage: 'Invalid credentials provided.' });
   expect(localStorage.getItem('auth_token')).toBe('new');
+});
+
+it('revokes the current server session before clearing browser authentication', async () => {
+  localStorage.setItem('auth_token', 'current-session');
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ message: 'Logged out successfully' }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  expect(await logout()).toMatchObject({ isSuccess: true });
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/logout$/), expect.objectContaining({
+    method: 'POST',
+    headers: expect.objectContaining({ Authorization: 'Bearer current-session' }),
+  }));
+  expect(localStorage.getItem('auth_token')).toBeNull();
+});
+
+it('retains the current session when the server is unavailable for logout', async () => {
+  localStorage.setItem('auth_token', 'current-session');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+
+  expect(await logout()).toMatchObject({ isSuccess: false, status: 503 });
+  expect(localStorage.getItem('auth_token')).toBe('current-session');
 });

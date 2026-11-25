@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { AdminFileInput } from './AdminUI';
 import { validateImageSize, validateAudioSize } from '../utils/validators';
 import adminForms from '../forms/Shared/AdminForms.module.css';
+import { useCaseMedia } from '@/hooks/useCaseMedia';
 
 interface MediaUploaderProps {
   label: string;
@@ -15,8 +16,9 @@ interface MediaUploaderProps {
 }
 
 const MediaUploader = forwardRef<HTMLInputElement, MediaUploaderProps>(({
-  label, hint, accept, previewUrl, maxSizeMB, onChange
+  label, hint, accept, previewUrl: source, maxSizeMB, onChange
 }, ref) => {
+  const previewUrl = useCaseMedia(source, true);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

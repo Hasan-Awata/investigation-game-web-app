@@ -4,7 +4,7 @@ namespace App\Events;
 
 use App\Models\GameRoom;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Broadcasting\PrivateChannel;
+use App\Support\RoomBroadcastChannels;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -21,15 +21,15 @@ class LevelTransitioned implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel('room.' . $this->room->id),
-        ];
+        return RoomBroadcastChannels::forRoom($this->room->id);
     }
 
     public function broadcastWith(): array
     {
         // 1 query to gather the newly updated completed levels state
-        $completedLevels = $this->room->completedLevels()->get();
+        $caseId = $this->room->case_id;
+        $completedLevels = $this->room->completedLevels()
+            ->whereHas('zone', fn ($zone) => $zone->where('case_id', $caseId))->get();
 
         return [
             'room_id' => $this->room->id,
@@ -38,7 +38,8 @@ class LevelTransitioned implements ShouldBroadcastNow
             'stats' => $this->stats,
             // The precise state patch to synchronize TanStack's cache
             'room_patch' => [
-                'active_encounter_groups' => $this->room->encounterGroups()->where('status', 'active')->with('members')->get(),
+                'active_encounter_groups' => $this->room->encounterGroups()->where('status', 'active')
+                    ->whereHas('level.zone', fn ($zone) => $zone->where('case_id', $caseId))->with('members')->get(),
                 'status' => $this->room->status->value,
                 'completed_levels' => $completedLevels->toArray(),
             ]

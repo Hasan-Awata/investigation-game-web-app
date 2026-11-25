@@ -58,3 +58,5 @@ BUGS.md
 # Game files
 story-building-guides/
 cases/
+/investigation-game-backend/database/release-content/
+/investigation-game-backend/public/assets/cases/

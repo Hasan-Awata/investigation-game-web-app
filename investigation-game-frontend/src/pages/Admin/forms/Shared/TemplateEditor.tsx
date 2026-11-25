@@ -73,7 +73,7 @@ export default function TemplateEditor({ type, template, files, errors, characte
     if ((template.values[name] || (portraitField && (template.values[portraitField] || files[portraitField]))) &&
       !await confirm({ message: tr('Replace the fields copied from the case character?', 'هل تريد استبدال الحقول المنسوخة من شخصية القضية؟') })) return;
     const portrait = portraitField ? character.img_url || '' : '';
-    const managed = /\/assets\/cases\/\d+-|^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/(?:v\d+\/)?cases\/\d+-/.test(portrait);
+    const managed = /\/api\/case-media\/\d+\/|\/assets\/cases\/\d+-|^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/(?:v\d+\/)?cases\/\d+-/.test(portrait);
     setNotice(portrait && !managed ? tr('Upload a managed copy of this photograph to include it.', 'ارفع نسخة من هذه الصورة لإضافتها إلى المستند.') : '');
     const remainingFiles = { ...files };
     const values = { ...template.values, [name]: character.name };

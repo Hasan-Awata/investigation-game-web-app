@@ -54,7 +54,7 @@ function EvidenceImage({ src, title }: { src: string; title: string }) {
 
 export default function MediaViewer({ evidence }: { evidence: MediaEvidence }) {
   const metadataUrl = evidence.metadata?.url;
-  const src = assetUrl(evidence.img_url || (typeof metadataUrl === 'string' ? metadataUrl : ''));
+  const src = useCaseMedia(assetUrl(evidence.img_url || (typeof metadataUrl === 'string' ? metadataUrl : '')));
 
   return (
     <ViewersContainer>
@@ -68,3 +68,4 @@ export default function MediaViewer({ evidence }: { evidence: MediaEvidence }) {
     </ViewersContainer>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

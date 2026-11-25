@@ -8,6 +8,7 @@ import Pusher from 'pusher-js';
 
 // 1. Import your token helper
 import { getToken } from '@/services/auth';
+import { handleUnauthorized } from '@/services/request';
 import { ENV } from '@/config/env';
 
 declare global {
@@ -35,12 +36,13 @@ window.Echo = new Echo(
         authorizer: (channel, options) => {
           return {
             authorize: (socketId, callback) => {
+              const token = getToken();
               fetch(options.authEndpoint, {
                 method: 'POST',
                 headers: {
                   'Accept': 'application/json',
                   'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${getToken()}`
+                  'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
                   socket_id: socketId,
@@ -50,7 +52,7 @@ window.Echo = new Echo(
               .then(response => {
                 if (!response.ok) {
                   if (response.status === 401) {
-                    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+                    handleUnauthorized(token);
                   }
                   throw new Error(`Broadcast Auth Failed with status ${response.status}`);
                 }
@@ -75,12 +77,13 @@ window.Echo = new Echo(
         authorizer: (channel, options) => {
           return {
             authorize: (socketId, callback) => {
+              const token = getToken();
               fetch(options.authEndpoint, {
                 method: 'POST',
                 headers: {
                   'Accept': 'application/json',
                   'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${getToken()}`
+                  'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
                   socket_id: socketId,
@@ -90,7 +93,7 @@ window.Echo = new Echo(
               .then(response => {
                 if (!response.ok) {
                   if (response.status === 401) {
-                    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+                    handleUnauthorized(token);
                   }
                   throw new Error(`Broadcast Auth Failed with status ${response.status}`);
                 }

@@ -72,6 +72,27 @@
     }
   },
   "pages": {
+    "adminVerification": {
+      "title": "Verify administrator access",
+      "password": "Password",
+      "code": "Authenticator or recovery code",
+      "verify": "Verify",
+      "failed": "Verification failed. Check your credentials or try again later."
+    },
+    "mainMenu": {
+      "xp": "XP",
+      "systemOversight": "System oversight",
+      "logout": "Sign out",
+      "logoutFailed": "Unable to sign out. Try again.",
+      "decrypting": "Loading case files…",
+      "failedToLoad": "Unable to load case files.",
+      "resumeHeading": "Continue investigations",
+      "resumeLoading": "Loading investigations…",
+      "resumeCase": "Continue investigation: {{title}}",
+      "resumeFailed": "Unable to load investigations.",
+      "resumeRetry": "Try again",
+      "resumeMore": "Load more"
+    },
     "auth": {
       "rateLimited": "Too many attempts. Try again in {{seconds}} seconds.",
       "title": "System access",

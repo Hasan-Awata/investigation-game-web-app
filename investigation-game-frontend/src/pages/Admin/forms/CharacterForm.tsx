@@ -98,7 +98,6 @@ export default function CharacterForm() {
 
 <AdminTextarea label={t.backgroundLabel} value={formData.background} onChange={(e) => updateField('background', e.target.value)} />
         <MediaUploader label="Mugshot Photo" hint={t.imageHint} accept="image/*" previewUrl={imagePreviewUrl} onChange={setImage} />
-        <AdminCheckbox checked={formData.store_locally} onChange={(e) => updateField('store_locally', e.target.checked)} labelTitle={t.storeLocallyLabel} className={adminForms['amber']} />
       </form>
     </EntityDashboard>
   );

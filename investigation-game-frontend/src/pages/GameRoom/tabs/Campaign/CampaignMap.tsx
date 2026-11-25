@@ -44,7 +44,8 @@ function getFallbackCoordinates(index: number) {
 }
 
 export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapImageUrl }: CampaignMapProps) {
-  const [selectedZone, setSelectedZone] = useState<Zone | null>(null);
+  const mapSource = useCaseMedia(mapImageUrl ? assetUrl(mapImageUrl) : '');
+  const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const centeredImageSrc = useRef<string | null>(null);
 
@@ -60,6 +61,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
     return [{ zone, pinType, pinId: `zone-pin-${zone.id}` }];
   });
   const targetPinId = visibleZones.at(-1)?.pinId;
+  const selectedZone = visibleZones.find(({ zone }) => zone.id === selectedZoneId)?.zone;
 
   const centerLoadedMap = ({ zoomToElement, centerView }: ReactZoomPanPinchContentRef) => {
     const image = imageRef.current;
@@ -96,7 +98,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
             <div className={campaignMap['custom-map-canvas']}>
               <img
                 ref={imageRef}
-                src={mapImageUrl ? assetUrl(mapImageUrl) : assetUrl('/Maps/tactical-damascus-blueprint.png')}
+                src={mapSource || assetUrl('/Maps/tactical-damascus-blueprint.png')}
                 alt="Tactical Region Map"
                 className={campaignMap['custom-map-image']}
                 onLoad={() => centerLoadedMap(controls)}
@@ -113,7 +115,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
                     id={pinId}
                     className={campaignMap['map-pin-wrapper']}
                     style={coords}
-                    onClick={() => setSelectedZone(zone)}
+                    onClick={() => setSelectedZoneId(zone.id)}
                   >
                     <ZonePin type={pinType} />
                     <div className={campaignMap['pin-tooltip']}>
@@ -131,10 +133,11 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
         <ZoneCard
           zone={selectedZone}
           unlockedLevelIds={unlockedLevelIds}
-          onClose={() => setSelectedZone(null)}
+          onClose={() => setSelectedZoneId(null)}
           onEnter={onEnterZone}
         />
       )}
     </div>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

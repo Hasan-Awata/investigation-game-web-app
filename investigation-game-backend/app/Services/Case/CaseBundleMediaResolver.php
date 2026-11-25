@@ -119,7 +119,7 @@ class CaseBundleMediaResolver
     /**
      * Download an approved Cloudinary asset. Callers delete the returned file.
      */
-    public function fetchRemote(?string $url): ?string
+    public function fetchRemote(?string $url, int $remainingBytes): ?string
     {
         if (! $url) {
             return null;
@@ -134,7 +134,7 @@ class CaseBundleMediaResolver
             throw ValidationException::withMessages(['media' => 'Could not create a temporary file for remote media.']);
         }
 
-        $maxBytes = (int) config('case_bundles.max_file_bytes');
+        $maxBytes = min((int) config('case_bundles.max_file_bytes'), $remainingBytes);
         $sink = null;
         $response = null;
         $completed = false;

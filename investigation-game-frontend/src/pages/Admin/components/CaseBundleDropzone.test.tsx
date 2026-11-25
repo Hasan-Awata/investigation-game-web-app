@@ -72,12 +72,11 @@ describe('CaseBundleDropzone', () => {
 
     expect(screen.getByText('bundle.zip')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Import bundle' }));
 
     expect(mocks.importEntity).toHaveBeenCalledTimes(1);
     expect(mocks.importEntity).toHaveBeenCalledWith(
-      { file: zip, storeLocally: false },
+      { file: zip, storeLocally: true },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });
@@ -114,7 +113,7 @@ describe('CaseBundleDropzone', () => {
     expect(mocks.importEntity).not.toHaveBeenCalled();
   });
 
-  it('locks the picker, drops, removal and storage choice while importing', () => {
+  it('locks the picker, drops, removal  while importing', () => {
     const { input, rerender } = renderDropzone();
     selectFile(input, new File(['x'], 'submitted.zip'));
     fireEvent.click(screen.getByRole('button', { name: 'Import bundle' }));
@@ -122,20 +121,17 @@ describe('CaseBundleDropzone', () => {
     mocks.state.isProcessing = true;
     rerender(<CaseBundleDropzone />);
     expect(input).toBeDisabled();
-    expect(screen.getByRole('checkbox')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Importing bundle...' })).toBeDisabled();
 
     selectFile(input, new File(['x'], 'replacement.zip'));
     fireEvent.drop(input.closest('label')!, { dataTransfer: { files: [new File(['x'], 'dropped.zip')] } });
-    (screen.getByRole('checkbox') as HTMLInputElement).click();
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     fireEvent.click(screen.getByRole('button', { name: 'Importing bundle...' }));
 
     expect(screen.getByText('submitted.zip')).toBeInTheDocument();
     expect(screen.queryByText('replacement.zip')).not.toBeInTheDocument();
     expect(screen.queryByText('dropped.zip')).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox')).toBeChecked();
     expect(mocks.importEntity).toHaveBeenCalledTimes(1);
 
     act(() => mocks.importEntity.mock.calls[0][1].onSuccess());

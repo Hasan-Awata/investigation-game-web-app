@@ -18,7 +18,7 @@ const CaseDetailsTab = () => {
     tags: []
   };
 
-  const heroImageUrl = gameCase.img_url || '/placeholder-crime-scene.jpg';
+  const heroImageUrl = useCaseMedia(gameCase.img_url) || '/placeholder-crime-scene.jpg';
 
   return (
     <div className={caseDetailsTab['case-details-tab']}>
@@ -55,3 +55,4 @@ const CaseDetailsTab = () => {
 }
 
 export default React.memo(CaseDetailsTab);
+import { useCaseMedia } from '@/hooks/useCaseMedia';

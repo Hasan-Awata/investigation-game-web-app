@@ -10,6 +10,7 @@ use App\Services\Case\EvidenceTemplateMedia;
 use App\Services\MediaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -20,18 +21,7 @@ class AdminEvidenceController extends Controller
     public function store(EvidenceRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $storeLocally = $request->boolean('store_locally');
-        $gameCase = GameCase::find($validated['case_id']);
-        $caseTitle = $gameCase?->title ?? 'General';
-
-        $imageUrl = $request->hasFile('image')
-            ? $this->mediaService->store($request->file('image'), $caseTitle, 'Evidences', $storeLocally, $gameCase?->id)
-            : ($request->filled('img_url') ? $request->input('img_url') : null);
-        $audioUrl = $request->hasFile('audio')
-            ? $this->mediaService->store($request->file('audio'), $caseTitle, 'Evidences', $storeLocally, $gameCase?->id)
-            : ($request->filled('audio_url') ? $request->input('audio_url') : null);
-
-        $evidence = $this->saveWithTemplateMedia([
+        $evidence = $this->saveWithMedia($request, [
             'case_id' => $validated['case_id'],
             'title' => $validated['title'],
             'description' => $validated['description'] ?? null,
@@ -39,9 +29,7 @@ class AdminEvidenceController extends Controller
             'metadata' => ($validated['metadata'] ?? []) ?: null,
             'is_initial' => $request->boolean('is_initial'),
             'is_vital_for_conviction' => $request->boolean('is_vital_for_conviction'),
-            'img_url' => $imageUrl,
-            'audio_url' => $audioUrl,
-        ], $gameCase, $request->file('template_images', []), $storeLocally);
+        ]);
 
         return response()->json(['message' => 'Evidence added successfully.', 'evidence' => $evidence], 201);
     }
@@ -49,13 +37,6 @@ class AdminEvidenceController extends Controller
     public function update(EvidenceRequest $request, Evidence $evidence): JsonResponse
     {
         $validated = $request->validated();
-        $storeLocally = $request->boolean('store_locally');
-        $gameCase = GameCase::find($validated['case_id']);
-        $caseTitle = $gameCase?->title ?? 'General';
-        $oldImage = $evidence->getRawOriginal('img_url');
-        $oldAudio = $evidence->getRawOriginal('audio_url');
-        $oldMetadata = null;
-
         $updateData = [
             'case_id' => $validated['case_id'],
             'title' => $validated['title'],
@@ -69,23 +50,9 @@ class AdminEvidenceController extends Controller
             $updateData['metadata'] = $validated['metadata'] ?: null;
         }
 
-        $this->resolveMediaField($request, 'image', 'img_url', 'clear_img', $oldImage, $caseTitle, $gameCase?->id, $storeLocally, $updateData);
-        $this->resolveMediaField($request, 'audio', 'audio_url', 'clear_audio', $oldAudio, $caseTitle, $gameCase?->id, $storeLocally, $updateData);
+        $evidence = $this->saveWithMedia($request, $updateData, $evidence);
 
-        $evidence = $this->saveWithTemplateMedia($updateData, $gameCase, $request->file('template_images', []), $storeLocally, $evidence, $oldMetadata);
-
-        foreach (['img_url' => $oldImage, 'audio_url' => $oldAudio] as $column => $oldUrl) {
-            if (array_key_exists($column, $updateData) && $updateData[$column] !== $oldUrl) {
-                $this->mediaService->delete($oldUrl);
-            }
-        }
-
-        $evidence->refresh();
-        if (array_key_exists('metadata', $updateData)) {
-            $this->mediaService->cleanupOrphanedMetadataImages($oldMetadata, $evidence->metadata);
-        }
-
-        return response()->json(['message' => 'Evidence updated successfully.', 'evidence' => $evidence], 200);
+        return response()->json(['message' => 'Evidence updated successfully.', 'evidence' => $evidence->refresh()], 200);
     }
 
     public function destroy(Evidence $evidence): JsonResponse
@@ -103,11 +70,15 @@ class AdminEvidenceController extends Controller
         return response()->json(['message' => 'Evidence deleted.'], 200);
     }
 
-    private function saveWithTemplateMedia(array $data, GameCase $case, array $uploads, bool $local, ?Evidence $evidence = null, ?array &$oldMetadata = null): Evidence
+    private function saveWithMedia(EvidenceRequest $request, array $data, ?Evidence $evidence = null): Evidence
     {
         $created = [];
+        $oldUrls = [];
+        $oldMetadata = null;
+        $local = $request->boolean('store_locally');
         try {
-            return DB::transaction(function () use ($data, $case, $uploads, $local, $evidence, &$created, &$oldMetadata) {
+            $saved = DB::transaction(function () use ($request, $data, $local, $evidence, &$created, &$oldUrls, &$oldMetadata) {
+                $case = GameCase::query()->lockForUpdate()->findOrFail($data['case_id']);
                 if ($evidence !== null) {
                     $evidence = Evidence::query()->lockForUpdate()->findOrFail($evidence->id);
                     $oldMetadata = $evidence->metadata ?? [];
@@ -116,8 +87,41 @@ class AdminEvidenceController extends Controller
                         throw ValidationException::withMessages(['metadata.template' => 'Include evidence metadata when changing the case or type of a paper record.']);
                     }
                 }
+
+                foreach (['image' => ['img_url', 'clear_img'], 'audio' => ['audio_url', 'clear_audio']] as $file => [$column, $clear]) {
+                    $oldUrl = $evidence?->getRawOriginal($column);
+                    $oldUrls[$column] = $oldUrl;
+                    if ($request->hasFile($file)) {
+                        $data[$column] = $this->mediaService->store($request->file($file), $case->title, 'Evidences', $local, $case->id, $created);
+                    } elseif ($evidence === null) {
+                        $data[$column] = $request->filled($column) ? $request->input($column) : null;
+                    } elseif ($request->boolean($clear) || ($request->exists($column) && $request->input($column) === null)) {
+                        $data[$column] = null;
+                    } elseif ($request->filled($column) && ! $this->mediaUrlsMatch($request->input($column), $oldUrl)) {
+                        $data[$column] = $request->input($column);
+                    }
+                    if (isset($data[$column])) {
+                        $reference = MediaService::privateReference($data[$column], $case->id);
+                        if ($reference && $this->mediaService->localPath($reference)) {
+                            $data[$column] = $reference;
+                        } elseif ($oldUrl === null || $scopeChanged || ! $this->mediaUrlsMatch($data[$column], $oldUrl)) {
+                            throw ValidationException::withMessages([$column => 'Upload a file or select existing media from this case.']);
+                        }
+                    } elseif ($oldUrl !== null && ($scopeChanged ?? false) && ! array_key_exists($column, $data)) {
+                        throw ValidationException::withMessages([$column => 'Replace or clear case media before moving this evidence.']);
+                    }
+                }
                 if (isset($data['metadata']['template'])) {
-                    $data['metadata'] = $this->templateMedia->resolve($data['metadata'], $case, $uploads, $local, $created);
+                    $data['metadata'] = $this->templateMedia->resolve($data['metadata'], $case, $request->file('template_images', []), $local, $created);
+                }
+                if (isset($data['metadata']['url'])) {
+                    $url = $data['metadata']['url'];
+                    $reference = is_string($url) ? MediaService::privateReference($url, $case->id) : null;
+                    if ($reference && $this->mediaService->localPath($reference)) {
+                        $data['metadata']['url'] = $reference;
+                    } elseif (($scopeChanged ?? false) || $url !== ($oldMetadata['url'] ?? null)) {
+                        throw ValidationException::withMessages(['metadata.url' => 'Select existing media from this case.']);
+                    }
                 }
                 if ($evidence === null) {
                     return Evidence::create($data);
@@ -127,40 +131,32 @@ class AdminEvidenceController extends Controller
                 return $evidence;
             });
         } catch (Throwable $exception) {
-            foreach ($created as $url) {
-                $this->mediaService->delete($url);
+            if ($created !== []) {
+                try {
+                    DB::transaction(function () use ($data, $created) {
+                        // Serialize orphan cleanup with uploads that can reuse the same content hash.
+                        GameCase::query()->lockForUpdate()->find($data['case_id']);
+                        foreach ($created as $url) {
+                            $this->mediaService->delete($url);
+                        }
+                    });
+                } catch (Throwable $cleanupError) {
+                    Log::warning('Failed to clean up media after an evidence save failed.', ['exception_class' => $cleanupError::class]);
+                }
             }
             throw $exception;
         }
-    }
 
-    private function resolveMediaField(
-        EvidenceRequest $request,
-        string $fileField,
-        string $urlField,
-        string $clearField,
-        ?string $oldUrl,
-        string $caseTitle,
-        ?int $caseId,
-        bool $storeLocally,
-        array &$updateData,
-    ): void {
-        if ($request->hasFile($fileField)) {
-            $updateData[$urlField] = $this->mediaService->store($request->file($fileField), $caseTitle, 'Evidences', $storeLocally, $caseId);
-            return;
-        }
-
-        if ($request->boolean($clearField) || ($request->exists($urlField) && $request->input($urlField) === null)) {
-            $updateData[$urlField] = null;
-            return;
-        }
-
-        if ($request->filled($urlField)) {
-            $newUrl = (string) $request->input($urlField);
-            if (!$this->mediaUrlsMatch($newUrl, $oldUrl)) {
-                $updateData[$urlField] = $newUrl;
+        foreach ($oldUrls as $column => $oldUrl) {
+            if ($oldUrl !== null && $saved->getRawOriginal($column) !== $oldUrl) {
+                $this->mediaService->delete($oldUrl);
             }
         }
+        if ($evidence !== null && array_key_exists('metadata', $data)) {
+            $this->mediaService->cleanupOrphanedMetadataImages($oldMetadata, $saved->metadata);
+        }
+
+        return $saved;
     }
 
     private function mediaUrlsMatch(string $first, ?string $second): bool

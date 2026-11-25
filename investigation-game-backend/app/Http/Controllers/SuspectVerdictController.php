@@ -44,6 +44,7 @@ class SuspectVerdictController extends Controller
                 $validated['guilty_character_ids'],
                 $validated['presented_evidence_ids'] ?? null,
             ),
+            requiresHost: true,
         );
 
         if ($result->isFailure()) {

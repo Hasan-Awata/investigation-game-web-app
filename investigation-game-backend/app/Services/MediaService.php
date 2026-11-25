@@ -81,50 +81,12 @@ class MediaService
 
     private function storeFile(UploadedFile $file, string $caseTitle, string $subfolder, bool $storeLocally, ?int $caseId, array &$createdMedia = []): ?string
     {
-        $caseFolder = $this->resolveCaseFolder($caseTitle, $caseId);
-
-        if ($storeLocally) {
-            $destinationPath = public_path("assets/cases/{$caseFolder}/{$subfolder}");
-            $hash = hash_file('sha256', $file->getRealPath());
-            $extension = $file->extension();
-            $filename = "{$hash}.{$extension}";
-            $fullFilePath = $destinationPath . '/' . $filename;
-
-            if (!is_dir($destinationPath) && !@mkdir($destinationPath, 0755, true) && !is_dir($destinationPath)) {
-                throw ValidationException::withMessages(['media' => 'The media directory could not be created.']);
-            }
-
-            $url = "/assets/cases/{$caseFolder}/{$subfolder}/{$filename}";
-            if (!file_exists($fullFilePath)) {
-                $createdMedia[] = $url;
-                if (!@copy($file->getRealPath(), $fullFilePath)) {
-                    throw ValidationException::withMessages(['media' => 'The media file could not be stored.']);
-                }
-            }
-
-            return $url;
+        if ($caseId === null) {
+            throw ValidationException::withMessages(['media' => 'A saved case is required for media storage.']);
         }
 
-        $cloudinary = app(Cloudinary::class);
+        return $this->storePrivate($file, $caseId, $createdMedia);
 
-        $isAudio = str_contains($file->getMimeType(), 'audio') || in_array($file->getClientOriginalExtension(), ['mp3', 'wav', 'ogg']);
-        $resourceType = $isAudio ? 'video' : 'image';
-        $cloudFolder = "cases/{$caseFolder}/{$subfolder}";
-        $upload = $cloudinary->uploadApi()->upload($file->getRealPath(), [
-            'folder' => $cloudFolder,
-            'resource_type' => $resourceType,
-            'overwrite' => false,
-        ]);
-
-        $url = $upload['secure_url'] ?? null;
-        if (!is_string($url) || $url === '') {
-            throw ValidationException::withMessages(['media' => 'The media file could not be stored.']);
-        }
-        if (!($upload['existing'] ?? false)) {
-            $createdMedia[] = $url;
-        }
-
-        return $url;
     }
 
     public function localPath(?string $url, bool $allowShipped = false): ?string
@@ -145,6 +107,15 @@ class MediaService
         }
 
         $path = '/' . ltrim(rawurldecode($parts['path'] ?? ''), '/');
+        if (($reference = self::privateReference($path)) !== null) {
+            $disk = \Illuminate\Support\Facades\Storage::disk('local');
+            $root = realpath($disk->path('case-media'));
+            $caseRoot = realpath($disk->path(dirname(str_replace('/api/', '', $reference))));
+            $file = realpath($disk->path(str_replace('/api/', '', $reference)));
+
+            return $root !== false && $caseRoot !== false && $file !== false && is_file($file)
+                && dirname($caseRoot) === $root && dirname($file) === $caseRoot ? $file : null;
+        }
         if (str_contains($path, '\\') || str_contains($path, "\0") || preg_match('#(^|/)\.{1,2}(/|$)#', $path)) {
             return null;
         }
@@ -181,13 +152,33 @@ class MediaService
         return str_starts_with($candidate, $prefix) ? $real : null;
     }
 
-    public function ownsCloudinaryAsset(string $url): bool
+    public function ownsLegacyLocalAsset(string $url, \App\Models\GameCase $case): bool
     {
-        return $this->cloudinaryAsset($url) !== null;
+        $parts = parse_url($url);
+        $app = parse_url((string) config('app.url'));
+        if (!is_array($parts) || isset($parts['user']) || isset($parts['pass'])
+            || (isset($parts['host']) && strcasecmp($parts['host'], $app['host'] ?? '') !== 0)) {
+            return false;
+        }
+        $path = $parts['path'] ?? '';
+        $legacySlug = preg_quote($this->resolveCaseFolder($case->title), '#');
+
+        return (bool) preg_match('#\A/assets/cases/(?:'.$case->id.'-[a-z0-9-]+|'.$legacySlug.')/(?:Cover|Map|Characters|Levels(?:/Questions)?|Evidences(?:/Blocks)?)/[a-zA-Z0-9_-]+\.(?:jpe?g|png|webp|mp3|wav|ogg)\z#i', $path);
+    }
+
+    public function ownsCloudinaryAsset(string $url, ?int $caseId = null): bool
+    {
+        $asset = $this->cloudinaryAsset($url);
+
+        return $asset !== null && ($caseId === null || str_starts_with($asset['public_id'], "cases/{$caseId}-"));
     }
 
     public function caseImageReference(string $url, int $caseId): ?string
     {
+        $reference = self::privateReference($url, $caseId);
+        if ($reference && preg_match('/\.(?:jpeg|jpg|png|webp)\z/', $reference) && $this->localPath($url)) {
+            return $reference;
+        }
         if ($this->localPath($url) !== null) {
             $path = parse_url($url, PHP_URL_PATH);
             $path = '/'.ltrim((string) $path, '/');
@@ -199,6 +190,51 @@ class MediaService
 
         return $cloud && $cloud['resource_type'] === 'image'
             && preg_match('#^cases/'.$caseId.'-[^/]+/#D', $cloud['public_id']) ? $url : null;
+    }
+
+    public static function privateReference(?string $url, ?int $caseId = null): ?string
+    {
+        $path = parse_url($url ?? '', PHP_URL_PATH);
+        if (!is_string($path) || !preg_match('#\A/api/case-media/([1-9][0-9]*)/[0-9a-f]{64}\.(?:jpeg|jpg|png|webp|mp3|wav|ogg)\z#', $path, $matches)) {
+            return null;
+        }
+
+        return $caseId === null || $matches[1] === (string) $caseId ? $path : null;
+    }
+
+    private function storePrivate(UploadedFile $file, int $caseId, array &$createdMedia): string
+    {
+        $extension = match ($file->getMimeType()) {
+            'image/jpeg' => 'jpeg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'audio/mpeg', 'audio/mp3' => 'mp3',
+            'audio/wav', 'audio/x-wav', 'audio/vnd.wave' => 'wav',
+            'audio/ogg', 'application/ogg' => 'ogg',
+            default => throw ValidationException::withMessages(['media' => 'Unsupported media type.']),
+        };
+        $hash = hash_file('sha256', $file->getRealPath());
+        $key = "case-media/{$caseId}/{$hash}.{$extension}";
+        $reference = "/api/{$key}";
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        if (! $disk->exists($key)) {
+            $stream = fopen($file->getRealPath(), 'rb');
+            if ($stream === false) {
+                throw ValidationException::withMessages(['media' => 'The media file could not be opened.']);
+            }
+            try {
+                $createdMedia[] = $reference;
+                if (! $disk->put($key, $stream, 'private')) {
+                    throw ValidationException::withMessages(['media' => 'The media file could not be stored.']);
+                }
+            } catch (\League\Flysystem\FilesystemException) {
+                throw ValidationException::withMessages(['media' => 'The media file could not be stored.']);
+            } finally {
+                fclose($stream);
+            }
+        }
+
+        return $reference;
     }
 
     private function cloudinaryAsset(string $url): ?array

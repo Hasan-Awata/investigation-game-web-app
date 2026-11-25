@@ -10,7 +10,8 @@ interface CharacterCardProps {
   onReadIntel: (characterId: number) => void;
 }
 
-function CharacterPortrait({ src }: { src?: string | null }) {
+function CharacterPortrait({ src: source }: { src?: string | null }) {
+  const src = useCaseMedia(source);
   const [failed, setFailed] = useState(false);
 
   return (
@@ -134,3 +135,4 @@ export function CharacterCardOverlay({ character }: { character: Character }) {
     </div>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

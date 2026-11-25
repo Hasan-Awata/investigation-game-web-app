@@ -16,6 +16,7 @@ interface AdminLocationFormProps extends BaseNodeFormProps {
 export default function AdminLocationForm({
   state, setters, actions, status, previews, setImage, activeCoordinateTarget, setActiveCoordinateTarget, handleCoordinateSelect
 }: AdminLocationFormProps) {
+  const imageUrl = useCaseMedia(previews.image, true);
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.locationForm;
 
@@ -53,9 +54,9 @@ export default function AdminLocationForm({
           </div>
         </div>
 
-        {previews.image && (
+        {imageUrl && (
           <CoordinatePicker
-            imageUrl={previews.image}
+            imageUrl={imageUrl}
             isTargeting={!!activeCoordinateTarget}
             targetingBannerText={t.targetingBanner}
             cancelTargetBtnText={t.cancelTargetBtn}
@@ -96,3 +97,4 @@ export default function AdminLocationForm({
     </div>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

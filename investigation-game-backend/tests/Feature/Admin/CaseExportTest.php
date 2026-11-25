@@ -79,8 +79,8 @@ class CaseExportTest extends TestCase
 
         $zip = $this->openExport($case);
 
-        // case.json + 6 supported assets (cover, evidence image/audio, character, level, node image).
-        $this->assertSame(7, $zip->numFiles);
+        // case.json and the two distinct files shared by the fixture entities.
+        $this->assertSame(3, $zip->numFiles);
 
         $manifest = json_decode((string) $zip->getFromName('case.json'), true);
         $this->assertSame(3, $manifest['format_version']);
@@ -101,7 +101,7 @@ class CaseExportTest extends TestCase
         };
         $collect($manifest);
 
-        $this->assertCount(6, array_unique($mediaRefs));
+        $this->assertCount(2, array_unique($mediaRefs));
         $this->assertSame('Lab report.', $manifest['evidences'][0]['metadata']['template']['values']['notes']);
         $this->assertSame($manifest['evidences'][0]['img'], $manifest['evidences'][0]['metadata']['template']['values']['portrait']);
 
@@ -352,6 +352,47 @@ class CaseExportTest extends TestCase
             'understated length' => ['progress', 200, ['Content-Length' => '1'], $sizeError],
             'completed file oversize' => ['response', 200, [], $sizeError],
         ];
+    }
+
+    public function test_export_limits_combined_remote_media_before_reading_the_next_body(): void
+    {
+        config(['case_bundles.max_total_bytes' => 15]);
+        $case = GameCase::create([
+            'title' => 'Combined remote media', 'story' => 'Story', 'XP_on_solve' => 10,
+            'map_url' => str_replace('/Cover/cover.png', '/Map/map.png', self::REMOTE_COVER),
+            'img_url' => self::REMOTE_COVER,
+        ]);
+        $downloadedBodies = 0;
+        Http::fake(function (Request $request, array $options) use (&$downloadedBodies) {
+            $headers = ['Content-Length' => '8'];
+            $options['on_headers'](new Response(200, $headers));
+            $downloadedBodies++;
+
+            return Http::response('12345678', 200, $headers);
+        });
+
+        $this->assertRemoteExportFails($case, 'Remote media exceeds the maximum allowed file size.');
+        $this->assertSame(1, $downloadedBodies);
+    }
+
+    public function test_export_reserves_an_archive_entry_for_the_manifest(): void
+    {
+        config(['case_bundles.max_entries' => 1]);
+        $case = GameCase::create([
+            'title' => 'Single archive entry', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => self::REMOTE_COVER,
+        ]);
+        Http::fake();
+
+        $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()->assertJsonValidationErrors('case.cover');
+        Http::assertNothingSent();
+    }
+
+    public function test_export_counts_manifest_bytes_in_the_total_limit(): void
+    {
+        config(['case_bundles.max_total_bytes' => 1]);
+        $case = GameCase::create(['title' => 'Manifest budget', 'story' => 'Story', 'XP_on_solve' => 10]);
+
+        $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()->assertJsonValidationErrors('file');
     }
 
     public function test_approved_image_and_audio_are_streamed_into_the_export_and_cleaned_up(): void

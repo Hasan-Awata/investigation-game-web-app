@@ -15,7 +15,7 @@ export default function AudioEvidence({ evidence, preview = true }: AudioEvidenc
   const audioLabel = t('pages.gameRoom.evidence.modal.types.audio');
   const title = evidence.title || audioLabel;
   const fallbackUrl = evidence.evidence_type === 'audio' ? evidence.metadata?.url : undefined;
-  const src = assetUrl(evidence.audio_url || evidence.img_url || (typeof fallbackUrl === 'string' ? fallbackUrl : ''));
+  const src = useCaseMedia(assetUrl(evidence.audio_url || evidence.img_url || (typeof fallbackUrl === 'string' ? fallbackUrl : '')));
 
   if (!src && !preview) {
     return <p className={styles.missingAudio} role="status">{t('pages.gameRoom.evidence.viewers.media.noMediaFound')}</p>;
@@ -46,3 +46,4 @@ export default function AudioEvidence({ evidence, preview = true }: AudioEvidenc
     </div>
   ) : player;
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

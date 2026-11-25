@@ -137,7 +137,7 @@ class ConcludedEncounterTest extends TestCase
         Queue::fake();
         $host = User::factory()->create(['username' => 'host']);
         $other = User::factory()->create(['username' => 'other']);
-        $case = GameCase::create(['title' => 'Verdict', 'story' => 'Story', 'XP_on_solve' => 100]);
+        $case = GameCase::create(['title' => 'Verdict', 'story' => 'Story', 'XP_on_solve' => 100, 'is_published' => true]);
         $guilty = Character::create(['case_id' => $case->id, 'name' => 'Guilty', 'is_initial' => $outcome !== 'incomplete', 'is_guilty' => !in_array($outcome, ['no_crime', 'no_crime_trust_depleted'])]);
         $innocent = Character::create(['case_id' => $case->id, 'name' => 'Innocent', 'is_initial' => true, 'is_guilty' => false]);
         Character::create(['case_id' => $case->id, 'name' => 'Second innocent', 'is_guilty' => false]);

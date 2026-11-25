@@ -39,7 +39,7 @@ describe('paper evidence templates', () => {
       record_id: '051H42',
       aliases: 'أبو نائل',
       arrests: [{ description: 'Charge 41-S', offense_code: '41-S', institution: 'Central Court', term: '6 months' }],
-      fingerprint_asset: 'loop',
+      fingerprint_asset: 'default',
       notes: 'ملاحظة من الملف',
     } }} />);
 
@@ -51,13 +51,13 @@ describe('paper evidence templates', () => {
     expect(sheet.getByRole('columnheader', { name: 'رمز الجريمة' })).toBeInTheDocument();
     expect(sheet.getByRole('cell', { name: 'Central Court' })).toBeInTheDocument();
     expect(sheet.getByRole('cell', { name: '6 months' })).toBeInTheDocument();
-    expect(sheet.getByText('الإبهام الأيمن').closest('figure')?.querySelector('img')).toHaveAttribute('src', expect.stringContaining('/fingerprints/loop.svg'));
+    expect(sheet.getByText('الإبهام الأيمن').closest('figure')?.querySelector('img')).toHaveAttribute('src', expect.stringContaining('/fingerprints/default.svg'));
     expect(sheet.getByText('ملاحظة من الملف')).toBeInTheDocument();
   });
 
   it('reuses a single shared fingerprint in ten slots and renders the localized stamp', async () => {
     render(<TemplateRenderer template={{ id: 'background_check', version: 3, values: {
-      subject: 'Test subject', fingerprint_asset: 'loop', stamp_asset: 'reviewed', signature_asset: 'signature_07',
+      subject: 'Test subject', fingerprint_asset: 'default', stamp_asset: 'reviewed', signature_asset: 'signature_07',
     } }} />);
     const heading = await screen.findByRole('heading', { name: 'سيرة ذاتية' });
     const sheet = heading.closest('article')!;

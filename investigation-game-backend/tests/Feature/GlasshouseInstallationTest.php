@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\Process\Process;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\TestCase;
+use Tests\Support\CaseBundleFactory;
 
 class GlasshouseInstallationTest extends TestCase
 {
@@ -15,13 +16,14 @@ class GlasshouseInstallationTest extends TestCase
 
     public function test_installation_checks_database_integrity_and_duplicate_catalog(): void
     {
-        $bundle = tempnam(sys_get_temp_dir(), 'glasshouse-install-');
-        unlink($bundle);
+        $bundle = CaseBundleFactory::build(CaseBundleFactory::minimalManifest([
+            'case' => ['is_published' => true, 'min_player_XP' => 0],
+        ]));
         try {
-            (new Process([PHP_BINARY, base_path('scripts/release-content/build-glasshouse-release.php'), dirname(base_path()).'/cases/the-glasshouse-files.zip', $bundle, '--authoring']))->mustRun();
             $this->artisan('case:install-glasshouse', ['bundle' => $bundle, '--confirm-database' => 'wrong'])->assertFailed();
             $this->assertSame(0, GameCase::count());
-            $this->artisan('case:install-glasshouse', ['bundle' => $bundle, '--confirm-database' => ':memory:'])->assertSuccessful();
+            $this->artisan('case:install-glasshouse', ['bundle' => $bundle, '--confirm-database' => ':memory:', '--approved-sha256' => str_repeat('0', 64)])->assertFailed();
+            $this->artisan('case:install-glasshouse', ['bundle' => $bundle, '--confirm-database' => ':memory:', '--approved-sha256' => hash_file('sha256', $bundle)])->assertSuccessful();
             $this->assertDatabaseHas('cases', ['is_published' => true, 'min_player_XP' => 0]);
             $this->artisan('case:install-glasshouse', ['bundle' => $bundle, '--confirm-database' => ':memory:'])->assertFailed();
             $this->assertSame(1, GameCase::count());

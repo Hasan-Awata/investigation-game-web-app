@@ -59,7 +59,7 @@ function splitNotes(text: string): string[] {
 
 function ExhibitImage({ path, label, missing, style, resolved = false }: { path: string; label: string; missing: string; style?: React.CSSProperties; resolved?: boolean }) {
   const [failed, setFailed] = useState('');
-  const url = resolved || path.startsWith('blob:') ? path : assetUrl(path);
+  const url = useCaseMedia(resolved || path.startsWith('blob:') ? path : assetUrl(path), window.location.pathname.startsWith('/admin'));
   if (!url || failed === url) return <span className={styles.imageFallback}>{missing}</span>;
   return <img src={url} alt={label} style={style} onError={() => setFailed(url)} draggable={false} />;
 }
@@ -292,3 +292,4 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
     })}
   </div>;
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

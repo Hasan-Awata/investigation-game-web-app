@@ -14,6 +14,11 @@ import { getOpenLocationQuestions } from '@/utils/locationProgress';
 
 interface LocationPhaseProps { level: Level; }
 
+function SceneButton({ source, ...props }: React.ComponentProps<'button'> & { source?: string }) {
+  const image = useCaseMedia(source);
+  return <button {...props} style={{ backgroundImage: `url(${image || '/placeholder-crime-scene.jpg'})` }} />;
+}
+
 export default function LocationPhase({ level }: LocationPhaseProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -72,7 +77,7 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
       // Guaranteed fallback: if the response body is missing `inspection`,
       // refetch the room instead of silently losing the inspection state.
       if (!data?.inspection) {
-        refreshRoomData();
+        void refreshRoomData();
         return;
       }
       queryClient.setQueryData(['gameRoom', room.invite_code], (old: GameRoom | undefined) => {
@@ -80,6 +85,7 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
         const others = (old.inspections || []).filter((i: RoomInspection) => i.choice_id !== choiceId);
         return { ...old, inspections: [...others, data.inspection] };
       });
+      if (!data.inspection.is_dead_end) void refreshRoomData();
     }
   });
 
@@ -186,6 +192,7 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
   };
 
   const activeQuestion = displayQuestions.find(q => q.id === inspectingQuestionId);
+  const activeImage = useCaseMedia(activeQuestion?.img_url);
 
   const fullScreenViewer = activeQuestion ? createPortal(
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t(keyPrefix + 'inspectLocation')}
@@ -231,7 +238,7 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
             '--image-scale': scale
           } as React.CSSProperties}
         >
-          <img src={activeQuestion.img_url || '/placeholder-crime-scene.jpg'} alt={t('pages.gameRoom.campaign.levels.location.crimeSceneAlt')} className={locationPhase['location-image-full']} draggable="false" />
+          <img src={activeImage || '/placeholder-crime-scene.jpg'} alt={t('pages.gameRoom.campaign.levels.location.crimeSceneAlt')} className={locationPhase['location-image-full']} draggable="false" />
 
           {activeQuestion.choices?.map(choice => {
             const parts = choice.text.split('|');
@@ -318,9 +325,9 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
       {displayQuestions.length === 0 && <p className={locationPhase['location-hint']}>{t(keyPrefix + 'emptyScenes')}</p>}
       {displayQuestions.map(q => (
         <div key={q.id} className={locationPhase['location-thumbnail-container']}>
-          <button type="button" className={locationPhase['location-thumbnail']}
+          <SceneButton type="button" className={locationPhase['location-thumbnail']}
             aria-describedby={`scene-hint-${level.id}-${q.id}`}
-            style={{ backgroundImage: `url(${q.img_url || '/placeholder-crime-scene.jpg'})` }}
+            source={q.img_url}
             onClick={() => setInspectingQuestionId(q.id)}>
             <span className={locationPhase['thumbnail-overlay']}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -328,7 +335,7 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
               </svg>
               {t(keyPrefix + 'inspectLocation')}
             </span>
-          </button>
+          </SceneButton>
           <p id={`scene-hint-${level.id}-${q.id}`} className={locationPhase['location-hint']}>{q.text || t(keyPrefix + 'enterViewerHint')}</p>
         </div>
       ))}
@@ -337,3 +344,4 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
     </div>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

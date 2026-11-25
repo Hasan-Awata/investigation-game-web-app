@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\RoomStatus;
 use App\Models\GameRoom;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
@@ -36,10 +37,35 @@ class OperationalSafetyTest extends TestCase
         report(new \RuntimeException('seeded-secret player@example.test token=password'));
     }
 
+    public function test_production_api_method_error_preserves_allow_header_without_debug_details(): void
+    {
+        $this->app->instance('env', 'production');
+        config(['app.debug' => true]);
+
+        $this->post('/api/user')
+            ->assertStatus(405)
+            ->assertHeader('Allow', 'GET, HEAD')
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['message' => 'Method Not Allowed']);
+    }
+
+    public function test_production_api_missing_model_error_hides_binding_details(): void
+    {
+        $this->app->instance('env', 'production');
+        config(['app.debug' => true]);
+
+        $this->actingAs(User::factory()->create())->getJson('/api/rooms/999999')
+            ->assertNotFound()
+            ->assertExactJson([
+                'error' => 'Not Found',
+                'message' => 'The requested resource could not be found.',
+            ]);
+    }
+
     public function test_production_errors_are_generic_and_token_maintenance_preserves_current_tokens(): void
     {
         $this->app->instance('env', 'production');
-        config(['app.debug' => false]);
+        config(['app.debug' => true]);
         Log::shouldReceive('error')->once();
         \Illuminate\Support\Facades\Route::get('/api/operations-fixture', fn () => throw new \RuntimeException('seeded-secret'));
         $response = $this->getJson('/api/operations-fixture')->assertStatus(500);

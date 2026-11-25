@@ -62,6 +62,7 @@ export default function GameRoom() {
 
   useRoomRealtime({
     roomId: room?.id,
+    channelName: room?.realtime_channel,
     patchRoomData,
     refreshRoomData,
     setGlobalFeedback,

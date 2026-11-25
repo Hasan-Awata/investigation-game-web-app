@@ -5,8 +5,6 @@ namespace Tests\Feature\Admin;
 use App\Models\Choice;
 use App\Models\GameCase;
 use App\Services\MediaService;
-use Cloudinary\Api\ApiResponse;
-use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Cloudinary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -51,11 +49,11 @@ class CaseImportCleanupTest extends TestCase
         $level = $case->levels()->firstOrFail();
         $this->assertSame($url, $level->getRawOriginal('img_url'));
         $this->assertSame($url, $level->questions()->firstOrFail()->getRawOriginal('img_url'));
-        $this->assertSame(base64_decode(self::IMAGE), file_get_contents(public_path($url)));
-        $this->assertCount(1, File::allFiles(public_path('assets/cases')));
+        $this->assertSame(base64_decode(self::IMAGE), file_get_contents(app(\App\Services\MediaService::class)->localPath($url)));
+        $this->assertCount(1, Storage::disk('local')->allFiles('case-media'));
 
         $this->importBundle($bundle)->assertUnprocessable()->assertJsonValidationErrors('case.title');
-        $this->assertFileExists(public_path($url));
+        $this->assertFileExists(app(MediaService::class)->localPath($url));
         $this->assertSame([], Storage::disk('local')->allFiles('tmp'));
     }
 
@@ -64,16 +62,16 @@ class CaseImportCleanupTest extends TestCase
         $source = public_path('input.png');
         file_put_contents($source, base64_decode(self::IMAGE));
         $media = app(MediaService::class);
-        $existing = $media->storeFromPath($source, 'input.png', 'Existing', 'Cover', true);
+        $existing = $media->storeFromPath($source, 'input.png', 'Existing', 'Cover', true, caseId: 1);
         $this->assertFileExists($source);
 
         $created = [];
-        $this->assertSame($existing, $media->storeFromPath($source, 'input.png', 'Existing', 'Cover', true, createdMedia: $created));
+        $this->assertSame($existing, $media->storeFromPath($source, 'input.png', 'Existing', 'Cover', true, caseId: 1, createdMedia: $created));
         $this->assertSame([], $created);
-        $new = $media->storeFromPath($source, 'input.png', 'New', 'Map', true, createdMedia: $created);
+        $new = $media->storeFromPath($source, 'input.png', 'New', 'Map', true, caseId: 2, createdMedia: $created);
         $this->assertSame([$new], $created);
         $media->delete($new);
-        $this->assertFileExists(public_path($existing));
+        $this->assertFileExists(app(MediaService::class)->localPath($existing));
         $this->assertFileExists($source);
     }
 
@@ -109,7 +107,7 @@ class CaseImportCleanupTest extends TestCase
         $fail = false;
         $response = $this->importBundle($bundle)->assertCreated();
         $case = GameCase::findOrFail($response->json('case_id'));
-        $this->assertFileExists(public_path($case->getRawOriginal('img_url')));
+        $this->assertFileExists(app(MediaService::class)->localPath($case->getRawOriginal('img_url')));
     }
 
     public function test_existing_destination_is_rejected_without_changing_its_files(): void
@@ -129,15 +127,15 @@ class CaseImportCleanupTest extends TestCase
 
     public function test_local_storage_failure_is_not_treated_as_missing_optional_media(): void
     {
-        File::ensureDirectoryExists(public_path('assets'));
-        file_put_contents(public_path('assets/cases'), 'obstruction');
+        $obstruction = Storage::disk('local')->path('case-media');
+        file_put_contents($obstruction, 'obstruction');
         $manifest = CaseBundleFactory::minimalManifest(['case' => ['cover' => 'media/image.png']]);
 
         $this->importBundle(CaseBundleFactory::build($manifest, ['media/image.png' => base64_decode(self::IMAGE)]))
             ->assertUnprocessable()->assertJsonValidationErrors('media');
 
         $this->assertDatabaseCount('cases', 0);
-        $this->assertSame('obstruction', file_get_contents(public_path('assets/cases')));
+        $this->assertSame('obstruction', file_get_contents($obstruction));
     }
 
     public function test_null_storage_result_fails_the_import(): void
@@ -153,49 +151,22 @@ class CaseImportCleanupTest extends TestCase
         $this->assertDatabaseCount('cases', 0);
     }
 
-    public function test_shared_cloudinary_input_is_uploaded_once(): void
+    public function test_legacy_remote_storage_option_still_keeps_new_media_private(): void
     {
-        $api = Mockery::mock(UploadApi::class);
-        $api->shouldReceive('upload')->once()->withArgs(function (string $path, array $options): bool {
-            return file_get_contents($path) === base64_decode(self::IMAGE) && $options['overwrite'] === false;
-        })->andReturn(new ApiResponse(['secure_url' => 'https://res.cloudinary.com/owned-cloud/image/upload/cases/test/Cover/new.png'], []));
         $cloudinary = Mockery::mock(Cloudinary::class);
-        $cloudinary->shouldReceive('uploadApi')->once()->andReturn($api);
-        $this->app->bind(Cloudinary::class, fn () => $cloudinary);
-        $manifest = CaseBundleFactory::minimalManifest(['case' => ['cover' => 'media/image.png', 'map' => 'media/image.png']]);
+        $cloudinary->shouldNotReceive('uploadApi');
+        $this->app->instance(Cloudinary::class, $cloudinary);
+        $manifest = CaseBundleFactory::minimalManifest(['case' => ['cover' => 'media/image.png']]);
+        $bundle = CaseBundleFactory::build($manifest, ['media/image.png' => base64_decode(self::IMAGE)]);
 
-        $response = $this->importBundle(CaseBundleFactory::build($manifest, ['media/image.png' => base64_decode(self::IMAGE)]), false)->assertCreated();
-
-        $case = GameCase::findOrFail($response->json('case_id'));
-        $this->assertSame($case->getRawOriginal('img_url'), $case->getRawOriginal('map_url'));
-    }
-
-    public function test_failed_cloudinary_import_deletes_new_uploads_and_preserves_reused_assets(): void
-    {
-        config(['filesystems.disks.cloudinary.cloud' => 'owned-cloud']);
-        $existing = 'https://res.cloudinary.com/owned-cloud/image/upload/cases/existing/Cover/keep.png';
-        GameCase::create(['title' => 'Existing', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => $existing]);
-        $api = Mockery::mock(UploadApi::class);
-        $api->shouldReceive('upload')->once()->ordered()->andReturn(new ApiResponse(['secure_url' => $existing, 'existing' => true], []));
-        $api->shouldReceive('upload')->once()->ordered()->andReturn(new ApiResponse(['secure_url' => 'https://res.cloudinary.com/owned-cloud/image/upload/cases/new/Map/new.png'], []));
-        $api->shouldReceive('upload')->once()->ordered()->andThrow(new \RuntimeException('Injected upload failure'));
-        $api->shouldReceive('destroy')->once()->with('cases/new/Map/new', ['resource_type' => 'image'])->andReturn(['result' => 'ok']);
-        $cloudinary = Mockery::mock(Cloudinary::class);
-        $cloudinary->shouldReceive('uploadApi')->times(4)->andReturn($api);
-        $this->app->bind(Cloudinary::class, fn () => $cloudinary);
-        $manifest = CaseBundleFactory::minimalManifest([
-            'case' => ['cover' => 'media/cover.png', 'map' => 'media/map.png'],
-            'evidences' => [['title' => 'Image', 'evidence_type' => 'image', 'img' => 'media/evidence.png']],
-        ]);
-
-        $this->importBundle(CaseBundleFactory::build($manifest, array_fill_keys(
-            ['media/cover.png', 'media/map.png', 'media/evidence.png'], base64_decode(self::IMAGE)
-        )), false)->assertStatus(500);
-
-        $this->assertDatabaseCount('cases', 1);
-        $this->assertDatabaseCount('evidences', 0);
-        $this->assertSame($existing, GameCase::firstOrFail()->getRawOriginal('img_url'));
-        $this->assertSame([], Storage::disk('local')->allDirectories('tmp'));
+        try {
+            $case = GameCase::findOrFail($this->importBundle($bundle, false)->assertCreated()->json('case_id'));
+            $this->assertStringStartsWith('/api/case-media/', $case->getRawOriginal('img_url'));
+            $this->assertCount(1, Storage::disk('local')->allFiles('case-media'));
+            $this->assertDirectoryDoesNotExist(public_path('assets/cases'));
+        } finally {
+            unlink($bundle);
+        }
     }
 
     public function test_cleanup_failure_is_logged_and_does_not_hide_the_import_failure(): void

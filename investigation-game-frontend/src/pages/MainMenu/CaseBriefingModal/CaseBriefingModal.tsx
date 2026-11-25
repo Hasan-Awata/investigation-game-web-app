@@ -194,8 +194,9 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
 
   const rewardState: RewardState = isSolved ? 'neutral' : isFailed ? 'penalty' : 'standard';
 
-  const heroStyle = gameCase.img_url
-    ? { backgroundImage: `url(${gameCase.img_url})` }
+  const cover = useCaseMedia(gameCase.img_url);
+  const heroStyle = cover
+    ? { backgroundImage: `url(${cover})` }
     : {};
 
   return (
@@ -319,3 +320,4 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
     </div>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

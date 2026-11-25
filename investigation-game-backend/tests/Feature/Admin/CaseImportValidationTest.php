@@ -775,7 +775,7 @@ class CaseImportValidationTest extends TestCase
             $case = GameCase::findOrFail($response->json('case_id'));
             $url = $audio ? $case->evidences()->firstOrFail()->getRawOriginal('audio_url') : $case->getRawOriginal('img_url');
             $this->assertStringEndsWith('.'.$extension, $url);
-            $this->assertSame($bytes, file_get_contents(public_path($url)));
+            $this->assertSame($bytes, file_get_contents(app(\App\Services\MediaService::class)->localPath($url)));
         } finally {
             unlink($path);
         }

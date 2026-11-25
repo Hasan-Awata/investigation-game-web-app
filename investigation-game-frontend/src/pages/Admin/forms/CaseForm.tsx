@@ -150,14 +150,6 @@ export default function CaseForm() {
           onChange={setImage}
         />
 
-{image && (
-          <AdminCheckbox
-            checked={formData.store_locally}
-            onChange={(e) => updateField('store_locally', e.target.checked)}
-            labelTitle={t.storeLocallyLabel}
-            className={adminForms['amber']}
-          />
-        )}
       </form>
     </EntityDashboard>
   );

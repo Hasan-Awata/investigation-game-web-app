@@ -2,7 +2,7 @@
 
 namespace App\Events;
 
-use Illuminate\Broadcasting\PrivateChannel;
+use App\Support\RoomBroadcastChannels;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 
 class ManagementTrustChanged implements ShouldBroadcastNow
@@ -14,9 +14,9 @@ class ManagementTrustChanged implements ShouldBroadcastNow
         public readonly string $reason,
     ) {}
 
-    public function broadcastOn(): PrivateChannel
+    public function broadcastOn(): array
     {
-        return new PrivateChannel('room.'.$this->roomId);
+        return RoomBroadcastChannels::forRoom($this->roomId);
     }
 
     public function broadcastWith(): array

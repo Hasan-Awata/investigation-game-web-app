@@ -149,8 +149,8 @@ class CaseBundleRoundTripTest extends TestCase
         $response = $this->importBundle($bundle);
         $response->assertStatus(201);
         $case = GameCase::findOrFail($response->json('case_id'));
-        $this->assertStringContainsString('/assets/cases/', $case->map_url);
-        $this->assertStringContainsString('/Map/', $case->getRawOriginal('map_url'));
+        $this->assertStringContainsString('/api/case-media/', $case->map_url);
+        $this->assertStringStartsWith('/api/case-media/'.$case->id.'/', $case->getRawOriginal('map_url'));
 
         $export = $this->get("/api/admin/cases/{$case->id}/export");
         $export->assertOk();
@@ -203,7 +203,7 @@ class CaseBundleRoundTripTest extends TestCase
         $choiceRef = fn ($id) => $id ? $choices->firstWhere('id', $id)?->text : null;
         $normalizeMediaPath = fn (?string $path) => $path === null
             ? null
-            : preg_replace('#/assets/cases/[^/]+/#', '/assets/cases/{case}/', $path);
+            : preg_replace('#/api/case-media/[^/]+/#', '/api/case-media/{case}/', $path);
         $normalizeMetadata = function (?array $metadata) use ($normalizeMediaPath): ?array {
             if (isset($metadata['template']['values']['portrait'])) {
                 $metadata['template']['values']['portrait'] = $normalizeMediaPath($metadata['template']['values']['portrait']);

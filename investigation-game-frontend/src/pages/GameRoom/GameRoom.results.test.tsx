@@ -25,7 +25,10 @@ vi.mock('./GameRoomLayout', async () => {
   } };
 });
 
-const active: Room = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
+const active: Room = {
+  id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100,
+  realtime_channel: 'room.1.member.2.token.3',
+};
 const stats: FinalStats = {
   time_taken: '12 minutes', xp_gained: 900, max_xp: 900,
   suspects_caught: 6, total_guilty: 6, innocents_accused: 0, xp_awards: { 1: 900, 2: 0 },
@@ -88,7 +91,10 @@ it('does not carry callback messages or statistics into another room', async () 
   expect(screen.getByText('First room result')).toBeInTheDocument();
   route.inviteCode = 'SECOND';
   sessionStorage.setItem('active_room_id_for_SECOND', '2');
-  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...active, id: 2, invite_code: 'SECOND', status: 'failed', final_stats: null }));
+  vi.mocked(fetchRoomState).mockResolvedValue(success({
+    ...active, id: 2, invite_code: 'SECOND', status: 'failed', final_stats: null,
+    realtime_channel: 'room.2.member.4.token.3',
+  }));
   view.rerenderRoom();
   await screen.findByText('Room 2: failed');
   expect(screen.queryByText('12 minutes')).not.toBeInTheDocument();

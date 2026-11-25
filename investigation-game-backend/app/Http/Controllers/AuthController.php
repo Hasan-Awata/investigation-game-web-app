@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Http\JsonResponse;
 
@@ -51,23 +52,34 @@ class AuthController extends Controller
 
         $user = User::where('email', $validated['email'])->first();
 
-        // Validate the user exists and the hashed passwords match
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
+        $session = null;
+        if ($user && Hash::check($validated['password'], $user->password)) {
+            $session = DB::transaction(function () use ($user): ?array {
+                $account = User::query()->whereKey($user->id)->lockForUpdate()->first();
+                // Recovery can replace the verified password before login acquires the lock.
+                if (!$account || $account->password !== $user->password) {
+                    return null;
+                }
+
+                $account->tokens()->delete();
+
+                return [
+                    'user' => $account,
+                    'token' => $account->createToken('game-client')->plainTextToken,
+                ];
+            });
+        }
+
+        if ($session === null) {
             return response()->json([
                 'error' => 'Authentication Failed',
                 'message' => 'Invalid credentials provided.'
             ], 401);
         }
 
-        // Optional: Revoke existing tokens to ensure single-device login
-        $user->tokens()->delete();
-
-        $token = $user->createToken('game-client')->plainTextToken;
-
         return response()->json([
             'message' => 'Login successful',
-            'user' => $user,
-            'token' => $token
+            ...$session,
         ], 200);
     }
 

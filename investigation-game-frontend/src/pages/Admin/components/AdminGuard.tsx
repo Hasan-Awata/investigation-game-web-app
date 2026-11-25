@@ -6,12 +6,53 @@ import styles from './AdminGuard.module.css';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FORBIDDEN_EVENT, type ForbiddenDetail } from '@/services/request';
+import { FORBIDDEN_EVENT, getToken, request, type ForbiddenDetail } from '@/services/request';
+import { adminVerificationRequired, clearAdminGrant, getAdminGrant, rememberAdminGrant } from '@/services/adminGrant';
+import { useTranslation } from 'react-i18next';
+import type { FormEvent } from 'react';
 
 export default function AdminGuard() {
   const client = useQueryClient();
   const [denied, setDenied] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [expiresAt, setExpiresAt] = useState(() => getAdminGrant(getToken())?.expiresAt ?? 0);
+  const [opened, setOpened] = useState(() => Boolean(getAdminGrant(getToken())));
+  const [pending, setPending] = useState(false);
+  const [verificationError, setVerificationError] = useState(false);
+  const { t: translate } = useTranslation();
+  useEffect(() => {
+    const lock = () => setExpiresAt(0);
+    window.addEventListener(adminVerificationRequired, lock);
+    const timer = expiresAt ? window.setTimeout(() => clearAdminGrant(), Math.max(0, expiresAt - Date.now())) : undefined;
+    return () => {
+      window.removeEventListener(adminVerificationRequired, lock);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [expiresAt]);
+
+  const verify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const token = getToken();
+    setPending(true);
+    setVerificationError(false);
+    const result = await request<{ grant: string; expires_at: string }>('/admin/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: values.get('password'), code: values.get('code') }),
+    });
+    form.reset();
+    setPending(false);
+    if (!result.isSuccess || !token || token !== getToken()) {
+      setVerificationError(true);
+      return;
+    }
+    rememberAdminGrant(result.value.grant, token, result.value.expires_at);
+    setExpiresAt(Date.parse(result.value.expires_at));
+    setOpened(true);
+  };
   useEffect(() => {
     let active = true;
     const filters = { predicate: (query: { queryKey: readonly unknown[] }) => String(query.queryKey[0]).startsWith('admin') };
@@ -62,7 +103,16 @@ export default function AdminGuard() {
         <LanguageToggle />
       </header>
       <main className={styles['admin-content']}>
-        <Outlet />
+        {!expiresAt && (
+          <form onSubmit={verify}>
+            <h3>{translate('pages.adminVerification.title')}</h3>
+            <label>{translate('pages.adminVerification.password')} <input name="password" type="password" required autoComplete="current-password" /></label>
+            <label>{translate('pages.adminVerification.code')} <input name="code" required autoComplete="one-time-code" maxLength={64} /></label>
+            <button disabled={pending}>{translate('pages.adminVerification.verify')}</button>
+            {verificationError && <p role="alert">{translate('pages.adminVerification.failed')}</p>}
+          </form>
+        )}
+        {opened && <div hidden={!expiresAt} inert={!expiresAt}><Outlet /></div>}
       </main>
     </div>
   );

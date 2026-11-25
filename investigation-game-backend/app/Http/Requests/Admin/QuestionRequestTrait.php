@@ -9,6 +9,10 @@ trait QuestionRequestTrait
     public function withValidator(\Illuminate\Contracts\Validation\Validator $validator): void
     {
         $validator->after(function ($validator): void {
+            if ($validator->errors()->has('level_id')) {
+                return;
+            }
+
             $level = \App\Models\Level::query()->with('zone')->find($this->input('level_id'));
             if (!$level?->zone) return;
             foreach ($this->input('choices', []) as $choiceIndex => $choice) {

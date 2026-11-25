@@ -50,7 +50,7 @@ function PhotoPreview({ imageUrl, title }: { imageUrl: string; title: string }) 
 export default function ImageEvidence({ evidence }: { evidence: Evidence }) {
   const metadataUrl = (evidence.metadata as Record<string, unknown> | null | undefined)?.url;
   const rawImgUrl = evidence.img_url || (typeof metadataUrl === 'string' ? metadataUrl : '');
-  const imageUrl = rawImgUrl ? assetUrl(rawImgUrl) : '';
+  const imageUrl = useCaseMedia(rawImgUrl ? assetUrl(rawImgUrl) : '');
 
   return (
     <div className={`image-variant ${imageEvidence['polaroid-style']}`}>
@@ -63,3 +63,4 @@ export default function ImageEvidence({ evidence }: { evidence: Evidence }) {
     </div>
   );
 }
+import { useCaseMedia } from '@/hooks/useCaseMedia';

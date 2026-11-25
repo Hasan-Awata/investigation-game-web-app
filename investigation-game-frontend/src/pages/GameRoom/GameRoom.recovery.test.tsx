@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ refresh: vi.fn(), patch: vi.fn() }));
 vi.mock('react-router-dom', () => ({ useParams: () => ({ inviteCode: 'ABC123' }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/hooks/useGameRoom', () => ({ useGameRoom: () => ({
-  room: { id: 1, invite_code: 'ABC123', status: 'active' },
+  room: { id: 1, invite_code: 'ABC123', status: 'active', realtime_channel: 'room.1.member.2.token.3' },
   refreshRoomData: mocks.refresh, patchRoomData: mocks.patch,
 }) }));
 vi.mock('@/hooks/useViewedItems', () => ({ useViewedItems: () => ({ viewedItems: new Set(), markItemAsViewed: vi.fn() }) }));
@@ -21,12 +21,14 @@ it('refreshes once per visible socket reconnection and removes connection and ro
   const events = new Map<string, (event: unknown) => void>();
   const channel = { listen: vi.fn((name: string, callback: (event: unknown) => void) => { events.set(name, callback); }), stopListening: vi.fn() };
   const leave = vi.fn();
+  const subscribe = vi.fn(() => channel);
   vi.stubGlobal('Echo', {
     connectionStatus: () => 'connected',
     connector: { onConnectionChange: (callback: typeof connectionChanged) => { connectionChanged = callback; return unsubscribe; } },
-    private: () => channel, leave,
+    private: subscribe, leave,
   });
   const view = render(<GameRoom />);
+  expect(subscribe).toHaveBeenCalledExactlyOnceWith('room.1.member.2.token.3');
   act(() => {
     connectionChanged('disconnected');
     connectionChanged('connected');
@@ -41,7 +43,7 @@ it('refreshes once per visible socket reconnection and removes connection and ro
   expect(mocks.refresh).toHaveBeenCalledTimes(4);
   view.unmount();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
-  expect(leave).toHaveBeenCalledWith('room.1');
+  expect(leave).toHaveBeenCalledWith('room.1.member.2.token.3');
   expect(new Set(channel.stopListening.mock.calls.map(([event]) => event))).toEqual(new Set(events.keys()));
 });
 
@@ -59,7 +61,8 @@ it('merges request approvals idempotently and refreshes request availability whe
   act(() => { events.get('RequestFiled')?.(approval); events.get('RequestFiled')?.(approval); });
   expect(state.completed_requests).toEqual([{ id: 10 }]);
   expect(state.filed_requests).toHaveLength(1);
+  expect(mocks.refresh).toHaveBeenCalledOnce();
   act(() => events.get('ItemsUnlocked')?.({ unlocked_levels: [{ id: 5 }] }));
   expect(state.unlocked_levels?.map(level => level.id)).toEqual([5]);
-  expect(mocks.refresh).toHaveBeenCalledOnce();
+  expect(mocks.refresh).toHaveBeenCalledTimes(2);
 });

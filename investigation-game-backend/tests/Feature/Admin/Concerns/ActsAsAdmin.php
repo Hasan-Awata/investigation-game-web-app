@@ -3,7 +3,7 @@
 namespace Tests\Feature\Admin\Concerns;
 
 use App\Models\User;
-use Laravel\Sanctum\Sanctum;
+use Illuminate\Support\Facades\DB;
 
 trait ActsAsAdmin
 {
@@ -20,7 +20,15 @@ trait ActsAsAdmin
         $user->is_admin = true;
         $user->save();
 
-        Sanctum::actingAs($user);
+        $token = $user->createToken('admin-test');
+        $grant = bin2hex(random_bytes(32));
+        DB::table('admin_grants')->insert([
+            'token_id' => $token->accessToken->id,
+            'digest' => hash('sha256', $grant),
+            'expires_at' => now()->addMinutes(15),
+        ]);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token->plainTextToken)->withHeader('X-Admin-Grant', $grant);
 
         return $user;
     }

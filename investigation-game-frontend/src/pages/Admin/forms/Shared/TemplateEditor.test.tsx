@@ -30,7 +30,7 @@ it('edits the shared fingerprint choice without affecting the portrait', () => {
   const values = {
     subject: 'Saved subject',
     reference: 'BC-772',
-    fingerprint_asset: 'loop',
+    fingerprint_asset: 'default',
     portrait: '/assets/cases/1-sample/Evidences/portrait.png',
     arrests: [{ description: 'File 41-S', disposition: 'Released' }],
   };
@@ -42,11 +42,11 @@ it('edits the shared fingerprint choice without affecting the portrait', () => {
     </ConfirmContext.Provider>,
   );
   const picker = screen.getByRole('combobox', { name: 'Fingerprint pattern' });
-  expect(picker).toHaveValue('loop');
+  expect(picker).toHaveValue('default');
   expect(screen.queryByLabelText('Right thumb')).not.toBeInTheDocument();
   expect(screen.getByLabelText('Subject photograph')).toHaveAttribute('type', 'file');
-  fireEvent.change(picker, { target: { value: 'arch' } });
+  fireEvent.change(picker, { target: { value: '' } });
   expect(onChange).toHaveBeenLastCalledWith({
-    ...template, values: { ...values, fingerprint_asset: 'arch' },
+    ...template, values: { ...values, fingerprint_asset: '' },
   }, {});
 });

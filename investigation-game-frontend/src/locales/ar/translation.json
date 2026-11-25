@@ -94,6 +94,13 @@
     }
   },
   "pages": {
+    "adminVerification": {
+      "title": "تحقق من صلاحية المشرف",
+      "password": "كلمة المرور",
+      "code": "رمز المصادقة أو الاسترداد",
+      "verify": "تحقق",
+      "failed": "تعذر التحقق. راجع بياناتك أو أعد المحاولة لاحقاً."
+    },
     "auth": {
       "rateLimited": "محاولات كثيرة. حاول مجددًا بعد {{seconds}} ثانية.",
       "title": "الوصول إلى النظام",
@@ -113,11 +120,18 @@
       "agent": "العميل",
       "xp": "نقطة خبرة",
       "logout": "تسجيل الخروج",
+      "logoutFailed": "تعذّر تسجيل الخروج. حاول مرة أخرى.",
       "activeInvestigations": "التحقيقات النشطة",
       "selectDossier": "حدد ملفاً لبدء الجلسة.",
       "systemOversight": "إشراف النظام",
       "decrypting": "جاري فك تشفير ملفات القضية...",
-      "failedToLoad": "فشل في تحميل القضايا"
+      "failedToLoad": "فشل في تحميل القضايا",
+      "resumeHeading": "متابعة التحقيقات",
+      "resumeLoading": "جارٍ تحميل التحقيقات…",
+      "resumeCase": "متابعة التحقيق: {{title}}",
+      "resumeFailed": "تعذّر تحميل التحقيقات.",
+      "resumeRetry": "إعادة المحاولة",
+      "resumeMore": "تحميل المزيد"
     },
     "gameRoom": {
       "characterFolio": {
