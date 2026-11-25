@@ -1,17 +1,38 @@
-import { useState, useEffect, useRef } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useState, useEffect, useRef, lazy, Suspense, type ReactNode } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 
 import MainMenu from '@/pages/MainMenu/MainMenu';
 import Auth from '@/pages/Auth/Auth';
-import GameRoom from '@/pages/GameRoom/GameRoom';
-import AdminGuard from '@/pages/Admin/components/AdminGuard';
-import AdminDashboard from '@/pages/Admin/AdminDashboard';
 import { getToken } from '@/services/auth';
 import { AUTH_USER_KEY } from '@/utils/userState';
 import { removeSafeStorage } from '@/utils/storage';
 import { useAuthSession } from '@/hooks/useAuth';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import { useTranslation } from 'react-i18next';
+import ChunkPending from '@/components/ChunkPending';
+
+const GameRoom = lazy(() => import('@/pages/GameRoom/GameRoom'));
+const AdminGuard = lazy(() => import('@/pages/Admin/components/AdminGuard'));
+const AdminDashboard = lazy(() => import('@/pages/Admin/AdminDashboard'));
+
+function RouteLoad({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const failure = (
+    <div className="terminal-text">
+      <p role="alert">{t('routeLoad.failed')}</p>
+      <button type="button" onClick={() => window.location.reload()}>{t('routeLoad.reload')}</button>
+      {' '}<Link to="/">{t('routeLoad.home')}</Link>
+    </div>
+  );
+  return (
+    <ErrorBoundary key={pathname} fallback={failure}>
+      <Suspense fallback={<ChunkPending />}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
+
 
 // Initialize the client outside the component so it doesn't recreate on re-renders
 const queryClient = new QueryClient({
@@ -89,11 +110,11 @@ function AppRouter() {
             <Routes>
               {/* Standard Player Routes */}
               <Route path="/" element={<MainMenu userId={user.id} />} />
-              <Route path="/room/:inviteCode" element={<GameRoom />} />
+              <Route path="/room/:inviteCode" element={<RouteLoad><GameRoom /></RouteLoad>} />
 
               {/* Protected Admin Routes */}
-              <Route path="/admin" element={<AdminGuard />}>
-                <Route index element={<AdminDashboard />} />
+              <Route path="/admin" element={<RouteLoad><AdminGuard /></RouteLoad>}>
+                <Route index element={<RouteLoad><AdminDashboard /></RouteLoad>} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

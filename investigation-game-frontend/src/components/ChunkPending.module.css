@@ -1,0 +1,15 @@
+.indicator {
+  display: block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: 0 auto 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator {
+    animation: none;
+  }
+}

@@ -26,7 +26,7 @@ beforeEach(() => {
     }
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); localStorage.removeItem('auth_token'); });
 
 describe('ImageEvidence preview loading', () => {
   it.each(['load', 'error'] as const)('preserves the frame on %s and resets when the URL changes', event => {
@@ -52,6 +52,20 @@ describe('ImageEvidence preview loading', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     intersect();
     expect(skeleton()).toBeInTheDocument();
+  });
+
+  it('waits for visibility before requesting protected media and aborts on unmount', () => {
+    localStorage.setItem('auth_token', 'fixture-token');
+    const fetchMedia = vi.fn<typeof fetch>(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', fetchMedia);
+    const { unmount } = render(<ImageEvidence evidence={evidence(`/api/case-media/1/${'a'.repeat(64)}.png`)} />);
+    expect(fetchMedia).not.toHaveBeenCalled();
+    intersect();
+    expect(fetchMedia).toHaveBeenCalledOnce();
+    const signal = fetchMedia.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    unmount();
+    expect(signal?.aborted).toBe(true);
   });
 
   it('shows a missing URL placeholder without observing', () => {

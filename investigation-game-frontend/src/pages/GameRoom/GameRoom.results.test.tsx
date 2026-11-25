@@ -7,6 +7,8 @@ import { success, failure } from '@/utils/Result';
 import type { FinalStats, GameRoom as Room } from '@/types';
 
 const route = vi.hoisted(() => ({ inviteCode: 'ABC123' }));
+const createRoomEcho = vi.hoisted(() => vi.fn());
+vi.mock('./hooks/createRoomEcho', () => ({ createRoomEcho }));
 vi.mock('react-router-dom', () => ({ useParams: () => route, useNavigate: () => vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), joinRoom: vi.fn() }));
@@ -38,7 +40,7 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.mocked(joinRoom).mockReset().mockResolvedValue(success(active));
   vi.mocked(fetchRoomState).mockReset().mockResolvedValue(success(active));
-  vi.stubGlobal('Echo', undefined);
+  createRoomEcho.mockReturnValue(undefined);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -109,10 +111,10 @@ it('reconciles realtime terminal statistics with the authoritative HTTP snapshot
     listen: (name: string, callback: (event: unknown) => void) => { handlers.set(name, callback); },
     stopListening: vi.fn(),
   };
-  vi.stubGlobal('Echo', {
+  createRoomEcho.mockReturnValue({
     connectionStatus: () => 'connected',
     connector: { onConnectionChange: () => vi.fn() },
-    private: () => channel, leave: vi.fn(),
+    private: () => channel, leave: vi.fn(), disconnect: vi.fn(),
   });
   const view = setup();
   await screen.findByText('Room 1: active');
@@ -136,14 +138,14 @@ it.each([
   ['lower value', { management_trust: 85 }, 85],
 ] as const)('applies %s trust updates without raising the cached value', async (_label, patch, expected) => {
   const handlers = new Map<string, (event: unknown) => void>();
-  vi.stubGlobal('Echo', {
+  createRoomEcho.mockReturnValue({
     connectionStatus: () => 'connected',
     connector: { onConnectionChange: () => vi.fn() },
     private: () => ({
       listen: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
       stopListening: vi.fn(),
     }),
-    leave: vi.fn(),
+    leave: vi.fn(), disconnect: vi.fn(),
   });
   vi.mocked(fetchRoomState).mockResolvedValue(success({ ...active, management_trust: 90 }));
   const view = setup();

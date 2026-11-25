@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GlobalFeedback, ToastNotification } from '@/context/RoomContext.shared';
 import type { EncounterGroup, FinalStats, GameRoom } from '@/types';
@@ -6,6 +6,7 @@ import { InvalidPayload, type Decoder } from '@/services/decode';
 import { roomEvents } from '@/services/roomContract';
 import { getToken } from '@/services/request';
 import { patchArray } from '@/utils/parsers';
+import { createRoomEcho } from './createRoomEcho';
 
 interface RoomRealtimeOptions {
   roomId: GameRoom['id'] | undefined;
@@ -40,18 +41,22 @@ export function useRoomRealtime({
     addGlobalToastRef.current = addGlobalToast;
   });
 
-  useEffect(() => {
-    if (!roomId || !channelName || !window.Echo) return;
+  const reconcile = useEffectEvent(() => { void refreshRoomData(); });
 
-    const echo = window.Echo;
+  useEffect(() => {
+    if (!roomId || !channelName) return;
+
     const token = getToken();
+    const controller = new AbortController();
+    const echo = createRoomEcho(token, controller.signal);
+    if (!echo) return;
     let active = true;
     const isCurrentSession = () => active && token === getToken();
     let previousStatus = echo.connectionStatus();
     const unsubscribeConnection = echo.connector.onConnectionChange(status => {
       const reconnected = status === 'connected' && previousStatus !== 'connected';
       previousStatus = status;
-      if (reconnected && isCurrentSession() && document.visibilityState === 'visible') void refreshRoomData();
+      if (reconnected && isCurrentSession() && document.visibilityState === 'visible') reconcile();
     });
     const channel = echo.private(channelName);
 
@@ -63,7 +68,7 @@ export function useRoomRealtime({
           payload = decode(raw);
         } catch (error) {
           if (!(error instanceof InvalidPayload)) throw error;
-          void refreshRoomData();
+          reconcile();
           return;
         }
         handle(payload);
@@ -92,7 +97,7 @@ export function useRoomRealtime({
 
     listen('LevelTransitioned', roomEvents.LevelTransitioned, e => {
       if (e.room_id !== roomId || e.room_patch.status !== e.status) {
-        void refreshRoomData();
+        reconcile();
         return;
       }
       if (e.message) {
@@ -116,11 +121,11 @@ export function useRoomRealtime({
           completed_levels: patchArray(oldRoom.completed_levels, e.room_patch.completed_levels),
         };
       });
-      if (e.status !== 'active') void refreshRoomData();
+      if (e.status !== 'active') reconcile();
     });
 
     listen('VoteLockedIn', roomEvents.VoteLockedIn, e => {
-      if (e.vote.room_id !== roomId) { void refreshRoomData(); return; }
+      if (e.vote.room_id !== roomId) { reconcile(); return; }
       patchRoomData((oldRoom: GameRoom) => {
         const newVotes = [...(oldRoom.votes || [])];
         const existingVoteIndex = newVotes.findIndex(v => v.user_id === e.vote.user_id && v.question_id === e.vote.question_id);
@@ -139,7 +144,7 @@ export function useRoomRealtime({
       if (event.room_id !== roomId
           || event.votes.some(vote => vote.room_id !== roomId || vote.encounter_group_id !== event.group_id)
           || (event.resolution && (event.resolution.room_id !== roomId || event.resolution.encounter_group_id !== event.group_id))) {
-        void refreshRoomData();
+        reconcile();
         return;
       }
       const { group_id: id, resolution, ...fields } = event;
@@ -160,7 +165,7 @@ export function useRoomRealtime({
         }
         return { ...oldRoom, encounter_groups: groups, question_resolutions: resolutions };
       });
-      if (event.status !== 'active' || currentQuestionChanged) void refreshRoomData();
+      if (event.status !== 'active' || currentQuestionChanged) reconcile();
     });
 
     listen('ItemsUnlocked', roomEvents.ItemsUnlocked, event => {
@@ -190,7 +195,7 @@ export function useRoomRealtime({
           }),
         };
       });
-      if (requiresRefresh) void refreshRoomData();
+      if (requiresRefresh) reconcile();
       if (wrongCase) return;
       for (const update of updates) {
         if (update.is_unlocked === false || (!known.has(update.id) && update.is_unlocked !== true)) continue;
@@ -223,7 +228,7 @@ export function useRoomRealtime({
     });
 
     listen('LocationInspected', roomEvents.LocationInspected, e => {
-      if (e.inspection.room_id !== roomId) { void refreshRoomData(); return; }
+      if (e.inspection.room_id !== roomId) { reconcile(); return; }
       patchRoomData((oldRoom: GameRoom) => {
         // Idempotent: the inspecting client already has an optimistic copy, so
         // dedupe by choice_id rather than blindly appending.
@@ -232,12 +237,12 @@ export function useRoomRealtime({
         );
         return { ...oldRoom, inspections: [...others, e.inspection] };
       });
-      if (!e.inspection.is_dead_end) void refreshRoomData();
+      if (!e.inspection.is_dead_end) reconcile();
     });
 
     listen('RequestFiled', roomEvents.RequestFiled, e => {
       const { room_id: eventRoomId, ...filedRequest } = e.filed_request;
-      if (eventRoomId !== roomId) { void refreshRoomData(); return; }
+      if (eventRoomId !== roomId) { reconcile(); return; }
       let newlyCompleted = false;
       patchRoomData((oldRoom: GameRoom) => {
         // Events may be delivered more than once or race the response/snapshot.
@@ -251,13 +256,13 @@ export function useRoomRealtime({
           completed_requests: patchArray(oldRoom.completed_requests, [{ id: e.request_id }]),
         };
       });
-      if (newlyCompleted) void refreshRoomData();
+      if (newlyCompleted) reconcile();
     });
 
-    listen('RoomParticipantRemoved', roomEvents.RoomParticipantRemoved, () => { void refreshRoomData(); });
+    listen('RoomParticipantRemoved', roomEvents.RoomParticipantRemoved, () => { reconcile(); });
 
     listen('HostMigrated', roomEvents.HostMigrated, e => {
-      if (e.room_id !== roomId) { void refreshRoomData(); return; }
+      if (e.room_id !== roomId) { reconcile(); return; }
       let placementFailed = false;
       patchRoomData(room => {
         if (room.host_user_id === e.new_host_id) return room;
@@ -272,7 +277,7 @@ export function useRoomRealtime({
             .map(user => user.user_id === e.new_host_id ? { ...user, role: 'host' } : user),
         };
       });
-      if (placementFailed) { void refreshRoomData(); return; }
+      if (placementFailed) { reconcile(); return; }
       setGlobalFeedback({
         type: 'success',
         title: tRef.current('pages.gameRoom.departmentUpdate', 'Department Update'),
@@ -284,6 +289,7 @@ export function useRoomRealtime({
 
     return () => {
       active = false;
+      controller.abort();
       unsubscribeConnection();
       channel.stopListening('ManagementTrustChanged');
       channel.stopListening('LevelTransitioned');
@@ -296,6 +302,7 @@ export function useRoomRealtime({
       channel.stopListening('RoomParticipantRemoved');
 
       echo.leave(channelName);
+      echo.disconnect();
     };
-  }, [roomId, channelName, patchRoomData, refreshRoomData, setGlobalFeedback, scheduleTimeout]);
+  }, [roomId, channelName, patchRoomData, setGlobalFeedback, scheduleTimeout]);
 }

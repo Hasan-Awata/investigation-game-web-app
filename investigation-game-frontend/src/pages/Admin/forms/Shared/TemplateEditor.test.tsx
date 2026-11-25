@@ -3,7 +3,10 @@ import { expect, it, vi } from 'vitest';
 import { ConfirmContext } from '@/pages/Admin/components/AdminUI/ConfirmContext';
 import TemplateEditor from './TemplateEditor';
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
+vi.mock('react-i18next', async importOriginal => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ i18n: { language: 'en' } }),
+}));
 
 it('lets an admin replace an unavailable version with the current layout of the same template', async () => {
   const onChange = vi.fn();

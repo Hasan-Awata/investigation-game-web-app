@@ -7,11 +7,12 @@ import imageEvidence from './ImageEvidence.module.css';
 function PhotoPreview({ imageUrl, title }: { imageUrl: string; title: string }) {
   const { t } = useTranslation();
   const frameRef = useRef<HTMLDivElement>(null);
-  const [shouldLoad, setShouldLoad] = useState(false);
+  const [shouldLoad, setShouldLoad] = useState(() => typeof IntersectionObserver === 'undefined');
+  const src = useCaseMedia(shouldLoad ? imageUrl : '');
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
 
   useEffect(() => {
-    if (!frameRef.current || !imageUrl) return;
+    if (!frameRef.current || !imageUrl || shouldLoad) return;
 
     const observer = new IntersectionObserver((entries) => {
       if (entries.some(entry => entry.isIntersecting)) {
@@ -21,11 +22,11 @@ function PhotoPreview({ imageUrl, title }: { imageUrl: string; title: string }) 
     }, { root: null, rootMargin: '200px' });
     observer.observe(frameRef.current);
     return () => observer.disconnect();
-  }, [imageUrl]);
+  }, [imageUrl, shouldLoad]);
 
   return (
     <div className={imageEvidence['photo-frame']} ref={frameRef}>
-      {!imageUrl || status === 'error' ? (
+      {!imageUrl || (shouldLoad && !src) || status === 'error' ? (
         <div className={imageEvidence['photo-placeholder']}>
           <span>{t('pages.gameRoom.evidence.variants.image.noImage')}</span>
         </div>
@@ -33,7 +34,7 @@ function PhotoPreview({ imageUrl, title }: { imageUrl: string; title: string }) 
         <>
           {status === 'loading' && <div className={imageEvidence['image-skeleton-loader']} />}
           <img
-            src={imageUrl}
+            src={src}
             alt={title}
             className={imageEvidence['actual-photo']}
             onLoad={() => setStatus('loaded')}
@@ -50,7 +51,7 @@ function PhotoPreview({ imageUrl, title }: { imageUrl: string; title: string }) 
 export default function ImageEvidence({ evidence }: { evidence: Evidence }) {
   const metadataUrl = (evidence.metadata as Record<string, unknown> | null | undefined)?.url;
   const rawImgUrl = evidence.img_url || (typeof metadataUrl === 'string' ? metadataUrl : '');
-  const imageUrl = useCaseMedia(rawImgUrl ? assetUrl(rawImgUrl) : '');
+  const imageUrl = rawImgUrl ? assetUrl(rawImgUrl) : '';
 
   return (
     <div className={`image-variant ${imageEvidence['polaroid-style']}`}>

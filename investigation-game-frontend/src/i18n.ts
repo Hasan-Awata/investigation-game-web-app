@@ -5,19 +5,9 @@ import { initReactI18next } from 'react-i18next';
 import translationEN from './locales/en/translation.json';
 import translationAR from './locales/ar/translation.json';
 
-// 2. Import your new admin TypeScript objects
-import { translations as adminAR } from './locales/ar/translationAdmin';
-import { translations as adminEN } from './locales/en/translationAdmin';
-
 const resources = {
-  en: {
-    translation: translationEN, // Your old game translations
-    admin: adminEN             // Your new admin TS translations
-  },
-  ar: {
-    translation: translationAR, // Your old game translations
-    admin: adminAR             // Your new admin TS translations
-  }
+  en: { translation: translationEN },
+  ar: { translation: translationAR },
 };
 
 const supportedLanguages = ['ar', 'en'] as const;

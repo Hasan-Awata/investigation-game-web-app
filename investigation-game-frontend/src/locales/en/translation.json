@@ -1,4 +1,10 @@
 {
+  "routeLoad": {
+    "pending": "Loading…",
+    "failed": "This screen could not be loaded.",
+    "reload": "Reload page",
+    "home": "Return to case discovery"
+  },
   "components": {
     "caseBriefing": {
       "starRating": "{{rating}} out of 5 stars",

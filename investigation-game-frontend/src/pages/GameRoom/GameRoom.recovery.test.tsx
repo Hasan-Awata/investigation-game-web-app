@@ -5,6 +5,8 @@ import type { ConnectionStatus } from 'laravel-echo';
 import type { GameRoom as GameRoomState } from '@/types';
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), patch: vi.fn(), toast: vi.fn() }));
+const createRoomEcho = vi.hoisted(() => vi.fn());
+vi.mock('./hooks/createRoomEcho', () => ({ createRoomEcho }));
 vi.mock('react-router-dom', () => ({ useParams: () => ({ inviteCode: 'ABC123' }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/hooks/useGameRoom', () => ({ useGameRoom: () => ({
@@ -24,11 +26,12 @@ it('refreshes once per visible socket reconnection and removes connection and ro
   const events = new Map<string, (event: unknown) => void>();
   const channel = { listen: vi.fn((name: string, callback: (event: unknown) => void) => { events.set(name, callback); }), stopListening: vi.fn() };
   const leave = vi.fn();
+  const disconnect = vi.fn();
   const subscribe = vi.fn(() => channel);
-  vi.stubGlobal('Echo', {
+  createRoomEcho.mockReturnValue({
     connectionStatus: () => 'connected',
     connector: { onConnectionChange: (callback: typeof connectionChanged) => { connectionChanged = callback; return unsubscribe; } },
-    private: subscribe, leave,
+    private: subscribe, leave, disconnect,
   });
   const view = render(<GameRoom />);
   expect(subscribe).toHaveBeenCalledExactlyOnceWith('room.1.member.2.token.3');
@@ -46,6 +49,7 @@ it('refreshes once per visible socket reconnection and removes connection and ro
   expect(mocks.refresh).toHaveBeenCalledTimes(4);
   view.unmount();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
+  expect(disconnect).toHaveBeenCalledOnce();
   expect(leave).toHaveBeenCalledWith('room.1.member.2.token.3');
   expect(new Set(channel.stopListening.mock.calls.map(([event]) => event))).toEqual(new Set(events.keys()));
 });
@@ -53,9 +57,9 @@ it('refreshes once per visible socket reconnection and removes connection and ro
 it('refreshes hidden character changes without announcing a hidden casualty', () => {
   const events = new Map<string, (event: unknown) => void>();
   const channel = { listen: (name: string, callback: (event: unknown) => void) => { events.set(name, callback); }, stopListening: vi.fn() };
-  vi.stubGlobal('Echo', {
+  createRoomEcho.mockReturnValue({
     connectionStatus: () => 'connected', connector: { onConnectionChange: () => vi.fn() },
-    private: () => channel, leave: vi.fn(),
+    private: () => channel, leave: vi.fn(), disconnect: vi.fn(),
   });
   const room: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
   mocks.patch.mockImplementation((update: (state: GameRoomState) => GameRoomState) => update(room));
@@ -73,9 +77,9 @@ it('refreshes hidden character changes without announcing a hidden casualty', ()
 it('merges request approvals idempotently and refreshes request availability when a level is discovered', () => {
   const events = new Map<string, (event: unknown) => void>();
   const channel = { listen: vi.fn((name: string, callback: (event: unknown) => void) => { events.set(name, callback); }), stopListening: vi.fn() };
-  vi.stubGlobal('Echo', {
+  createRoomEcho.mockReturnValue({
     connectionStatus: () => 'connected', connector: { onConnectionChange: () => vi.fn() },
-    private: () => channel, leave: vi.fn(),
+    private: () => channel, leave: vi.fn(), disconnect: vi.fn(),
   });
   let state: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
   mocks.patch.mockImplementation((update: (room: GameRoomState) => GameRoomState) => { state = update(state); });

@@ -8,6 +8,7 @@ import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
 import type { Character, Evidence, GameRoom } from '@/types';
 import { failure, success } from '@/utils/Result';
 import GameRoomLayout from './GameRoomLayout';
+import './tabs/EvidenceBoard/EvidenceBoardTab';
 import styles from './GameRoomLayout.module.css';
 
 const handlers = vi.hoisted(() => ({
@@ -292,11 +293,11 @@ it('remembers both disclosure states while visiting a room and starts collapsed 
   expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('expands the sidebar and opens the tray with the required request selected from the map', () => {
+it('expands the sidebar and opens the tray with the required request selected from the map', async () => {
   renderLayout();
   fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
   fireEvent.click(button('gameRoom.collapsePanel'));
-  fireEvent.click(button('Open required request'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open required request' }));
   expect(button('gameRoom.collapsePanel')).toHaveAttribute('aria-expanded', 'true');
   expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
   expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
@@ -318,14 +319,14 @@ function touchEvent(type: string, identifier: number, clientX: number, clientY: 
   return new TouchEvent(type, { changedTouches: [{ identifier, clientX, clientY } as Touch] });
 }
 
-it('opens the procedural tray during a drag and sends evidence and characters to their drop destinations', () => {
+it('opens the procedural tray during a drag and sends evidence and characters to their drop destinations', async () => {
   renderLayout();
   fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
+  const card = await screen.findByRole('button', { name: evidence.title });
   fireEvent.click(button('gameRoom.collapsePanel'));
   expect(button('gameRoom.expandPanel')).toHaveAttribute('aria-expanded', 'false');
   vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 64, 900));
 
-  const card = screen.getByRole('button', { name: evidence.title });
   expect(card).toHaveAttribute('aria-roledescription', 'draggable');
   const measure = vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
     expect(button('gameRoom.expandPanel')).toHaveAttribute('aria-expanded', 'false');
@@ -413,13 +414,13 @@ it('reveals the collapsed top sidebar only for the touch that is dragging', () =
   expect(handlers.addCharacterToTray).not.toHaveBeenCalled();
 });
 
-it('routes a touch-dragged evidence card to the tray using its numeric ID', () => {
+it('routes a touch-dragged evidence card to the tray using its numeric ID', async () => {
   renderLayout();
   fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
+  const card = await screen.findByRole('button', { name: evidence.title });
   fireEvent.click(button('gameRoom.collapsePanel'));
   vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, 56));
 
-  const card = screen.getByRole('button', { name: evidence.title });
   const active = startDrag(card, evidence.id, { type: 'EVIDENCE' }, touchEvent('touchstart', 1, 200, 200));
   fireEvent(document, touchEvent('touchmove', 1, 200, 20));
   expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
@@ -428,12 +429,12 @@ it('routes a touch-dragged evidence card to the tray using its numeric ID', () =
   expect(handlers.addEvidenceToTray).toHaveBeenCalledExactlyOnceWith(evidence.id);
 });
 
-it('handles a pointer move that reaches the sidebar as the drag activates', () => {
+it('handles a pointer move that reaches the sidebar as the drag activates', async () => {
   renderLayout();
   fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
+  const source = await screen.findByRole('button', { name: evidence.title });
   fireEvent.click(button('gameRoom.collapsePanel'));
   vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 64, 900));
-  const source = screen.getByRole('button', { name: evidence.title });
   const down = new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 1, clientX: 100, clientY: 100 });
   fireEvent(source, down);
   movePointer(32, 100);
@@ -446,7 +447,7 @@ it('handles a pointer move that reaches the sidebar as the drag activates', () =
   expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
 });
 
-it('shows unread indicators and preserves Campaign state when switching workspace tabs', () => {
+it('shows unread indicators and preserves Campaign state when switching workspace tabs', async () => {
   renderLayout();
   const navigation = within(screen.getByRole('navigation'));
   const unreadTitle = 'pages.gameRoom.layout.tabs.unreadIntel';
@@ -455,14 +456,14 @@ it('shows unread indicators and preserves Campaign state when switching workspac
   expect(screen.queryByText('Lead visits: 0')).not.toBeInTheDocument();
 
   fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
-  fireEvent.click(button('Lead visits: 0'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Lead visits: 0' }));
   fireEvent.click(button('pages.gameRoom.layout.tabs.caseDetails'));
   expect(screen.queryByRole('button', { name: 'Lead visits: 1' })).not.toBeInTheDocument();
   fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
   expect(button('Lead visits: 1')).toBeVisible();
 });
 
-it('keeps evidence previews mounted between tab visits in the same room', () => {
+it('keeps evidence previews mounted between tab visits in the same room', async () => {
   const view = renderLayout();
   const card = () => button(evidence.title);
   const handle = button('gameRoom.collapsePanel');
@@ -473,7 +474,7 @@ it('keeps evidence previews mounted between tab visits in the same room', () => 
   fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
   expect(layout).toHaveAttribute('data-workspace-tab', 'evidences');
   expect(layout).not.toHaveAttribute('data-evidence-sidebar-motion');
-  const original = card();
+  const original = await screen.findByRole('button', { name: evidence.title });
   handle.focus();
   fireEvent.click(handle);
   expect(handle).toHaveAttribute('aria-expanded', 'false');

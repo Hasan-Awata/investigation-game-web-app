@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { translations } from '@/locales/ar/translationAdmin';
+import { translations as english } from '@/locales/en/translationAdmin';
+
+i18n.addResourceBundle('ar', 'admin', translations);
+i18n.addResourceBundle('en', 'admin', english);
 
 export type AdminTranslationSchema = typeof translations;
 

@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import '@/i18n';
 import type { Evidence } from '@/types/evidence';
 import EvidenceModal from './EvidenceModal';
+import AudioEvidence from './EvidenceVariants/AudioEvidence';
 import type UniversalDocViewer from './DocViewer/UniversalDocViewer';
 import { useEvidenceContext } from './EvidenceContext';
 
@@ -19,6 +20,7 @@ vi.mock('./Viewers/TestimonyViewer', () => ({ default: () => <div>testimony view
 vi.mock('./Viewers/MediaViewer', () => ({ default: () => <audio controls data-testid="media" /> }));
 const evidence = { id: 1, title: 'Case report', evidence_type: 'document' } as Evidence;
 afterEach(() => {
+  localStorage.removeItem('auth_token');
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -145,4 +147,24 @@ describe('Evidence modal', () => {
     expect(onClose).toHaveBeenCalledOnce();
     unmount();
   });
+});
+
+it('fetches protected audio only for the playable view and aborts on close', () => {
+  localStorage.setItem('auth_token', 'fixture-token');
+  const fetchMedia = vi.fn<typeof fetch>(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', fetchMedia);
+  const audio: Evidence = {
+    id: 1, case_id: 1, title: 'Recording', evidence_type: 'audio', is_initial: true,
+    audio_url: `/api/case-media/1/${'a'.repeat(64)}.ogg`,
+  };
+  const view = render(<AudioEvidence evidence={audio} />);
+  expect(screen.getByRole('img', { name: 'Recording' })).toBeVisible();
+  expect(fetchMedia).not.toHaveBeenCalled();
+
+  view.rerender(<EvidenceModal evidence={audio} onClose={vi.fn()} />);
+  expect(screen.getByRole('dialog', { name: 'Recording' })).toBeVisible();
+  expect(fetchMedia).toHaveBeenCalledOnce();
+  const signal = fetchMedia.mock.calls[0][1]?.signal;
+  view.rerender(<EvidenceModal evidence={null} onClose={vi.fn()} />);
+  expect(signal?.aborted).toBe(true);
 });
