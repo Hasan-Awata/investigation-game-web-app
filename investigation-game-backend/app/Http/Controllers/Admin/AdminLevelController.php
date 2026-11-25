@@ -83,14 +83,4 @@ class AdminLevelController extends Controller
 
         return response()->json(['message' => 'Level deleted.'], 200);
     }
-
-    public function indexByZone(Zone $zone): JsonResponse
-    {
-        $levels = Level::with(['questions.choices'])
-            ->where('zone_id', $zone->id)
-            ->orderBy('order_index', 'asc')
-            ->get();
-
-        return response()->json($levels, 200);
-    }
 }

@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { GameCase, User } from '@/types';
-import { fetchCases, fetchResumableRooms } from '@/services/api';
+import { fetchCase, fetchCases, fetchResumableRooms } from '@/services/api';
 import { logout } from '@/services/auth';
 import { getLocalUser, AUTH_USER_KEY } from '@/utils/userState';
 import { setSafeStorage } from '@/utils/storage';
@@ -16,26 +16,25 @@ export default function MainMenu({ userId }: { userId: User['id'] }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t, i18n } = useTranslation();
-  // Lazy initialiser, NOT `useState(null)` + `useEffect(() => setUser(getLocalUser()))`:
-// an unconditional synchronous setState in an effect body trips
-// `react-hooks/set-state-in-effect` (the old hydration effect only avoided the
-// rule because its setState sat behind an `if`). It also removes a cascading
-// render, and it removes a real pre-existing bug: hydration used to call
-// JSON.parse on the raw localStorage value with no try/catch, so a corrupted
-// payload threw a SyntaxError straight into render. getLocalUser never throws.
-const [user, setUser] = useState<User | null>(() => getLocalUser());
+  const [localUser] = useState<User | null>(() => getLocalUser());
 
-  const { data: cases = [], isLoading, error } = useQuery({
-    queryKey: ['cases'],
-    queryFn: async () => {
-      const result = await fetchCases();
+  const catalog = useInfiniteQuery({
+    queryKey: ['cases', userId],
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam, signal }) => {
+      const result = await fetchCases(pageParam, signal);
       if (!result.isSuccess) throw new Error(result.errorMessage);
 
-      setSafeStorage('local', AUTH_USER_KEY, result.value.user);
-      setUser(result.value.user);
-      return result.value.cases;
-    }
+      return result.value;
+    },
+    getNextPageParam: page => page.next_cursor,
   });
+  const cases = [...new Map(catalog.data?.pages.flatMap(page => page.cases).map(row => [row.id, row])).values()];
+  const currentUser = catalog.data?.pages[0]?.user;
+  const user = currentUser ?? (localUser?.id === userId ? localUser : null);
+  useEffect(() => {
+    if (currentUser) setSafeStorage('local', AUTH_USER_KEY, currentUser);
+  }, [currentUser]);
 
   const signOut = useMutation({
     mutationFn: async () => {
@@ -62,7 +61,18 @@ const [user, setUser] = useState<User | null>(() => getLocalUser());
     else void resume.refetch();
   };
 
-  const selectedCase = cases.find(gameCase => String(gameCase.id) === searchParams.get('case'));
+  const selectedId = searchParams.get('case');
+  const listedCase = cases.find(gameCase => String(gameCase.id) === selectedId);
+  const briefing = useQuery({
+    queryKey: ['cases', userId, selectedId],
+    enabled: Boolean(selectedId && !listedCase && /^[1-9]\d*$/.test(selectedId)),
+    queryFn: async ({ signal }) => {
+      const result = await fetchCase(selectedId ?? '', signal);
+      if (!result.isSuccess) throw new Error(result.errorMessage);
+      return result.value.case;
+    },
+  });
+  const selectedCase = listedCase ?? briefing.data;
   const selectCase = (id?: GameCase['id']) => {
     const next = new URLSearchParams(searchParams);
     if (id === undefined) next.delete('case');
@@ -148,8 +158,24 @@ const [user, setUser] = useState<User | null>(() => getLocalUser());
             )}
           </section>
         )}
-        {isLoading && <p className={styles.loadingStatus} role="status">{t('pages.mainMenu.decrypting')}</p>}
-        {error && <p className="terminal-text error" role="alert">{error.message || t('pages.mainMenu.failedToLoad')}</p>}
+        {catalog.isPending && <p className={styles.loadingStatus} role="status">{t('pages.mainMenu.decrypting')}</p>}
+        {catalog.error && (
+          <div className={styles.resumeFeedback}>
+            <p className="terminal-text error" role="alert">{catalog.error.message || t('pages.mainMenu.failedToLoad')}</p>
+            <button className={styles.resumeAction} type="button" disabled={catalog.isFetching}
+              onClick={() => void (catalog.isFetchNextPageError ? catalog.fetchNextPage() : catalog.refetch())}>
+              {t('pages.mainMenu.resumeRetry')}
+            </button>
+          </div>
+        )}
+        {briefing.isFetching && <p className={styles.loadingStatus} role="status">{t('pages.mainMenu.decrypting')}</p>}
+        {briefing.error && (
+          <div className={styles.resumeFeedback}>
+            <p role="alert">{t('pages.mainMenu.failedToLoad')}</p>
+            <button className={styles.resumeAction} type="button" onClick={() => selectCase()}>{t('pages.mainMenu.closeCaseLink')}</button>
+          </div>
+        )}
+        {catalog.isSuccess && cases.length === 0 && <p>{t('pages.mainMenu.emptyCatalog')}</p>}
         <div className={styles.casesGrid}>
           {cases.map((gameCase: GameCase) => (
             <div
@@ -165,6 +191,11 @@ const [user, setUser] = useState<User | null>(() => getLocalUser());
             </div>
           ))}
         </div>
+        {catalog.hasNextPage && !catalog.isFetchNextPageError && (
+          <button className={styles.resumeAction} type="button" disabled={catalog.isFetching}
+            onClick={() => void catalog.fetchNextPage()}>{t('pages.mainMenu.resumeMore')}</button>
+        )}
+        {catalog.isFetchingNextPage && <p className={styles.loadingStatus} role="status">{t('pages.mainMenu.decrypting')}</p>}
       </main>
 
       {selectedCase && (

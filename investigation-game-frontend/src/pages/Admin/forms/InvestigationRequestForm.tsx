@@ -33,8 +33,8 @@ export default function InvestigationRequestForm() {
   const onEdit = (req: AdminInvestigationRequest) => {
     handleEditInit(req, (r) => ({
       request_type: r.request_type,
-      required_evidence_ids: r.required_evidences.map(evidence => evidence.id.toString()),
-      required_character_ids: r.required_characters.map(character => character.id.toString()),
+      required_evidence_ids: r.required_evidence_ids.map(String),
+      required_character_ids: r.required_character_ids.map(String),
       unlocks_evidence_id: r.unlocks_evidence_id?.toString() || '',
       unlocks_level_id: r.unlocks_level_id?.toString() || ''
     }));
@@ -65,7 +65,7 @@ export default function InvestigationRequestForm() {
           <span className={`${adminForms['admin-list-id']} ${adminForms['cyan']}`}>REQ-{req.id}</span>
           <strong>{getInvestigationRequestLabel(req.request_type)}</strong>
           <div className={adminForms['admin-list-meta']}>
-            {t.requiresCount((req.required_evidences?.length || 0) + (req.required_characters?.length || 0))}
+            {t.requiresCount(req.required_evidence_ids.length + req.required_character_ids.length)}
             {(req.unlocks_evidence_id || req.unlocks_level_id) && ` ${t.hasReward}`}
           </div>
         </>

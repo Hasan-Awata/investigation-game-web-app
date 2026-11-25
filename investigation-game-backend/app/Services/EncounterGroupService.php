@@ -178,12 +178,13 @@ class EncounterGroupService
                     return Result::success(['group' => $group, 'vote' => $existing, 'unchanged' => true]);
                 }
                 $requirements = $choice->requirements ?? [];
-                $possessedEvidenceIds = $room->getPossessedEvidenceIds();
-                if (array_diff($requirements['required_evidence'] ?? [], $possessedEvidenceIds)) {
+                if (! empty($requirements['required_evidence'])
+                    && array_diff($requirements['required_evidence'], $room->getPossessedEvidenceIds())) {
                     return Result::failure('You do not possess the required evidence to select this choice.');
                 }
                 if (!empty($requirements['required_choices'])) {
-                    $priorChoiceIds = RoomVote::query()->where('room_id', $room->id)->where('user_id', $user->id)->pluck('choice_id')->all();
+                    $priorChoiceIds = RoomVote::query()->where('room_id', $room->id)->where('user_id', $user->id)
+                        ->whereIn('choice_id', $requirements['required_choices'])->pluck('choice_id')->all();
                     if (array_diff($requirements['required_choices'], $priorChoiceIds)) {
                         return Result::failure('Prerequisite choice was not selected in earlier questioning.');
                     }
@@ -236,13 +237,12 @@ class EncounterGroupService
             if ((int) $group->room_id !== (int) $room->id) return;
             $question = $this->currentQuestionInCase($room, $group, $questionId);
             if (!$question) return;
-            if (!$this->readyToFinalize($group, $question)) {
+            $choiceId = $this->eligibleWinner($group, $question);
+            if ($choiceId === null) {
                 $group->update(['finalizes_at' => null]);
                 return;
             }
             if ($room->questionResolutions()->where('level_id', $group->level_id)->where('question_id', $questionId)->exists()) return;
-            $choiceId = $this->winningChoiceId($group, $question);
-            if (!$choiceId) return;
             $choice = Choice::query()->whereKey($choiceId)->firstOrFail();
             $room->questionResolutions()->create([
                 'level_id' => $group->level_id,
@@ -264,17 +264,26 @@ class EncounterGroupService
 
     private function readyToFinalize(EncounterGroup $group, Question $question): bool
     {
-        $required = DB::table('encounter_question_voters')->where('encounter_group_id', $group->id)->where('question_id', $question->id)->whereNull('left_at')->pluck('user_id');
-        if ($required->isEmpty()) return false;
-        $votes = $group->votes()->where('question_id', $question->id)->whereIn('user_id', $required)->get();
-        return $votes->count() === $required->count() && $this->winningChoiceId($group, $question) !== null;
+        return $this->eligibleWinner($group, $question) !== null;
     }
 
-    private function winningChoiceId(EncounterGroup $group, Question $question): ?int
+    private function eligibleWinner(EncounterGroup $group, Question $question): ?int
     {
-        $requiredIds = DB::table('encounter_question_voters')->where('encounter_group_id', $group->id)->where('question_id', $question->id)->whereNull('left_at')->pluck('user_id');
+        $votes = DB::table('encounter_question_voters as voters')
+            ->leftJoin('room_votes as votes', fn ($join) => $join
+                ->on('votes.encounter_group_id', '=', 'voters.encounter_group_id')
+                ->on('votes.question_id', '=', 'voters.question_id')
+                ->on('votes.user_id', '=', 'voters.user_id'))
+            ->where('voters.encounter_group_id', $group->id)
+            ->where('voters.question_id', $question->id)
+            ->whereNull('voters.left_at')
+            ->get(['voters.user_id', 'votes.choice_id']);
+
         $weights = [];
-        foreach ($group->votes()->where('question_id', $question->id)->whereIn('user_id', $requiredIds)->get() as $vote) {
+        foreach ($votes as $vote) {
+            if ($vote->choice_id === null) {
+                return null;
+            }
             $weight = (int) $vote->user_id === (int) $group->creator_user_id ? 2 : 1;
             $weights[(int) $vote->choice_id] = ($weights[(int) $vote->choice_id] ?? 0) + $weight;
         }
@@ -333,19 +342,33 @@ class EncounterGroupService
     private function nextUnresolvedQuestion(GameRoom $room, Level $level): ?Question
     {
         $question = $level->questions()->orderBy('order_index')->orderBy('id')->first();
-        $visited = [];
-        while ($question && !isset($visited[$question->id])) {
-            $visited[$question->id] = true;
-            $resolution = $room->questionResolutions()
-                ->where('level_id', $level->id)
-                ->where('question_id', $question->id)
-                ->first();
-            if (!$resolution) return $question;
+        if (! $question) {
+            return null;
+        }
 
-            $choice = Choice::query()->find($resolution->choice_id);
-            $nextQuestionId = $choice?->outcomes['next_question_id'] ?? null;
-            if (!$nextQuestionId) return null;
-            $question = $level->questions()->whereKey($nextQuestionId)->first();
+        $resolutions = $room->questionResolutions()
+            ->where('level_id', $level->id)
+            ->whereHas('question', fn ($query) => $query->where('level_id', $level->id))
+            ->with('choice:id,outcomes')
+            ->get(['question_id', 'choice_id'])
+            ->keyBy('question_id');
+        if (! $resolutions->has($question->id)) {
+            return $question;
+        }
+
+        $questionId = $question->id;
+        $visited = [];
+        while (! isset($visited[$questionId])) {
+            $visited[$questionId] = true;
+            $resolution = $resolutions->get($questionId);
+            if (! $resolution) {
+                return $level->questions()->whereKey($questionId)->first();
+            }
+            $next = $resolution->choice?->outcomes['next_question_id'] ?? null;
+            if ((! is_int($next) && (! is_string($next) || ! ctype_digit($next))) || (int) $next < 1) {
+                return null;
+            }
+            $questionId = (int) $next;
         }
 
         return null;

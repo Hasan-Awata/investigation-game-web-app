@@ -86,6 +86,8 @@
       "logoutFailed": "Unable to sign out. Try again.",
       "decrypting": "Loading case files…",
       "failedToLoad": "Unable to load case files.",
+      "emptyCatalog": "There are no published cases.",
+      "closeCaseLink": "Close case link",
       "resumeHeading": "Continue investigations",
       "resumeLoading": "Loading investigations…",
       "resumeCase": "Continue investigation: {{title}}",

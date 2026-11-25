@@ -37,7 +37,7 @@ export default function ChoiceEditorCard({
     typeof choice.id === 'string' || choice.id === undefined
   );
 
-  const { selectedCase } = useAdminContext();
+  const { selectedCase, locationChoices } = useAdminContext();
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.choiceEditorCard;
 
@@ -45,11 +45,7 @@ export default function ChoiceEditorCard({
 
   const availableEvidence = selectedCase.evidences || [];
   const availableLevels = selectedCase.zones?.flatMap(z => z.levels || []) || [];
-  const availableLocationPoints = availableLevels
-    .filter(level => level.presentation_type === 'location')
-    .flatMap(level => level.questions ?? [])
-    .flatMap(question => question.choices ?? [])
-    .filter(point => !!getChoiceCoordinate(point));
+  const availableLocationPoints = (locationChoices ?? []).filter(point => !!getChoiceCoordinate(point));
   const availableCharacters = selectedCase.characters || [];
   
   const updateOutcomes = <K extends keyof NonNullable<DraftChoice['outcomes']>>(

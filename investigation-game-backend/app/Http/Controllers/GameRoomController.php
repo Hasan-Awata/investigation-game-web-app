@@ -177,7 +177,7 @@ class GameRoomController extends Controller
     {
         $room->load([
             'host:id,username,name,XP',
-            'gameCase.zones.levels.questions.choices',
+            'gameCase.zones.levels',
             'users:id,room_id,user_id,role',
             'users.user:id,username,name,XP',
             'unlockedEvidences' => fn ($query) => $query->where('evidences.case_id', $room->case_id),
@@ -191,7 +191,6 @@ class GameRoomController extends Controller
             'encounterGroups' => fn ($query) => $query->whereHas('level.zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
             'encounterGroups.members' => fn ($query) => $query->whereNull('left_at')->with('user:id,username,name,XP'),
             'encounterGroups.level',
-            'encounterGroups.votes',
             'questionResolutions',
             'votes',
             'inspections',
@@ -204,12 +203,19 @@ class GameRoomController extends Controller
             return response()->json(['message' => 'You are not a participant in this room.'], 403);
         }
 
-        $room->encounterGroups->each(function (EncounterGroup $group): void {
-            $voterIds = DB::table('encounter_question_voters')
-                ->where('encounter_group_id', $group->id)
-                ->where('question_id', $group->current_question_id)
-                ->whereNull('left_at')
-                ->pluck('user_id');
+        $votersByGroup = DB::table('encounter_question_voters as voters')
+            ->join('encounter_groups as groups', 'groups.id', '=', 'voters.encounter_group_id')
+            ->where('groups.room_id', $room->id)
+            ->whereColumn('voters.question_id', 'groups.current_question_id')
+            ->whereNull('voters.left_at')
+            ->orderBy('voters.id')
+            ->get(['voters.encounter_group_id', 'voters.user_id'])
+            ->groupBy('encounter_group_id');
+        $votesByGroup = $room->votes->groupBy('encounter_group_id');
+
+        $room->encounterGroups->each(function (EncounterGroup $group) use ($votersByGroup, $votesByGroup): void {
+            $voterIds = $votersByGroup->get($group->id, collect())->pluck('user_id');
+            $group->setRelation('votes', $votesByGroup->get($group->id, new Collection()));
             $currentVotes = $group->votes->where('question_id', $group->current_question_id)->whereIn('user_id', $voterIds);
             $tally = [];
             foreach ($currentVotes as $vote) {
@@ -269,9 +275,23 @@ class GameRoomController extends Controller
         $reachedQuestions = array_fill_keys($room->questionResolutions->pluck('question_id')
             ->merge($room->encounterGroups->where('status', 'active')->pluck('current_question_id'))
             ->filter()->all(), true);
-        $targetedPoints = $case->zones->flatMap->levels->flatMap->questions->flatMap->choices
+        $eligibleLevels = new Collection($case->zones->flatMap->levels->filter(fn (Level $level) => isset($discoveredLevels[$level->id])
+            && (! $level->required_request_id || isset($completedRequests[$level->required_request_id]))
+        )->all());
+        $locationIds = $eligibleLevels->filter(fn (Level $level) => $level->presentation_type === LevelPresentationType::Location)->modelKeys();
+        $eligibleLevels->load(['questions' => function ($questions) use ($locationIds, $reachedQuestions): void {
+            $questions->where(fn ($released) => $released
+                ->whereIntegerInRaw('level_id', $locationIds)
+                ->orWhereIntegerInRaw('questions.id', array_keys($reachedQuestions)))
+                ->with('choices');
+        }]);
+
+        $targetedPoints = $locationIds === [] ? collect() : Choice::query()
+            ->whereHas('question.level.zone', fn ($zone) => $zone->where('case_id', $room->case_id))
+            ->whereNotNull('outcomes->unlock_location_points')
+            ->get(['outcomes'])
             ->flatMap(fn (Choice $choice) => $choice->outcomes['unlock_location_points'] ?? [])->flip();
-        $unlockedPoints = DB::table('room_unlocked_location_points')
+        $unlockedPoints = $locationIds === [] ? collect() : DB::table('room_unlocked_location_points')
             ->where('room_id', $room->id)->pluck('choice_id')->flip();
         $inspectedPoints = $room->inspections->pluck('choice_id')->flip();
         $possessedEvidence = $room->unlockedEvidences->modelKeys();

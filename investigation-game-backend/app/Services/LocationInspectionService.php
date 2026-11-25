@@ -55,11 +55,13 @@ class LocationInspectionService
                 return Result::failure('This area of the location has not been discovered.');
             }
             $requirements = $choice->requirements ?? [];
-            if (array_diff($requirements['required_evidence'] ?? [], $room->getPossessedEvidenceIds())) {
+            if (! empty($requirements['required_evidence'])
+                && array_diff($requirements['required_evidence'], $room->getPossessedEvidenceIds())) {
                 return Result::failure('You do not possess the evidence required to inspect this point.');
             }
             if (!empty($requirements['required_choices'])) {
-                $priorChoiceIds = RoomVote::query()->where('room_id', $room->id)->where('user_id', $user->id)->pluck('choice_id')->all();
+                $priorChoiceIds = RoomVote::query()->where('room_id', $room->id)->where('user_id', $user->id)
+                    ->whereIn('choice_id', $requirements['required_choices'])->pluck('choice_id')->all();
                 if (array_diff($requirements['required_choices'], $priorChoiceIds)) {
                     return Result::failure('Prerequisite choice was not selected in earlier questioning.');
                 }

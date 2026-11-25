@@ -39,13 +39,16 @@ export const caseFields = {
   tags: nullable(list(string)), author_name: nullable(string),
 };
 
-export const caseDiscovery = object({
-  cases: list(object({
+export const playerCase = object({
     ...caseFields,
     active_room_invite_code: nullable(nonempty),
     user_status: nullable(oneOf('solved', ...Object.values(CaseUserStatus))),
-  })),
+});
+
+export const caseDiscovery = object({
+  cases: list(playerCase),
   user: account,
+  next_cursor: nullable(nonempty),
 });
 
 export const resumableRooms = object({

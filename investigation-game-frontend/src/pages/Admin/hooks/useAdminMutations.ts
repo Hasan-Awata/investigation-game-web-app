@@ -43,13 +43,18 @@ export function useAdminMutations(entityType: AdminEntityType) {
   const methods = apiMap[entityType];
 
   const refresh = () => {
-    // Always refresh the master case list (handles base stats, character arrays, etc.)
-    queryClient.invalidateQueries({ queryKey: ['adminCases'] });
-
-    // Only refresh the narrative hierarchy if a structural element was altered
-    if (['zone', 'level', 'question'].includes(entityType)) {
-      queryClient.invalidateQueries({ queryKey: ['adminZones'] });
-      queryClient.invalidateQueries({ queryKey: ['adminLevels'] });
+    if (entityType === 'case') void queryClient.invalidateQueries({ queryKey: ['adminCases'] });
+    const affected = {
+      case: ['zones', 'levels', 'zoneLevels', 'questions', 'choices', 'locationChoices', 'evidences', 'characters', 'requests'],
+      zone: ['zones', 'levels', 'zoneLevels', 'questions', 'choices', 'locationChoices'],
+      level: ['levels', 'zoneLevels', 'questions', 'choices', 'locationChoices', 'requests'],
+      question: ['questions', 'choices', 'locationChoices'],
+      evidence: ['evidences', 'requests', 'choices'],
+      character: ['characters', 'requests', 'choices'],
+      request: ['requests', 'levels', 'zoneLevels'],
+    };
+    for (const name of affected[entityType]) {
+      void queryClient.invalidateQueries({ queryKey: ['adminAuthoring', name] });
     }
   };
 

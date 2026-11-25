@@ -3,12 +3,16 @@ import type { GameRoom } from '../types';
 import { request, getToken } from './request';
 import { ENV } from '@/config/env';
 import { messageResponse } from './accountContract';
-import { caseDiscovery, groupResponse, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
-import { invalid, type Decoder } from './decode';
+import { caseDiscovery, playerCase, groupResponse, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
+import { invalid, object, type Decoder } from './decode';
 
 export type SubmitSuspectVerdictResponse = ReturnType<typeof verdictResponse>;
 export type InvestigationRequestResponse = ReturnType<typeof investigationResponse>;
-export const fetchCases = () => request('/cases', caseDiscovery);
+export const fetchCases = (cursor: string | null, signal: AbortSignal) =>
+  request(cursor ? '/cases?' + new URLSearchParams({ cursor }) : '/cases', caseDiscovery, { signal });
+
+export const fetchCase = (id: string, signal: AbortSignal) =>
+  request('/cases/' + encodeURIComponent(id), object({ case: playerCase }), { signal });
 
 export const fetchResumableRooms = (beforeId: number | null, signal: AbortSignal) =>
   request(
@@ -150,6 +154,6 @@ export const leaveRoomBeacon = async (roomId: number): Promise<void> => {
       keepalive: true,
     });
   } catch {
-    // Intentionally silent — cannot surface feedback during unload.
+    // Intentionally silent â€” cannot surface feedback during unload.
   }
 };

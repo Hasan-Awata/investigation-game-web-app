@@ -16,10 +16,10 @@ function RoomProbe() {
   return room ? <p>Resumed room {room.id}</p> : null;
 }
 
-function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse = () => Response.json({ cases: [], user })) {
+function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse: (url: URL) => Response = () => Response.json({ cases: [], user, next_cursor: null })) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname === '/api/cases') return catalogResponse();
+    if (url.pathname === '/api/cases') return catalogResponse(url);
     if (url.pathname === '/api/rooms/resumable') return resumeResponse(url);
     if (url.pathname === '/api/rooms/join' || url.pathname === '/api/rooms/30') {
       return Response.json({ room: { ...fixture.active.room, id: 30, invite_code: 'FIXTURE' } });
@@ -75,7 +75,7 @@ it('keeps the catalog visible when discovery fails and can retry', async () => {
   let attempts = 0;
   renderMenu(
     () => ++attempts === 1 ? Response.json({}, { status: 503 }) : Response.json({ sessions: [session], next_before_id: null }),
-    () => Response.json({ cases: [{ ...fixture.discovery.cases[0], title: 'Published case', tags: [] }], user }),
+    () => Response.json({ cases: [{ ...fixture.discovery.cases[0], title: 'Published case', tags: [] }], user, next_cursor: null }),
   );
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load investigations.');
@@ -97,4 +97,23 @@ it('loads the next page even when the catalog is unavailable', async () => {
   expect(await screen.findByRole('link', { name: 'Continue investigation: Earlier case' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Continue investigation: Unpublished case' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+});
+
+it('retains published cases and retries a failed subsequent catalog page', async () => {
+  const row = fixture.discovery.cases[0];
+  let nextAttempts = 0;
+  renderMenu(
+    () => Response.json({ sessions: [], next_before_id: null }),
+    url => {
+      if (!url.searchParams.has('cursor')) return Response.json({ cases: [row], user, next_cursor: 'next' });
+      if (++nextAttempts === 1) return Response.json({ message: 'Page unavailable.' }, { status: 503 });
+      return Response.json({ cases: [{ ...row, id: 2, title: 'Second case' }], user, next_cursor: null });
+    },
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Page unavailable.');
+  expect(screen.getByRole('button', { name: row.title })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('button', { name: 'Second case' })).toBeVisible();
+  expect(screen.getByRole('button', { name: row.title })).toBeVisible();
 });

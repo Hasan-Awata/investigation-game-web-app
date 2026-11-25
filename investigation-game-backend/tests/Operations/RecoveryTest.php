@@ -61,6 +61,30 @@ final class RecoveryTest extends TestCase
             self::assertSame('resumed', $run([$fixture, 'resume']));
             $run([$fixture, 'vote']);
             sleep(6);
+            $actors = [
+                new Process([PHP_BINARY, $fixture, 'race-clear'], $base, $env, null, 30),
+                new Process([PHP_BINARY, $fixture, 'race-finalize'], $base, $env, null, 30),
+            ];
+            try {
+                foreach ($actors as $actor) {
+                    $actor->start();
+                }
+                foreach ($actors as $actor) {
+                    self::assertSame(0, $actor->wait(), $actor->getErrorOutput());
+                }
+            } finally {
+                foreach ($actors as $actor) {
+                    if ($actor->isRunning()) {
+                        $actor->stop(1);
+                    }
+                }
+            }
+            $afterRace = json_decode($run([$fixture, 'snapshot']), true);
+            self::assertContains($afterRace['resolutions'], [1, 2]);
+            if ($afterRace['resolutions'] === 1) {
+                $run([$fixture, 'vote']);
+                sleep(6);
+            }
             $run(['artisan', 'queue:work', 'database', '--queue=ops', '--stop-when-empty', '--sleep=1', '--tries=3']);
             self::assertSame(['resolutions' => 2, 'jobs' => 0, 'failed' => 0, 'completed' => 1], json_decode($run([$fixture, 'snapshot']), true));
             self::assertSame(0, json_decode($run(['scripts/operations-status.php']), true)['failed']);

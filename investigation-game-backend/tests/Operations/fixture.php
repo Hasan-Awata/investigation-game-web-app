@@ -39,6 +39,19 @@ if ($mode === 'init') {
     $question = \App\Models\Question::findOrFail($group->current_question_id);
     $result = app(EncounterGroupService::class)->vote(GameRoom::firstOrFail(), $question, $question->choices()->firstOrFail()->id, User::firstOrFail());
     if ($result->isFailure()) { throw new RuntimeException('Synthetic vote failed'); }
+} elseif ($mode === 'race-clear' || $mode === 'race-finalize') {
+    // SQLite serializes writers. Acquire the test database's write reservation
+    // before reading inside a transaction so both independent actions complete.
+    config(['database.connections.sqlite.transaction_mode' => 'IMMEDIATE']);
+    $group = \App\Models\EncounterGroup::firstOrFail();
+    $question = \App\Models\Question::query()->latest('id')->firstOrFail();
+    $service = app(EncounterGroupService::class);
+    if ($mode === 'race-clear') {
+        $service->clearVote(GameRoom::firstOrFail(), $question, User::firstOrFail());
+    } elseif ($group->finalizes_at) {
+        $job = new \App\Jobs\FinalizeEncounterQuestion($group->id, $question->id, $group->finalizes_at->toISOString());
+        $job->handle($service);
+    }
 } elseif ($mode === 'duplicate') {
     $resolution = DB::table('room_question_resolutions')->first();
     \App\Jobs\FinalizeEncounterQuestion::dispatch($resolution->encounter_group_id, $resolution->question_id, now()->subSeconds(10)->toISOString());

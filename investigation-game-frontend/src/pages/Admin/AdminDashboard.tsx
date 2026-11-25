@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { useAdminCases } from '@/pages/Admin/hooks/useAdminData';
 import AdminToasts from './components/AdminToasts';
 import { useState } from 'react';
 import { AdminProvider } from '@/pages/Admin/context/AdminContext';
@@ -18,14 +20,15 @@ import adminDashboardStyles from './AdminDashboard.module.css';
 
 type AdminTab = 'cases' | 'zones' | 'levels' | 'interrogation' | 'location' | 'evidences' | 'characters' | 'requests';
 
-function AdminDashboardContent() {
-  const [activeTab, setActiveTab] = useState<AdminTab>('cases');
+function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTab; setActiveTab: (tab: AdminTab) => void }) {
+  const catalog = useAdminCases();
+  const { t: translate } = useTranslation();
   const { adminT } = useAdminTranslation();
   const t = adminT.adminDashboard;
   const confirm = useConfirm();
 
   const {
-    isLoading, error, cases, availableZones, availableLevels,
+    isLoading, error, retry, cases, availableZones, availableLevels,
     caseId, setCaseId, zoneId, setZoneId, levelId, setLevelId,
     isDirty, setIsDirty
   } = useAdminContext();
@@ -50,7 +53,11 @@ function AdminDashboardContent() {
   if (error) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
-        <div className="terminal-text error">{t.systemError(error.message)}</div>
+        <div>
+          <p className="terminal-text error" role="alert">{t.systemError(error.message)}</p>
+          <button type="button" className={adminDashboardStyles['admin-tab-btn']}
+            onClick={() => void retry()}>{translate('pages.mainMenu.resumeRetry')}</button>
+        </div>
       </div>
     );
   }
@@ -68,6 +75,14 @@ function AdminDashboardContent() {
               <option value="">{t.globalDatabaseOption}</option>
               {cases.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
+            {catalog.isFetchNextPageError && <p role="alert">{translate('pages.mainMenu.failedToLoad')}</p>}
+            {(catalog.hasNextPage || catalog.isFetchNextPageError) && (
+              <button className={adminDashboardStyles['admin-tab-btn']} type="button" disabled={catalog.isFetching}
+                onClick={() => void catalog.fetchNextPage()}>
+                {translate(catalog.isFetchNextPageError ? 'pages.mainMenu.resumeRetry' : 'pages.mainMenu.resumeMore')}
+              </button>
+            )}
+            {catalog.isFetchingNextPage && <p role="status">{translate('pages.mainMenu.decrypting')}</p>}
           </div>
           
           <div className={adminDashboardStyles['form-group']}>
@@ -131,11 +146,12 @@ function AdminDashboardContent() {
 }
 
 export default function AdminDashboard() {
+  const [activeTab, setActiveTab] = useState<AdminTab>('cases');
   return (
     <ConfirmProvider>
       <AdminToasts />
-      <AdminProvider>
-        <AdminDashboardContent />
+      <AdminProvider tab={activeTab}>
+        <AdminDashboardContent activeTab={activeTab} setActiveTab={setActiveTab} />
       </AdminProvider>
     </ConfirmProvider>
   );

@@ -12,7 +12,7 @@ import { AdminRow, AdminInput, AdminTextarea, AdminCheckbox } from '@/pages/Admi
 import { validateCaseForm } from '@/pages/Admin/utils/validators';
 import { exportAdminCase } from '@/services/adminApi';
 import { downloadBlob, slugifyFilename } from '@/pages/Admin/utils/download';
-import type { AdminCase } from '@/services/adminContract';
+import type { AdminCaseRow } from '@/services/adminContract';
 import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
@@ -43,7 +43,7 @@ export default function CaseForm() {
     handleSubmit(e, { image });
   };
 
-  const onEdit = (c: AdminCase) => {
+  const onEdit = (c: AdminCaseRow) => {
     handleEditInit(c, (caseObj) => ({
       title: caseObj.title || '',
       story: caseObj.story || '',
@@ -66,7 +66,7 @@ export default function CaseForm() {
     setImage(null); 
   };
 
-  const handleExport = async (c: AdminCase) => {
+  const handleExport = async (c: AdminCaseRow) => {
     const result = await exportAdminCase(c.id);
     if (!result.isSuccess) {
       toast.error(result.errors ? (
@@ -92,7 +92,7 @@ export default function CaseForm() {
   };
 
   return (
-    <EntityDashboard<AdminCase>
+    <EntityDashboard<AdminCaseRow>
       entityName={t.entityName}
       listTitle={t.manageTitle}
       items={cases}

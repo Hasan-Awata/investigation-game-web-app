@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoom, fetchRoomState, submitInvestigationRequest } from './api';
 import { login } from './auth';
-import { createAdminQuestion, exportAdminCase, fetchAdminCases } from './adminApi';
+import { createAdminQuestion, exportAdminCase, fetchAdminCases, fetchAdminEvidences, fetchAdminCharacters, fetchAdminChoices, fetchAdminQuestions } from './adminApi';
 import { caseDiscovery, evidence, groupResponse, investigationResponse, roomEvents, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
-import { adminCase } from './adminContract';
+import { authorEvidence } from './roomContract';
 import fixture from './fixtures/player-contract.json';
 import adminFixture from './fixtures/admin-contract.json';
 import nullableEvidence from './fixtures/nullable-evidence.json';
@@ -125,9 +125,9 @@ it('normalizes Laravel-accepted nullable evidence on every shared read boundary'
   const approval = investigationResponse({ message: 'Approved', management_trust: 100,
     status: 'success', request_id: 1, unlocked_evidence: items, unlocked_levels: [] });
   expect(approval.status === 'success' && approval.unlocked_evidence.map(item => item.metadata)).toEqual(expected);
-  expect(adminCase({ ...adminFixture.listed.cases[0], evidences: items.map(item => ({
+  expect(items.map(item => authorEvidence({
     ...item, is_vital_for_conviction: true,
-  })) }).evidences.map(item => item.metadata)).toEqual(expected);
+  })).map(item => item.metadata)).toEqual(expected);
   expect(evidence({ ...items[0], metadata: { template: { id: 'report', version: 1, values: { rows: [[]] } } } }))
     .toMatchObject({ metadata: { template: { values: { rows: [{}] } } } });
 });
@@ -144,15 +144,22 @@ it('preserves private authoring fields and normalizes values round-tripped throu
   expect(form.get('choices[0][outcomes][character_updates][0][is_unlocked]')).toBe('0');
   vi.stubGlobal('fetch', vi.fn()
     .mockResolvedValueOnce(Response.json(adminFixture.authored, { status: 201 }))
-    .mockResolvedValueOnce(Response.json(adminFixture.listed)));
+    .mockResolvedValueOnce(Response.json(adminFixture.catalog))
+    .mockResolvedValueOnce(Response.json(adminFixture.evidences))
+    .mockResolvedValueOnce(Response.json(adminFixture.characters))
+    .mockResolvedValueOnce(Response.json(adminFixture.questions))
+    .mockResolvedValueOnce(Response.json(adminFixture.choices)));
   expect(await createAdminQuestion(form)).toMatchObject({ isSuccess: true });
-  const result = await fetchAdminCases();
-  expect(result.isSuccess).toBe(true);
-  if (!result.isSuccess) throw new Error(result.errorMessage);
-  const [gameCase] = result.value;
-  expect(gameCase.evidences[0].is_vital_for_conviction).toBe(true);
-  expect(gameCase.characters[0]).toMatchObject({ is_guilty: true, default_status: 'fled' });
-  expect(gameCase.zones[0].levels[0].questions[0].choices[0]).toMatchObject({
+  const signal = new AbortController().signal;
+  expect(await fetchAdminCases(null, signal)).toMatchObject({ rows: [{ is_published: false }], next_cursor: null });
+  const evidence = await fetchAdminEvidences('1')(null, signal);
+  const characters = await fetchAdminCharacters('1')(null, signal);
+  const questions = await fetchAdminQuestions('1')(null, signal);
+  const choices = await fetchAdminChoices('1')(null, signal);
+  expect(evidence.rows[0].is_vital_for_conviction).toBe(true);
+  expect(characters.rows[0]).toMatchObject({ is_guilty: true, default_status: 'fled' });
+  expect(questions.rows[0]).toMatchObject({ id: choices.rows[0].question_id });
+  expect(choices.rows[0]).toMatchObject({
     requirements: { required_evidence: [1] },
     outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: false }] },
   });

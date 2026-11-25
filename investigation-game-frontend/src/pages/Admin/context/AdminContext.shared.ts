@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Zone, Level } from '@/types';
-import type { AdminCase } from '@/services/adminContract';
+import type { AdminCase, AdminCaseRow } from '@/services/adminContract';
 
 export interface AdminContextState {
   caseId: string;
@@ -10,15 +10,17 @@ export interface AdminContextState {
   setZoneId: (id: string) => void;
   setLevelId: (id: string) => void;
 
-  cases: AdminCase[];
+  cases: AdminCaseRow[];
   selectedCase: AdminCase | undefined;
   availableZones: Zone[];
+  locationChoices: { id: number; text: string }[];
   selectedZone: Zone | undefined;
   availableLevels: Level[];
   selectedLevel: Level | undefined;
 
   isLoading: boolean;
   error: Error | null;
+  retry: () => void;
   isDirty: boolean;
   setIsDirty: (val: boolean) => void;
 }

@@ -10,7 +10,9 @@ use App\Models\GameCase;
 use App\Services\Case\CaseExportService;
 use App\Services\Case\CaseImportService;
 use App\Services\MediaService;
+use App\Support\CatalogPage;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -52,19 +54,19 @@ class AdminCaseController extends Controller
         return response()->json(['message' => 'Case created successfully.', 'case' => $case], 201);
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $cases = GameCase::with([
-            'zones.levels.questions.choices',
-            'evidences',
-            'characters',
-            'investigationRequests.requiredEvidences',
-            'investigationRequests.requiredCharacters',
-        ])
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $query = GameCase::query()->select([
+            'id', 'title', 'story', 'min_player_XP', 'XP_on_solve', 'img_url', 'map_url',
+            'rating_stars', 'age_rating', 'estimated_playtime', 'difficulty', 'tags', 'author_name',
+            'is_published', 'created_at',
+        ]);
+        [$cases, $next] = CatalogPage::read($request, $query, 'admin-cases', ['created_at' => 'desc', 'id' => 'desc']);
 
-        return response()->json(['cases' => $cases], 200);
+        $cases->makeHidden('created_at');
+
+        return response()->json(['cases' => $cases, 'next_cursor' => $next])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function update(UpdateCaseRequest $request, GameCase $case): JsonResponse

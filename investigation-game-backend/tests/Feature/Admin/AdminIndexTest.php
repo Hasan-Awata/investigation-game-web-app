@@ -16,7 +16,7 @@ class AdminIndexTest extends TestCase
     use ActsAsAdmin;
     use RefreshDatabase;
 
-    public function test_index_includes_the_full_zone_level_question_choice_graph(): void
+    public function test_admin_authoring_reads_are_scoped_and_flat(): void
     {
         $this->actingAsAdmin();
 
@@ -42,7 +42,14 @@ class AdminIndexTest extends TestCase
 
         $response = $this->getJson('/api/admin/cases')->assertOk();
 
-        $response->assertJsonPath('cases.0.zones.0.levels.0.questions.0.choices.0.text', 'Press the alibi');
-        $response->assertJsonCount(1, 'cases.0.zones.0.levels.0.questions.0.choices');
+        $response->assertJsonMissingPath('cases.0.zones')->assertJsonPath('next_cursor', null);
+        $this->getJson("/api/admin/cases/{$case->id}/zones")->assertOk()
+            ->assertJsonPath('zones.0.id', $zone->id)->assertJsonMissingPath('zones.0.levels');
+        $this->getJson("/api/admin/zones/{$zone->id}/levels")->assertOk()
+            ->assertJsonPath('levels.0.id', $level->id)->assertJsonMissingPath('levels.0.questions');
+        $this->getJson("/api/admin/levels/{$level->id}/questions")->assertOk()
+            ->assertJsonPath('questions.0.id', $question->id)->assertJsonMissingPath('questions.0.choices');
+        $this->getJson("/api/admin/levels/{$level->id}/choices")->assertOk()
+            ->assertJsonPath('choices.0.text', 'Press the alibi')->assertJsonPath('next_cursor', null);
     }
 }

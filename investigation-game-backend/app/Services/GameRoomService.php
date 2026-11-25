@@ -67,7 +67,7 @@ class GameRoomService
 
             // Seed-on-create: snapshot every blueprint is_initial flag into runtime pivot state.
             $room->characters()->sync(
-                $gameCase->characters()->get()->mapWithKeys(fn (Character $character) => [
+                $gameCase->characters()->get(['id', 'default_status', 'is_initial'])->mapWithKeys(fn (Character $character) => [
                     $character->id => [
                         'status' => $character->default_status->value,
                         'is_unlocked' => (bool) $character->is_initial,

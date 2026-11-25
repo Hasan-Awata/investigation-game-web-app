@@ -131,6 +131,8 @@
       "resumeCase": "متابعة التحقيق: {{title}}",
       "resumeFailed": "تعذّر تحميل التحقيقات.",
       "resumeRetry": "إعادة المحاولة",
+      "emptyCatalog": "لا توجد قضايا منشورة.",
+      "closeCaseLink": "إغلاق رابط القضية",
       "resumeMore": "تحميل المزيد"
     },
     "gameRoom": {

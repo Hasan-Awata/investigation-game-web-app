@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreZoneRequest;
 use App\Http\Requests\Admin\UpdateZoneRequest;
-use App\Models\GameCase;
 use App\Models\Zone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -34,15 +33,5 @@ class AdminZoneController extends Controller
         DB::transaction(fn () => $zone->delete());
 
         return response()->json(['message' => 'Zone deleted.'], 200);
-    }
-
-    public function indexByCase(GameCase $case): JsonResponse
-    {
-        $zones = Zone::with(['levels.questions.choices'])
-            ->where('case_id', $case->id)
-            ->orderBy('order_index', 'asc')
-            ->get();
-
-        return response()->json($zones, 200);
     }
 }

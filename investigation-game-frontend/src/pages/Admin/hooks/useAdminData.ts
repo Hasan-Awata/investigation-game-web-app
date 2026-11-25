@@ -1,41 +1,41 @@
-import { useQuery } from '@tanstack/react-query';
-import { fetchAdminCases, fetchAdminZones, fetchAdminLevels } from '@/services/adminApi';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import * as api from '@/services/adminApi';
 
-
-// 1. Fetch Top-Level Cases
 export function useAdminCases() {
-  return useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['adminCases'],
-    queryFn: async () => {
-      const result = await fetchAdminCases();
-      if (!result.isSuccess) throw new Error(result.errorMessage);
-      return result.value;
-    },
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => api.fetchAdminCases(pageParam, signal),
+    getNextPageParam: page => page.next_cursor,
+    gcTime: 0,
   });
+  return {
+    ...query,
+    data: query.data ? [...new Map(query.data.pages.flatMap(page => page.rows).map(row => [row.id, row])).values()] : undefined,
+  };
 }
 
-// 2. Fetch zones (Only triggers when a Case is selected)
-export function useAdminZones(caseId: string) {
-  return useQuery({
-    queryKey: ['adminZones', caseId],
-    queryFn: async () => {
-      const result = await fetchAdminZones(caseId);
-      if (!result.isSuccess) throw new Error(result.errorMessage);
-      return result.value;
-    },
-    enabled: !!caseId, // TanStack Query Guard: Prevents execution until caseId exists
-  });
-}
+type PageReader<T> = (cursor: string | null, signal: AbortSignal) => Promise<{ rows: T[]; next_cursor: string | null }>;
 
-// 3. Fetch Levels & Nodes (Only triggers when a Zone is selected)
-export function useAdminLevels(zoneId: string) {
+export function useAdminRows<T extends { id: number }>(name: string, parent: string, read: PageReader<T>, enabled = true) {
   return useQuery({
-    queryKey: ['adminLevels', zoneId],
-    queryFn: async () => {
-      const result = await fetchAdminLevels(zoneId);
-      if (!result.isSuccess) throw new Error(result.errorMessage);
-      return result.value;
+    queryKey: ['adminAuthoring', name, parent],
+    enabled: Boolean(parent) && enabled,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const rows = new Map<number, T>();
+      const seen = new Set<string>();
+      let cursor: string | null = null;
+      do {
+        const page = await read(cursor, signal);
+        for (const row of page.rows) rows.set(row.id, row);
+        cursor = page.next_cursor;
+        if (cursor !== null) {
+          if (seen.has(cursor)) throw new Error('The server returned an invalid response.');
+          seen.add(cursor);
+        }
+      } while (cursor !== null);
+      return [...rows.values()];
     },
-    enabled: !!zoneId, // TanStack Query Guard: Prevents execution until zoneId exists
   });
 }

@@ -9,6 +9,7 @@ use App\Http\Controllers\VoteController;
 use App\Http\Controllers\InvestigationRequestController;
 use App\Http\Controllers\SuspectVerdictController;
 use App\Http\Controllers\Admin\AdminCaseController;
+use App\Http\Controllers\Admin\AdminCatalogController;
 use App\Http\Controllers\Admin\AdminZoneController;
 use App\Http\Controllers\Admin\AdminLevelController;
 use App\Http\Controllers\Admin\AdminEvidenceController;
@@ -37,6 +38,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Case Discovery
     Route::get('/cases', [CaseController::class, 'index']);
+    Route::get('/cases/{case}', [CaseController::class, 'show'])->whereNumber('case');
     Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'player'])
         ->whereNumber('case')->middleware('throttle:case-media');
 
@@ -75,8 +77,15 @@ Route::middleware('auth:sanctum')->group(function () {
         // GET (Fetch) Granular Endpoints
         Route::get('/cases', [AdminCaseController::class, 'index']);
         Route::get('/cases/{case}/export', [AdminCaseController::class, 'export']);
-        Route::get('/cases/{case}/zones', [AdminZoneController::class, 'indexByCase']);
-        Route::get('/zones/{zone}/levels', [AdminLevelController::class, 'indexByZone']);
+        Route::get('/cases/{case}/zones', [AdminCatalogController::class, 'zones']);
+        Route::get('/cases/{case}/levels', [AdminCatalogController::class, 'caseLevels']);
+        Route::get('/zones/{zone}/levels', [AdminCatalogController::class, 'zoneLevels']);
+        Route::get('/cases/{case}/evidences', [AdminCatalogController::class, 'evidences']);
+        Route::get('/cases/{case}/characters', [AdminCatalogController::class, 'characters']);
+        Route::get('/cases/{case}/investigation-requests', [AdminCatalogController::class, 'investigationRequests']);
+        Route::get('/cases/{case}/location-choices', [AdminCatalogController::class, 'locationChoices']);
+        Route::get('/levels/{level}/questions', [AdminCatalogController::class, 'questions']);
+        Route::get('/levels/{level}/choices', [AdminCatalogController::class, 'choices']);
 
         // POST (Create)
         Route::post('/cases', [AdminCaseController::class, 'store']);

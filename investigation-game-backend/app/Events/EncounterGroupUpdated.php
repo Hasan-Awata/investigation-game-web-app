@@ -3,8 +3,9 @@
 namespace App\Events;
 
 use App\Models\EncounterGroup;
-use Illuminate\Broadcasting\InteractsWithSockets;
+use App\Models\RoomQuestionResolution;
 use App\Support\RoomBroadcastChannels;
+use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -24,21 +25,21 @@ class EncounterGroupUpdated implements ShouldBroadcastNow
     public function broadcastWith(): array
     {
         $voters = $this->group->current_question_id
-            ? DB::table('encounter_question_voters')->where('encounter_group_id', $this->group->id)->where('question_id', $this->group->current_question_id)->whereNull('left_at')->get()
+            ? DB::table('encounter_question_voters')->where('encounter_group_id', $this->group->id)->where('question_id', $this->group->current_question_id)->whereNull('left_at')->pluck('user_id')
             : collect();
         $votes = $this->group->current_question_id
             ? $this->group->votes()->where('question_id', $this->group->current_question_id)->get(['id', 'room_id', 'encounter_group_id', 'user_id', 'question_id', 'choice_id'])
             : collect();
-        $requiredIds = $voters->pluck('user_id');
-        $resolution = $this->group->room->questionResolutions()
+        $resolution = RoomQuestionResolution::query()->where('room_id', $this->group->room_id)
             ->where('encounter_group_id', $this->group->id)
             ->latest('resolved_at')
             ->first();
         $tally = [];
-        foreach ($votes->whereIn('user_id', $requiredIds) as $vote) {
+        foreach ($votes->whereIn('user_id', $voters) as $vote) {
             $weight = (int) $vote->user_id === (int) $this->group->creator_user_id ? 2 : 1;
             $tally[$vote->choice_id] = ($tally[$vote->choice_id] ?? 0) + $weight;
         }
+
         return [
             'group_id' => $this->group->id,
             'room_id' => $this->group->room_id,
@@ -48,7 +49,7 @@ class EncounterGroupUpdated implements ShouldBroadcastNow
             'current_question_id' => $this->group->current_question_id,
             'finalizes_at' => $this->group->finalizes_at?->toISOString(),
             'members' => $this->group->members()->whereNull('left_at')->with('user:id,name')->get(['user_id', 'joined_at']),
-            'required_voter_ids' => $voters->pluck('user_id'),
+            'required_voter_ids' => $voters,
             'votes' => $votes,
             'tally' => $tally,
             'resolution' => $resolution,

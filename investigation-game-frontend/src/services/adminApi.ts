@@ -1,9 +1,9 @@
-import { type Result, success } from '@/utils/Result';
+import { type Result } from '@/utils/Result';
 import { request, requestBlob } from './request';
 import { messageResponse } from './accountContract';
-import { adminCase, adminLevel, adminZone, importResponse } from './adminContract';
-import { list, object, type Decoder } from './decode';
-import { reference } from './roomContract';
+import { adminCaseRow, adminChoiceRow, adminInvestigationRow, adminLevelRow, adminQuestionRow, adminZoneRow, importResponse } from './adminContract';
+import { id, isRecord, invalid, list, nonempty, nullable, object, string, type Decoder } from './decode';
+import { authorCharacter, authorEvidence, reference } from './roomContract';
 
 const adminRequest = <T>(endpoint: string, decode: Decoder<T>, options: RequestInit) =>
   request(`/admin${endpoint}`, decode, options);
@@ -16,10 +16,32 @@ const entityWrite = (key: string) => (value: unknown) => {
 // ==========================================
 // CASES
 // ==========================================
-export const fetchAdminCases = async () => {
-  const result = await adminRequest('/cases', object({ cases: list(adminCase) }), { method: 'GET' });
-  return result.isSuccess ? success(result.value.cases) : result;
-};
+function pageReader<T>(path: string, field: string, decode: Decoder<T>) {
+  const readRows = list(decode);
+  const readMeta = object({ next_cursor: nullable(nonempty) });
+  const readPage = (value: unknown) => {
+    if (!isRecord(value)) return invalid();
+    return { rows: readRows(value[field]), next_cursor: readMeta(value).next_cursor };
+  };
+
+  return async (cursor: string | null, signal: AbortSignal) => {
+    const suffix = cursor ? '?' + new URLSearchParams({ cursor }) : '';
+    const result = await adminRequest(path + suffix, readPage, { signal });
+    if (!result.isSuccess) throw new Error(result.errorMessage);
+    return result.value;
+  };
+}
+
+export const fetchAdminCases = pageReader('/cases', 'cases', adminCaseRow);
+export const fetchAdminZones = (caseId: string) => pageReader('/cases/' + caseId + '/zones', 'zones', adminZoneRow);
+export const fetchAdminLevels = (caseId: string) => pageReader('/cases/' + caseId + '/levels', 'levels', adminLevelRow);
+export const fetchAdminZoneLevels = (zoneId: string) => pageReader('/zones/' + zoneId + '/levels', 'levels', adminLevelRow);
+export const fetchAdminEvidences = (caseId: string) => pageReader('/cases/' + caseId + '/evidences', 'evidences', authorEvidence);
+export const fetchAdminCharacters = (caseId: string) => pageReader('/cases/' + caseId + '/characters', 'characters', authorCharacter);
+export const fetchAdminRequests = (caseId: string) => pageReader('/cases/' + caseId + '/investigation-requests', 'investigation_requests', adminInvestigationRow);
+export const fetchAdminLocationChoices = (caseId: string) => pageReader('/cases/' + caseId + '/location-choices', 'choices', object({ id, text: string }));
+export const fetchAdminQuestions = (levelId: string) => pageReader('/levels/' + levelId + '/questions', 'questions', adminQuestionRow);
+export const fetchAdminChoices = (levelId: string) => pageReader('/levels/' + levelId + '/choices', 'choices', adminChoiceRow);
 export const createAdminCase = (fd: FormData) => adminRequest('/cases', entityWrite('case'), { method: 'POST', body: fd });
 export const updateAdminCase = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/cases/${id}`, entityWrite('case'), { method: 'POST', body: fd }); };
 export const deleteAdminCase = (id: number) => adminRequest(`/cases/${id}`, messageResponse, { method: 'DELETE' });
@@ -43,11 +65,6 @@ export const exportAdminCase = (id: number): Promise<Result<Blob>> => requestBlo
 // ==========================================
 // ZONES (Formerly Phases)
 // ==========================================
-export const fetchAdminZones = async (caseId: string | number) => {
-  if (!caseId) return success([]);
-  return await adminRequest(`/cases/${caseId}/zones`, list(adminZone), { method: 'GET' });
-};
-
 export const createAdminZone = (fd: FormData) => adminRequest('/zones', entityWrite('zone'), { method: 'POST', body: fd });
 export const updateAdminZone = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/zones/${id}`, entityWrite('zone'), { method: 'POST', body: fd }); };
 export const deleteAdminZone = (id: number) => adminRequest(`/zones/${id}`, messageResponse, { method: 'DELETE' });
@@ -55,11 +72,6 @@ export const deleteAdminZone = (id: number) => adminRequest(`/zones/${id}`, mess
 // ==========================================
 // LEVELS
 // ==========================================
-export const fetchAdminLevels = async (zoneId: string | number) => {
-  if (!zoneId) return success([]);
-  return await adminRequest(`/zones/${zoneId}/levels`, list(adminLevel), { method: 'GET' });
-};
-
 export const createAdminLevel = (fd: FormData) => adminRequest('/levels', entityWrite('level'), { method: 'POST', body: fd });
 export const updateAdminLevel = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/levels/${id}`, entityWrite('level'), { method: 'POST', body: fd }); };
 export const deleteAdminLevel = (id: number) => adminRequest(`/levels/${id}`, messageResponse, { method: 'DELETE' });

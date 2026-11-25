@@ -33,9 +33,9 @@ final class PlayerContractTest extends TestCase
                 'is_initial' => true, 'is_vital_for_conviction' => true, 'store_locally' => true,
             ])->assertCreated()->assertJsonPath('evidence.metadata', $metadata[$key]);
         }
-        $this->getJson('/api/admin/cases')->assertOk()
-            ->assertJsonPath('cases.0.evidences.0.metadata', $metadata['paper'])
-            ->assertJsonPath('cases.0.evidences.1.metadata', $metadata['testimony']);
+        $this->getJson("/api/admin/cases/{$case->id}/evidences")->assertOk()
+            ->assertJsonPath('evidences.0.metadata', $metadata['paper'])
+            ->assertJsonPath('evidences.1.metadata', $metadata['testimony']);
 
         $player = User::factory()->create();
         $room = app(GameRoomService::class)->createRoom($case, $player)->value;
@@ -199,14 +199,16 @@ final class PlayerContractTest extends TestCase
             ]],
         ], ['Accept' => 'application/json'])->assertCreated()->json();
 
-        $listed = $this->getJson('/api/admin/cases')->assertOk()
-            ->assertJsonPath('cases.0.evidences.0.is_vital_for_conviction', true)
-            ->assertJsonPath('cases.0.characters.0.default_status', 'fled')
-            ->assertJsonPath('cases.0.characters.0.is_guilty', true)
-            ->assertJsonPath('cases.0.zones.0.levels.0.questions.0.choices.0.outcomes.next_question_id', $question->id)
-            ->json();
+        $catalog = $this->getJson('/api/admin/cases')->assertOk()->assertJsonMissingPath('cases.0.zones')->json();
+        $evidences = $this->getJson("/api/admin/cases/{$case->id}/evidences")->assertOk()
+            ->assertJsonPath('evidences.0.is_vital_for_conviction', true)->json();
+        $characters = $this->getJson("/api/admin/cases/{$case->id}/characters")->assertOk()
+            ->assertJsonPath('characters.0.default_status', 'fled')->assertJsonPath('characters.0.is_guilty', true)->json();
+        $questions = $this->getJson("/api/admin/levels/{$level->id}/questions")->assertOk()->json();
+        $choices = $this->getJson("/api/admin/levels/{$level->id}/choices")->assertOk()
+            ->assertJsonPath('choices.0.outcomes.next_question_id', $question->id)->json();
         $path = base_path('../investigation-game-frontend/src/services/fixtures/admin-contract.json');
-        $json = json_encode(['authored' => $authored, 'listed' => $listed], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $json = json_encode(compact('authored', 'catalog', 'evidences', 'characters', 'questions', 'choices'), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
         $this->assertJsonStringEqualsJsonFile($path, $json);
     }
 

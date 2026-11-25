@@ -104,10 +104,15 @@ class RoomAccessSecurityTest extends TestCase
             'title' => 'Unrevealed lead title', 'details' => 'Unrevealed details', 'order_index' => 2, 'is_initial' => false,
             'presentation_type' => 'location',
         ]);
-        $hiddenLevel->questions()->create(['text' => 'Unrevealed lead question', 'order_index' => 1]);
+        $hiddenQuestion = $hiddenLevel->questions()->create(['text' => 'Unrevealed lead question', 'order_index' => 1]);
         $root = $location->questions()->create(['text' => 'Visible room', 'order_index' => 1]);
         $followUp = $location->questions()->create(['text' => 'Unrevealed adjoining room', 'order_index' => 2]);
         $hiddenPoint = $root->choices()->create(['text' => 'Unrevealed coordinate']);
+        $remotePoint = $root->choices()->create(['text' => 'Targeted only from a hidden level']);
+        $remoteUnlock = $hiddenQuestion->choices()->create([
+            'text' => 'Discover the remote point',
+            'outcomes' => ['unlock_location_points' => [(string) $remotePoint->id]],
+        ]);
         $followUpPoint = $followUp->choices()->create(['text' => 'Follow-up coordinate']);
         $rootPoint = $root->choices()->create([
             'text' => 'Search the room',
@@ -137,7 +142,7 @@ class RoomAccessSecurityTest extends TestCase
             ->assertJsonCount(2, "{$view}.0.questions.0.choices")
             ->assertJsonPath("{$view}.0.questions.1.id", $followUp->id)
             ->assertJsonPath("{$view}.1.title", $hiddenLevel->title)
-            ->assertJsonPath('room.available_location_point_ids', [$hiddenPoint->id, $rootPoint->id, $followUpPoint->id]);
+            ->assertJsonPath('room.available_location_point_ids', [$hiddenPoint->id, $rootPoint->id, $followUpPoint->id, $remoteUnlock->id]);
     }
 
     public function test_snapshot_releases_only_reached_interrogation_questions(): void
