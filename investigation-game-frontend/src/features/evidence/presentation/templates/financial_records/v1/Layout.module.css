@@ -2,7 +2,7 @@
   background-image: var(--document-paper-grain);
   --ink: #211f1a;
   --rule: #696457;
-  block-size: 1131px;
+  min-block-size: 1131px;
   overflow: hidden;
   background-color: #f4f0e5;
   color: var(--ink);
@@ -15,7 +15,6 @@
   flex-direction: column;
   gap: 18px;
   padding: 36px 48px 32px;
-  transform-origin: center top;
 }
 
 .header {

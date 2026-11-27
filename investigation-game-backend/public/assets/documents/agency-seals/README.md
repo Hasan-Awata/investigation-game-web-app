@@ -1,6 +1,6 @@
 # Agency seals
 
-These transparent SVGs are vector traces of the two reference sheets supplied for the game's evidence templates. The paths preserve the reference lettering and emblems. Paper and isolated speckles were removed, and each seal uses a single ink color.
+These transparent SVGs are vector traces of reference sheets supplied for the game's evidence templates. Paper was removed, and each seal uses a single ink color.
 
 | Asset | Agency | Evidence template |
 | --- | --- | --- |
@@ -16,3 +16,6 @@ These transparent SVGs are vector traces of the two reference sheets supplied fo
 | `counter-terrorism-forces.svg` | Counter-Terrorism Forces | Available artwork |
 | `border-maritime-ports-authority.svg` | Border & Maritime Ports Authority | Available artwork |
 | `special-operations-administration.svg` | Special Operations Administration | Available artwork |
+| `general-investigations-office-en.svg` / `general-investigations-office-ar.svg` | General Investigations Office / مكتب التحقيقات العام | Evidence Log |
+
+The General Investigations Office variants redraw the crown, shield, supporters, and ribbon from the supplied Evidence Log image as clean print artwork with outlined, localized lettering.

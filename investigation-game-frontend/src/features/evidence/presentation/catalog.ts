@@ -4,7 +4,14 @@ export type PageSelection = {
   index?: number;
   onPageCountChange: (count: number) => void;
 };
-export type LayoutProps = { values: Values; locale: Locale; pageLimit?: number; pageSelection?: PageSelection };
+export type LayoutProps = {
+  values: Values;
+  locale: Locale;
+  pageLimit?: number;
+  pageSelection?: PageSelection;
+  evidenceId?: number;
+  preview?: boolean;
+};
 
 const definitions = import.meta.glob<Definition>('./templates/*/v*/definition.json', { eager: true, import: 'default' });
 const layouts = import.meta.glob<{ default: ComponentType<LayoutProps> }>('./templates/*/v*/Layout.tsx');

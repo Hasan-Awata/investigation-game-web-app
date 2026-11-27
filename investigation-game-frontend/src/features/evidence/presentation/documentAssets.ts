@@ -13,6 +13,13 @@ export function agencySeal(name: AgencySeal) {
   return assetUrl(`/assets/documents/agency-seals/${name}.svg`);
 }
 
+export function investigationsOfficeSeal(locale: Locale) {
+  return {
+    url: assetUrl(`/assets/documents/agency-seals/general-investigations-office-${locale}.svg`),
+    label: locale === 'ar' ? 'مكتب التحقيقات العام' : 'General Investigations Office',
+  };
+}
+
 export function documentAssetOptions(group: AssetGroup) {
   return Object.entries(assets[group]);
 }

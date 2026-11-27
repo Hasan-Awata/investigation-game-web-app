@@ -25,36 +25,40 @@ const traits = [
   'nationality', 'citizen', 'gender', 'race_ethnicity', 'height', 'weight', 'eye_color', 'hair_color',
 ];
 
-type Group = 'arrests' | 'notes';
-type Block = { content: ReactNode; group?: Group };
+type Block = { content: ReactNode; group?: 'arrests'; blank?: boolean };
+type Page = { start: number; end: number; note?: string };
 
-function splitNotes(text: string): string[] {
-  if (!text.trim()) return [];
-  const segments: string[] = [];
-  let segment: string[] = [];
+function splitFindingsNote(text: string): [string, string] {
+  if (!text.trim()) return ['', ''];
+  let end = 0;
   let lines = 1;
   let length = 0;
   for (const token of text.match(/[^\s]+|[^\S\n]+|\n/gu) ?? []) {
     const characters = Array.from(token);
-    let limit = segments.length ? 750 : 310;
-    const lineLimit = segments.length ? 16 : 8;
-    if (length && (length + characters.length > limit || (token === '\n' && lines >= lineLimit))) {
-      segments.push(segment.join(''));
-      segment = [];
-      length = 0;
-      lines = 1;
-      limit = 750;
-    }
-    while (characters.length > limit) {
-      segments.push(characters.splice(0, limit).join(''));
-      limit = 750;
-    }
-    segment.push(characters.join(''));
+    if (length && (length + characters.length > 310 || (token === '\n' && lines >= 8))) break;
+    end += characters.length > 310 ? characters.slice(0, 310).join('').length : token.length;
     length += characters.length;
     if (token === '\n') lines++;
   }
-  if (length) segments.push(segment.join(''));
-  return segments;
+  return [text.slice(0, end), text.slice(end)];
+}
+
+function fitNote(characters: string[], start: number, fits: (text: string) => boolean): number {
+  let limit = Math.min(start + 128, characters.length);
+  let end = start;
+  while (fits(characters.slice(start, limit).join(''))) {
+    end = limit;
+    if (end === characters.length) return end;
+    limit = Math.min(start + 2 * (end - start), characters.length);
+  }
+  while (limit - end > 1) {
+    const middle = Math.floor((limit + end) / 2);
+    if (fits(characters.slice(start, middle).join(''))) end = middle;
+    else limit = middle;
+  }
+  // Preserve whole words when the last line ends mid-word.
+  const breakAt = characters.slice(start, end).findLastIndex(character => /\s/u.test(character));
+  return breakAt > 0 && end - (start + breakAt) < 40 && !/\s/u.test(characters[end]) ? start + breakAt + 1 : end;
 }
 
 function ExhibitImage({ path, label, missing, style, resolved = false }: { path: string; label: string; missing: string; style?: React.CSSProperties; resolved?: boolean }) {
@@ -67,7 +71,8 @@ function ExhibitImage({ path, label, missing, style, resolved = false }: { path:
 export default function Layout({ values, locale, pageLimit, pageSelection }: LayoutProps) {
   const measureBody = useRef<HTMLDivElement>(null);
   const measureBlocks = useRef<HTMLDivElement>(null);
-  const [breaks, setBreaks] = useState<number[]>([]);
+  const noteProbe = useRef<HTMLParagraphElement>(null);
+  const [pagination, setPagination] = useState<{ pages: Page[]; hideBlanks: boolean }>();
   const tr = (en: string, ar: string) => locale === 'ar' ? ar : en;
   const label = (key: string) => fields.get(key)?.label[locale] ?? key;
   const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
@@ -83,7 +88,7 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
     <ExhibitImage key={value(key)} path={value(key)} label={label(key)} missing={missing} />
   );
   const rows = Array.isArray(values.arrests) ? values.arrests : [];
-  const [firstNote, ...remainingNotes] = splitNotes(value('notes'));
+  const [firstNote, remainingNotes] = splitFindingsNote(value('notes'));
   const recordId = value('record_id');
   const recordCharacters = Array.from(recordId);
   const useRecordBoxes = /^[A-Za-z0-9٠-٩۰-۹-]{0,12}$/u.test(recordId);
@@ -93,14 +98,13 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
   const renderNotes = (note?: string) => note
     ? <p className={styles.note} dir="auto">{note}</p>
     : <p className={styles.empty}>{tr('No notes recorded.', 'لا توجد ملاحظات مسجلة.')}</p>;
-  const groupHeading = (group: Group) => group === 'arrests'
-    ? <>
+  const arrestHeading = <>
         <h2 className={styles.sectionTitle}>{label('arrests')}</h2>
         <div className={styles.columnHead} role="row">
           {arrestColumns.map(column => <span key={column.key} role="columnheader">{column.label[locale]}</span>)}
         </div>
-      </>
-    : <h2 className={styles.sectionTitle}>{label('notes')}</h2>;
+      </>;
+  const notesHeading = <h2 className={styles.sectionTitle}>{label('notes')}</h2>;
 
   const blocks: Block[] = [
     { content:
@@ -158,6 +162,7 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
     }] : []),
     ...(rows.length < 5 ? [{
       group: 'arrests' as const,
+      blank: true,
       content: <div aria-hidden="true" className={styles.blankRows}>
         {Array.from({ length: 5 - Math.max(rows.length, 1) }, (_, index) => <div key={index} />)}
       </div>,
@@ -203,46 +208,85 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
         </section>
       </div>,
     },
-    ...remainingNotes.map(note => ({ group: 'notes' as const, content: renderNotes(note) })),
   ];
 
   useLayoutEffect(() => {
     const body = measureBody.current;
     const root = measureBlocks.current;
-    if (!body || !root) return;
+    const probe = noteProbe.current;
+    const notesSection = probe?.closest('section');
+    if (!body || !root || !probe || !notesSection) return;
     const measure = () => {
       const elements = Array.from(root.children) as HTMLElement[];
       // Folder previews can start at scale zero. Measure the layout before any viewer transform.
       const heightOf = (element: HTMLElement) => Number.parseFloat(getComputedStyle(element).height);
-      const headers = new Map(elements.slice(0, 2).map(element => [element.dataset.group, heightOf(element)]));
+      const arrestHeader = heightOf(elements[0]);
       const available = body.clientHeight;
       if (!available) return;
-      const next: number[] = [];
+      const blockElements = elements.slice(1);
+      const pages: Page[] = [];
+      let hideBlanks = false;
+      let start = 0;
       let used = 0;
-      let previous: string | undefined;
-      elements.slice(2).forEach((element, index) => {
-        const group = element.dataset.group;
-        const header = headers.get(group) ?? 0;
+      let inArrests = false;
+      blockElements.forEach((element, index) => {
+        const arrest = element.dataset.group === 'arrests';
+        const header = arrest ? arrestHeader : 0;
         const height = heightOf(element);
-        const required = height + (group === previous ? 0 : header);
+        const required = height + (inArrests ? 0 : header);
+        if (element.hasAttribute('data-blank')) {
+          const signoff = heightOf(blockElements[index + 1]);
+          const throughFindings = signoff + heightOf(blockElements[index + 2]);
+          const space = available - used;
+          if (required + signoff > space || (throughFindings <= space && required + throughFindings > space)) {
+            hideBlanks = true;
+            return;
+          }
+        }
         if (used && used + required > available) {
-          next.push(index);
+          pages.push({ start, end: index });
+          start = index;
           used = height + header;
         } else used += required;
-        previous = group;
+        inArrests = arrest;
       });
-      setBreaks(current => current.join() === next.join() ? current : next);
+      const lastBlock = blockElements.length;
+      pages.push({ start, end: lastBlock });
+      const characters = Array.from(remainingNotes);
+      let noteStart = 0;
+      while (noteStart < characters.length) {
+        // Measure the wrapped text and its heading together in the remaining page space.
+        const fitted = fitNote(characters, noteStart, text => {
+          probe.textContent = text;
+          return notesSection.offsetHeight <= available - used;
+        });
+        const noteEnd = !used && fitted === noteStart ? characters.length : fitted;
+        if (noteEnd > noteStart) pages[pages.length - 1].note = characters.slice(noteStart, noteEnd).join('');
+        noteStart = noteEnd;
+        if (noteStart < characters.length) {
+          pages.push({ start: lastBlock, end: lastBlock });
+          used = 0;
+        }
+      }
+      probe.textContent = '';
+      setPagination(current => current?.hideBlanks === hideBlanks && current.pages.length === pages.length &&
+        current.pages.every((page, index) => page.end === pages[index].end && page.note === pages[index].note)
+        ? current : { pages, hideBlanks });
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(body);
     for (const element of root.children) observer.observe(element);
-    return () => observer.disconnect();
-  }, [values, locale]);
+    document.fonts?.addEventListener('loadingdone', measure);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener('loadingdone', measure);
+    };
+  }, [values, locale, remainingNotes]);
 
-  const pageStarts = [0, ...breaks].slice(0, pageLimit);
-  const pageCount = pageStarts.length;
+  const pages = (pagination?.pages ?? [{ start: 0, end: blocks.length, note: remainingNotes }]).slice(0, pageLimit);
+  const pageCount = pages.length;
   const requestedIndex = pageSelection?.index;
   const selectedIndex = requestedIndex === undefined ? undefined : Math.min(requestedIndex, pageCount - 1);
   const stacked = pageSelection && requestedIndex === undefined;
@@ -250,16 +294,17 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
   useLayoutEffect(() => { onPageCountChange?.(pageCount); }, [onPageCountChange, pageCount]);
 
   const renderPage = (start: number, end: number | undefined) => {
-    const groups: { group?: Group; items: ReactNode[]; index: number }[] = [];
-    blocks.slice(start, end).forEach(({ group, content }, offset) => {
+    const groups: { group?: Block['group']; items: ReactNode[]; index: number }[] = [];
+    blocks.slice(start, end).forEach(({ group, content, blank }, offset) => {
+      if (blank && pagination?.hideBlanks) return;
       const previous = groups.at(-1);
       const item = <div className={styles.item} role={group === 'arrests' ? 'presentation' : undefined} key={offset}>{content}</div>;
       if (group && previous?.group === group) previous.items.push(item);
       else groups.push({ group, items: [item], index: offset });
     });
     return groups.map(({ group, items, index }) => group
-      ? <section className={styles[group]} key={index} role={group === 'arrests' ? 'table' : undefined} aria-label={label(group)}>
-          {groupHeading(group)}{items}
+      ? <section className={styles.arrests} key={index} role="table" aria-label={label(group)}>
+          {arrestHeading}{items}
         </section>
       : items[0]);
   };
@@ -268,20 +313,26 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
     <div className={styles.measure} aria-hidden="true" inert>
       <div className={styles.frame} ref={measureBody}>
         <div ref={measureBlocks}>
-          {(['arrests', 'notes'] as const).map(group => <div key={group} className={styles[group]} data-group={group}>
-            {groupHeading(group)}
-          </div>)}
-          {blocks.map(({ group, content }, index) => <div key={index} className={styles.item} data-group={group}>{content}</div>)}
+          <div className={styles.arrests}>{arrestHeading}</div>
+          {blocks.map(({ group, content, blank }, index) => (
+            <div key={index} className={styles.item} data-group={group} data-blank={blank ? '' : undefined}>{content}</div>
+          ))}
         </div>
+        <section className={styles.notes}>{notesHeading}<div className={styles.item}>
+          <p ref={noteProbe} className={styles.note} dir="auto" />
+        </div></section>
       </div>
     </div>
-    {pageStarts.map((start, index) => {
+    {pages.map(({ start, end, note }, index) => {
       if (selectedIndex !== undefined && index !== selectedIndex) return null;
       return (
-        <article className={styles.page} key={start}>
+        <article className={styles.page} key={index}>
           {index === 0 && <img className={styles.watermark} src={interiorSeal} alt="" draggable={false} />}
           {index > 0 && <div className={styles.continuation}>{definition.name[locale]} / <bdi>{value('reference') || value('subject')}</bdi></div>}
-          <div className={styles.frame}>{renderPage(start, breaks[index])}</div>
+          <div className={styles.frame}>
+            {renderPage(start, end)}
+            {note && <section className={styles.notes}>{notesHeading}<div className={styles.item}>{renderNotes(note)}</div></section>}
+          </div>
           <footer className={styles.footer}>
             <span>{new Intl.NumberFormat(locale).format(index + 1)}</span>
             <span>{tr('Cat. No.', 'رقم الفهرس')} <bdi>BC-024</bdi></span>

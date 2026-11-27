@@ -68,6 +68,56 @@ class DocumentBundleImagesTest extends TestCase
         return ['local' => ['1', true], 'provider' => ['0', false]];
     }
 
+    public function test_evidence_log_exhibit_photos_round_trip_across_pages(): void
+    {
+        $case = GameCase::create(['title' => 'Exhibit photos', 'story' => 'Story', 'XP_on_solve' => 100]);
+        $photos = [
+            'exhibit_1_photo' => base64_decode(self::IMAGE),
+            'exhibit_5_photo' => base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVQIHWP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
+        ];
+        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 1, 'values' => [
+            'exhibit_1_description' => 'Brass key',
+            'exhibit_2_description' => 'Matchbook',
+            'exhibit_3_description' => 'Film strip',
+            'exhibit_4_description' => 'Note',
+            'exhibit_5_description' => 'Pocket watch',
+        ]]];
+        $this->withHeaders(['Accept' => 'application/json'])->post('/api/admin/evidences', [
+            'case_id' => $case->id, 'title' => 'Evidence Log', 'evidence_type' => 'document',
+            'is_initial' => true, 'is_vital_for_conviction' => false, 'store_locally' => true,
+            'metadata' => $metadata,
+            'template_images' => array_map(fn ($bytes) => UploadedFile::fake()->createWithContent('exhibit.png', $bytes), $photos),
+        ])->assertCreated();
+
+        $export = app(CaseExportService::class)->export($case);
+        try {
+            $zip = new ZipArchive;
+            $this->assertTrue($zip->open($export));
+            try {
+                $manifest = json_decode($zip->getFromName('case.json'), true);
+                $values = $manifest['evidences'][0]['metadata']['template']['values'];
+                foreach ($photos as $key => $bytes) {
+                    $this->assertStringStartsWith('media/evidences/', $values[$key]);
+                    $this->assertSame($bytes, $zip->getFromName($values[$key]));
+                }
+            } finally {
+                $zip->close();
+            }
+
+            $case->update(['title' => 'Exhibit photos source']);
+            $imported = GameCase::findOrFail($this->importBundle($export)->assertCreated()->json('case_id'));
+            $evidence = $imported->evidences()->firstOrFail();
+            $this->assertTrue($evidence->is_initial);
+            foreach ($photos as $key => $bytes) {
+                $reference = $evidence->metadata['template']['values'][$key];
+                $this->assertStringStartsWith("/api/case-media/{$imported->id}/", $reference);
+                $this->assertSame($bytes, file_get_contents(app(MediaService::class)->localPath($reference)));
+            }
+        } finally {
+            unlink($export);
+        }
+    }
+
     #[DataProvider('metadataFormats')]
     public function test_document_images_round_trip_without_the_source_files(bool $encoded): void
     {

@@ -1,0 +1,266 @@
+.pages {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+
+.measurement {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.measurement .footer {
+  margin-block-start: 0;
+}
+
+.sheet {
+  --log-ink: #192b40;
+  --log-red: #883435;
+  --log-rule: #b4ab99;
+  --exhibit-photo-height: 64px;
+  box-sizing: border-box;
+  block-size: 1131px;
+  padding: 29px 29px 44px;
+  background: #f1ebdc var(--document-paper-grain);
+  color: var(--log-ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.frame {
+  box-sizing: border-box;
+  block-size: 100%;
+  border: 2px solid var(--log-ink);
+  outline: 1px solid var(--log-rule);
+  outline-offset: 3px;
+}
+
+.content {
+  display: flex;
+  box-sizing: border-box;
+  min-block-size: 100%;
+  flex-direction: column;
+  padding: 14px;
+  transform-origin: center top;
+}
+
+.header {
+  --masthead-inset: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 154px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 14px;
+  padding: 0 var(--masthead-inset) 9px;
+}
+
+.header dl {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.caseDetails {
+  display: grid;
+  grid-column: 1;
+  gap: 12px;
+  justify-items: start;
+}
+
+.formDetails {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  inline-size: min(100%, 135px);
+}
+
+.seal {
+  grid-column: 2;
+  grid-row: 1;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 320 / 245;
+}
+
+.header::after {
+  content: '';
+  grid-column: 1 / -1;
+  margin-block: 20px 18px;
+  margin-inline: calc(-1 * var(--masthead-inset));
+  border-block-start: 1px solid var(--log-rule);
+}
+
+.classification {
+  max-inline-size: min(184px, 100%);
+  border: 4px double var(--log-red);
+  padding: 1px 8px 3px;
+  color: var(--log-red);
+  font-size: 23px;
+  line-height: 1.1;
+  transform: rotate(-6deg);
+  transform-origin: center;
+}
+
+.classification:lang(ar) {
+  transform: rotate(6deg);
+}
+
+.classification bdi {
+  display: block;
+}
+
+.handling {
+  margin: 5px 0 0;
+  color: var(--log-red);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.exhibits {
+  inline-size: 100%;
+  margin-block-start: 9px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.description {
+  inline-size: 30%;
+}
+
+.exhibits :is(th, td) {
+  border: 1px solid var(--log-rule);
+  padding: 7px 9px;
+  text-align: start;
+  vertical-align: middle;
+}
+
+.exhibits thead th {
+  border-color: var(--log-ink);
+  padding-block: 5px;
+  background: var(--log-ink);
+  color: #fbf6e9;
+  font-size: 13px;
+}
+
+.exhibits td bdi {
+  display: block;
+  white-space: pre-line;
+  unicode-bidi: plaintext;
+  text-align: match-parent;
+}
+
+.exhibitName {
+  display: block;
+  text-align: match-parent;
+}
+
+.photo {
+  display: grid;
+  align-items: center;
+  block-size: var(--exhibit-photo-height);
+  margin-block-start: 5px;
+  font-weight: 400;
+}
+
+.photo img {
+  inline-size: 100%;
+  block-size: var(--exhibit-photo-height);
+  object-fit: contain;
+  object-position: left center;
+}
+
+.photo img:lang(ar) {
+  object-position: right center;
+}
+
+.exhibits .empty {
+  text-align: center;
+}
+
+.notes {
+  margin: 9px 2px 0;
+  font-size: 13px;
+  white-space: pre-line;
+}
+
+.footer {
+  display: flex;
+  margin-block-start: auto;
+  padding-block-start: 12px;
+}
+
+.signoff,
+.storage {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  margin: 0;
+  border: 1px solid var(--log-rule);
+  padding: 8px 10px;
+}
+
+.signoff + :is(.signoff, .storage) {
+  border-inline-start: 0;
+}
+
+.sheet dt {
+  font-weight: 700;
+}
+
+.sheet dd {
+  margin: 0;
+}
+
+.signoff div:first-child dd,
+.signoff div + div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.signoff div:first-child dd {
+  min-block-size: 25px;
+}
+
+.signoff div + div {
+  margin-block-start: 3px;
+  font-size: 13px;
+}
+
+.signature {
+  display: block;
+  inline-size: min(100%, 85px);
+  block-size: 26px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.signature:lang(ar) {
+  object-position: right center;
+}
+
+.storage {
+  display: grid;
+  place-items: center;
+  color: var(--log-red);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pageReference {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 9px 0 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.1;
+}

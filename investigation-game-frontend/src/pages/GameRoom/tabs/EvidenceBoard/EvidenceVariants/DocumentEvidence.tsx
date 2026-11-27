@@ -63,6 +63,7 @@ export default function DocumentEvidence({ evidence }: { evidence: DocEvidence }
             <ErrorBoundary key={evidence.updated_at} fallback={null}>
               <TemplateRenderer
                 template={template}
+                preview
                 pageLimit={MAX_PREVIEW_PAGES}
                 pageSelection={{ index, onPageCountChange: index === 0 ? setCount : ignorePageCount }}
               />

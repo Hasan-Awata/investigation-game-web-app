@@ -151,6 +151,28 @@ class AdminEvidenceValidationTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.arrests');
     }
 
+    public function test_evidence_log_saves_exhibit_details_and_requires_managed_photos(): void
+    {
+        $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];
+        $template = ['id' => 'evidence_log', 'version' => 1, 'values' => [
+            'case_number' => 'CASE-42',
+            'exhibit_2_description' => 'Brass key',
+            'exhibit_2_custody' => 'A. West',
+            'registration_signature' => 'signature_07',
+            'registration_date' => '2026-11-27',
+        ]];
+
+        $id = $this->postJson('/api/admin/evidences', [...$payload, 'metadata' => ['template' => $template]])
+            ->assertCreated()->json('evidence.id');
+        $this->assertSame($template, Evidence::findOrFail($id)->metadata['template']);
+
+        $withUnmanagedPhoto = $template;
+        $withUnmanagedPhoto['values']['exhibit_2_photo'] = 'https://example.test/unmanaged.png';
+        $this->putJson("/api/admin/evidences/{$id}", [...$payload, 'metadata' => ['template' => $withUnmanagedPhoto]])
+            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibit_2_photo');
+        $this->assertSame($template, Evidence::findOrFail($id)->metadata['template']);
+    }
+
     public function test_phone_records_save_as_document_and_validate_the_call_log(): void
     {
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];

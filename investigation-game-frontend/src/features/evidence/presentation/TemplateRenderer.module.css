@@ -11,6 +11,10 @@
 .paper > p { margin: 0; padding: 3rem; }
 .stackedPaper { background: transparent; }
 .stackedPaper > p { background: #eeeadf; }
+.tablePages { position: relative; }
+.stackedPaper .tablePages { display: grid; row-gap: 12px; }
+.tableMeasurement { position: absolute; inset: 0 0 auto; block-size: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.tableMeasurement > article { position: relative; }
 .loading::before { content: ''; display: inline-block; width: 1em; height: 1em; margin-inline-end: 0.6em; vertical-align: middle; border: 2px solid #9a9384; border-block-start-color: #26383c; border-radius: 50%; animation: reading 0.9s linear infinite; }
 @keyframes reading { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .loading::before { animation: none; } }

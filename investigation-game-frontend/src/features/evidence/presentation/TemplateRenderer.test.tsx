@@ -75,6 +75,77 @@ describe('paper evidence templates', () => {
     expect(screen.getByRole('status')).toHaveTextContent('تعذّر فتح هذا المستند.');
   });
 
+  it('renders the Evidence Log with localized seal, sparse exhibit photos and a signed footer', async () => {
+    expect(latestTemplates('document').find(entry => entry.id === 'evidence_log')?.version).toBe(1);
+    const onPageCountChange = vi.fn();
+    render(<TemplateRenderer pageSelection={{ index: 0, onPageCountChange }} template={{ id: 'evidence_log', version: 1, values: {
+      case_number: 'CASE-42',
+      form_number: 'GIO-EL-06',
+      exhibit_2_description: 'مفتاح نحاسي',
+      exhibit_2_reference: 'EX-02',
+      exhibit_2_photo: 'blob:exhibit-photo',
+      exhibit_2_custody: 'A. West',
+      registration_signature: 'signature_07',
+      registration_date: '2026-11-27',
+    } }} />);
+
+    const table = await screen.findByRole('table', { name: 'سجل الأدلة' });
+    expect(screen.queryByText('رقم النموذج')).not.toBeInTheDocument();
+    expect(screen.getByText('سجل الأدلة').closest('dt')?.nextElementSibling).toHaveTextContent('GIO-EL-06');
+    expect(table.closest('[lang]')).toHaveAttribute('dir', 'rtl');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(within(table).getByRole('rowheader')).toHaveTextContent('مفتاح نحاسي');
+    expect(within(table).queryByText('EX-02')).not.toBeInTheDocument();
+    expect(within(table).getByRole('img', { name: 'صورة المضبوطة 2' })).toHaveAttribute('src', 'blob:exhibit-photo');
+    expect(within(table).getByRole('cell', { name: 'A. West' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'مكتب التحقيقات العام' })).toHaveAttribute('src',
+      expect.stringContaining('/agency-seals/general-investigations-office-ar.svg'));
+    expect(screen.getByRole('img', { name: 'توقيع مسؤول التسجيل' })).toBeVisible();
+    expect(screen.getByText('2026-11-27')).toHaveAttribute('datetime', '2026-11-27');
+    expect(onPageCountChange).toHaveBeenCalledWith(1);
+  });
+
+  it('fits five exhibits when they have room, keeps the next sheet mounted, and caps the card preview', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const matches = (selector: string): boolean => this.matches(selector);
+      if (matches('article > div')) return new DOMRect(0, 0, 800, 710);
+      if (matches('header')) return new DOMRect(0, 16, 800, 70);
+      if (matches('tbody tr')) return new DOMRect(0, 92, 800, 120);
+      if (matches('table')) return new DOMRect(0, 80, 800, 732);
+      if (matches('footer')) return new DOMRect(0, 812, 800, 100);
+      return new DOMRect();
+    });
+    const onPageCountChange = vi.fn();
+    const template = { id: 'evidence_log', version: 1, values: {
+      exhibit_1_description: 'Brass key', exhibit_1_photo: 'blob:brass-key', exhibit_2_description: 'Matchbook',
+      exhibit_3_description: 'Film strip', exhibit_4_description: 'Note',
+      exhibit_5_description: 'Ribbon',
+      exhibit_6_description: 'Pocket watch', exhibit_6_photo: 'blob:pocket-watch',
+      authorized_by: 'R. Sinclair',
+    } };
+    const { rerender } = render(<TemplateRenderer template={template} pageSelection={{ onPageCountChange }} />);
+    await screen.findByRole('img', { name: 'صورة المضبوطة 6' });
+    expect(onPageCountChange).toHaveBeenLastCalledWith(2);
+    const [first, second] = screen.getAllByRole('article');
+    expect(within(first).getAllByRole('rowheader')).toHaveLength(5);
+    expect(within(first).queryByText('R. Sinclair')).not.toBeInTheDocument();
+    expect(within(second).getByRole('rowheader')).toHaveTextContent('Pocket watch');
+    expect(within(second).getByText('R. Sinclair')).toBeVisible();
+    const photo = within(second).getByRole('img', { name: 'صورة المضبوطة 6' });
+
+    rerender(<TemplateRenderer template={template} pageSelection={{ index: 1, onPageCountChange }} />);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.queryByRole('rowheader', { name: /Brass key/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'صورة المضبوطة 6' })).toBe(photo);
+
+    rerender(<TemplateRenderer template={template} pageLimit={1} preview />);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('rowheader', { name: 'Brass key' })).toBeVisible();
+    expect(screen.queryByRole('img', { name: 'صورة المضبوطة 1' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('rowheader', { name: 'Pocket watch' })).not.toBeInTheDocument();
+  });
+
   it('renders five Phone Records columns, legacy call data and a signed approval footer', async () => {
     expect(latestTemplates('document').find(entry => entry.id === 'phone_records')?.version).toBe(1);
     expect(latestTemplates('forensic').some(entry => entry.id === 'phone_records')).toBe(false);
@@ -105,11 +176,12 @@ describe('paper evidence templates', () => {
     expect(within(table).getByRole('cell', { name: 'SMS' })).toBeVisible();
     expect(within(table).getByRole('cell', { name: 'LOOP 0992-C' })).toBeVisible();
     expect(within(table).getByRole('cell', { name: '00:00:12' })).toBeVisible();
-    expect(screen.getByText('2026-10-01 03:07')).toBeVisible();
-    expect(screen.getByText('وزارة الاتصالات')).toBeVisible();
-    expect(screen.getByText('سري . للاستخدام الرسمي فقط')).toBeVisible();
-    expect(screen.getByText('CR-2026-0417')).toBeVisible();
-    expect(screen.getByText('ليلى منصور')).toBeVisible();
+    const sheet = within(table.closest('article')!);
+    expect(sheet.getByText('2026-10-01 03:07')).toBeVisible();
+    expect(sheet.getByText('وزارة الاتصالات')).toBeVisible();
+    expect(sheet.getByText('سري . للاستخدام الرسمي فقط')).toBeVisible();
+    expect(sheet.getByText('CR-2026-0417')).toBeVisible();
+    expect(sheet.getByText('ليلى منصور')).toBeVisible();
     expect(screen.queryByText('قارن الداخلي 3313 بسجلات الرحلات.')).not.toBeInTheDocument();
     expect(screen.queryByText(/EXCH-T4-0930/)).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'توقيع الاعتماد' })).toBeVisible();

@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
 import type { Definition } from '../../../../model';
 import type { LayoutProps } from '../../../catalog';
+import { TablePages } from '../../../TablePages';
 import { agencySeal, documentAsset, documentStamp } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
 import definition from './definition.json';
@@ -26,30 +26,10 @@ function amountWithoutCurrency(amount: string) {
   return numeric?.[1].trim() ?? amount;
 }
 
-export default function Layout({ values, locale, pageSelection }: LayoutProps) {
-  const sheetRef = useRef<HTMLElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+export default function Layout(layout: LayoutProps) {
+  const { values, locale } = layout;
   const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
   const transactions = Array.isArray(values.transactions) ? values.transactions : [];
-  const onPageCountChange = pageSelection?.onPageCountChange;
-  useLayoutEffect(() => { onPageCountChange?.(1); }, [onPageCountChange]);
-  useLayoutEffect(() => {
-    const sheet = sheetRef.current;
-    const content = contentRef.current;
-    if (!sheet || !content) return;
-
-    const fitToPaper = () => {
-      if (sheet.clientHeight && content.offsetHeight) {
-        setScale(Math.min(1, sheet.clientHeight / content.offsetHeight));
-      }
-    };
-    fitToPaper();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(fitToPaper);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [values, locale]);
 
   const headerLabel = value('classification').trim();
   const archiveLabel = !headerLabel || legacyHeaderLabels.has(headerLabel.toLowerCase()) ? copy[locale].archived : headerLabel;
@@ -78,9 +58,9 @@ export default function Layout({ values, locale, pageSelection }: LayoutProps) {
     );
   };
 
-  return (
-    <article className={styles.sheet} ref={sheetRef}>
-      <div className={styles.content} ref={contentRef} style={scale < 1 ? { transform: `scale(${scale})` } : undefined}>
+  return <TablePages layout={layout} rowCount={transactions.length}>{(start, end, finalPage) => (
+    <article className={styles.sheet}>
+      <div className={styles.content}>
         <header className={styles.header}>
           <img className={styles.seal} src={financeSeal}
             alt={locale === 'ar' ? 'وزارة المالية' : 'Ministry of Finance'} draggable={false} />
@@ -105,7 +85,7 @@ export default function Layout({ values, locale, pageSelection }: LayoutProps) {
             <th key={column.key} data-column={column.key} scope="col">{column.label[locale]}</th>
           ))}</tr></thead>
           <tbody>
-            {transactions.map((transaction, index) => (
+            {transactions.slice(start, end).map((transaction, index) => (
               <tr key={index}>
                 {columns.map(column => {
                   const content = transaction[column.key] ?? '';
@@ -124,7 +104,7 @@ export default function Layout({ values, locale, pageSelection }: LayoutProps) {
           </tbody>
         </table>
 
-        <footer className={styles.footer}>
+        {finalPage && <footer className={styles.footer}>
           <dl className={styles.signoff}>
             {signoffFields.map(detail)}
           </dl>
@@ -149,8 +129,8 @@ export default function Layout({ values, locale, pageSelection }: LayoutProps) {
               {barcode && <span className={styles.barcode} dir="ltr" aria-hidden="true">{barcode}</span>}
             </div>
           )}
-        </footer>
+        </footer>}
       </div>
     </article>
-  );
+  )}</TablePages>;
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Services\MediaService;
+use App\Support\EvidenceTemplateCatalog;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -14,12 +15,28 @@ final class CaseMediaController extends Controller
     {
         $reference = "/api/case-media/{$case->id}/{$asset}";
         $roomId = $request->query('room');
+        $evidenceId = $request->query('evidence');
         if ($roomId === null) {
+            abort_if($evidenceId !== null, 404);
             abort_unless($case->is_published && MediaService::privateReference($case->getRawOriginal('img_url'), $case->id) === $reference, 404);
         } else {
             abort_unless(is_string($roomId) && ctype_digit($roomId), 404);
             $room = GameRoom::query()->where('case_id', $case->id)->find($roomId);
             abort_unless($room?->isParticipant((int) $request->user()->id), 404);
+            if ($evidenceId !== null) {
+                abort_unless(is_string($evidenceId) && ctype_digit($evidenceId), 404);
+                $evidence = $room->unlockedEvidences()->where('evidences.case_id', $case->id)
+                    ->where('evidences.id', $evidenceId)
+                    ->first(['evidences.id', 'evidences.metadata']);
+                foreach (EvidenceTemplateCatalog::imagePaths($evidence?->metadata['template'] ?? null) as $image) {
+                    if (MediaService::privateReference($image, $case->id) === $reference) {
+                        return $this->serve($media, $reference);
+                    }
+                }
+
+                abort(404);
+            }
+
             $payload = $rooms->show($request, $room)->getData(true)['room'] ?? [];
             abort_unless($this->visibleInRoom($payload, $reference, $media), 404);
         }
@@ -84,6 +101,6 @@ final class CaseMediaController extends Controller
             'Content-Type' => $mime,
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
-        ]);
+        ])->setPrivate();
     }
 }

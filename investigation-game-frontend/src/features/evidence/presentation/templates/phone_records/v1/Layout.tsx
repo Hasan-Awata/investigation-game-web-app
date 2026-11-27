@@ -1,5 +1,5 @@
-import { useLayoutEffect } from 'react';
 import type { LayoutProps } from '../../../catalog';
+import { TablePages } from '../../../TablePages';
 import { agencySeal, documentAsset, documentStamp } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
 import definition from './definition.json';
@@ -22,18 +22,17 @@ function legacyDuration(seconds: string) {
     .map(part => String(part).padStart(2, '0')).join(':');
 }
 
-export default function Layout({ values, locale, pageSelection }: LayoutProps) {
+export default function Layout(layout: LayoutProps) {
+  const { values, locale } = layout;
   const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
   const label = (key: string) => labels.get(key)?.[locale];
   const calls = Array.isArray(values.calls) ? values.calls : [];
-  const onPageCountChange = pageSelection?.onPageCountChange;
-  useLayoutEffect(() => { onPageCountChange?.(1); }, [onPageCountChange]);
 
   const mainLine = value('main_line');
   const signature = documentAsset('signature', value('signature_asset'));
   const stamp = documentStamp('verified_evidence', locale);
 
-  return (
+  return <TablePages layout={layout} rowCount={calls.length}>{(start, end, finalPage) => (
     <article className={styles.sheet}>
       <header className={styles.letterhead}>
         <div>
@@ -59,7 +58,7 @@ export default function Layout({ values, locale, pageSelection }: LayoutProps) {
           <th scope="col" key={column.key}>{column.label[locale]}</th>
         ))}</tr></thead>
         <tbody>
-          {calls.map((call, index) => {
+          {calls.slice(start, end).map((call, index) => {
             // Older v1 records store the remote party, direction and raw seconds.
             const row: Record<string, string> = call.time && !call.date_time ? {
               date_time: [value('date'), call.time].filter(Boolean).join(' '),
@@ -76,7 +75,7 @@ export default function Layout({ values, locale, pageSelection }: LayoutProps) {
         </tbody>
       </table>
 
-      <footer className={styles.footer}>
+      {finalPage && <footer className={styles.footer}>
         <dl className={styles.approval}>
           <dt>{label('approved_by')}</dt>
           <dd>
@@ -90,7 +89,7 @@ export default function Layout({ values, locale, pageSelection }: LayoutProps) {
           <img src={stamp.url} alt={stamp.label[locale]} width={359} height={426} draggable={false} />
           <strong className={stampText.ink}>{copy[locale].release}</strong>
         </div>}
-      </footer>
+      </footer>}
     </article>
-  );
+  )}</TablePages>;
 }
