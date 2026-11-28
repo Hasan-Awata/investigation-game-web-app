@@ -32,7 +32,7 @@ export default function Layout(layout: LayoutProps) {
   const signature = documentAsset('signature', value('signature_asset'));
   const stamp = documentStamp('verified_evidence', locale);
 
-  return <TablePages layout={layout} rowCount={calls.length}>{(start, end, finalPage) => (
+  return <TablePages layout={layout} template={definition} rowCount={calls.length}>{(start, end, finalPage) => (
     <article className={styles.sheet}>
       <header className={styles.letterhead}>
         <div>

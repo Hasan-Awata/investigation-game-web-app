@@ -3,6 +3,9 @@ import { assetUrl } from '@/utils/assetUrl';
 import { agencySeal, documentAsset, documentStamp } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
 import type { LayoutProps } from '../../../catalog';
+import { DocumentPages } from '../../../DocumentPages';
+import { PaginationMeasurement } from '../../../DocumentPaper';
+import { createPagePlan } from '../../../pagePlan';
 import definition from './definition.json';
 import styles from './Layout.module.css';
 
@@ -27,6 +30,10 @@ const traits = [
 
 type Block = { content: ReactNode; group?: 'arrests'; blank?: boolean };
 type Page = { start: number; end: number; note?: string };
+type BackgroundPlan = { pages: Page[]; hideBlanks: boolean };
+const useBackgroundPlan = createPagePlan<BackgroundPlan>((a, b) =>
+  a.hideBlanks === b.hideBlanks && a.pages.length === b.pages.length &&
+  a.pages.every((page, index) => page.end === b.pages[index].end && page.note === b.pages[index].note));
 
 function splitFindingsNote(text: string): [string, string] {
   if (!text.trim()) return ['', ''];
@@ -68,11 +75,12 @@ function ExhibitImage({ path, label, missing, style, resolved = false }: { path:
   return <img src={url} alt={label} style={style} onError={() => setFailed(url)} draggable={false} />;
 }
 
-export default function Layout({ values, locale, pageLimit, pageSelection }: LayoutProps) {
+export default function Layout(layout: LayoutProps) {
+  const { values, locale, pageSelection } = layout;
   const measureBody = useRef<HTMLDivElement>(null);
   const measureBlocks = useRef<HTMLDivElement>(null);
   const noteProbe = useRef<HTMLParagraphElement>(null);
-  const [pagination, setPagination] = useState<{ pages: Page[]; hideBlanks: boolean }>();
+  const { plan, publish, measuring } = useBackgroundPlan(values, locale);
   const tr = (en: string, ar: string) => locale === 'ar' ? ar : en;
   const label = (key: string) => fields.get(key)?.label[locale] ?? key;
   const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
@@ -218,7 +226,6 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
     if (!body || !root || !probe || !notesSection) return;
     const measure = () => {
       const elements = Array.from(root.children) as HTMLElement[];
-      // Folder previews can start at scale zero. Measure the layout before any viewer transform.
       const heightOf = (element: HTMLElement) => Number.parseFloat(getComputedStyle(element).height);
       const arrestHeader = heightOf(elements[0]);
       const available = body.clientHeight;
@@ -269,9 +276,7 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
         }
       }
       probe.textContent = '';
-      setPagination(current => current?.hideBlanks === hideBlanks && current.pages.length === pages.length &&
-        current.pages.every((page, index) => page.end === pages[index].end && page.note === pages[index].note)
-        ? current : { pages, hideBlanks });
+      publish({ pages, hideBlanks });
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -283,20 +288,15 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
       observer.disconnect();
       document.fonts?.removeEventListener('loadingdone', measure);
     };
-  }, [values, locale, remainingNotes]);
+  }, [measuring, publish, remainingNotes]);
 
-  const pages = (pagination?.pages ?? [{ start: 0, end: blocks.length, note: remainingNotes }]).slice(0, pageLimit);
-  const pageCount = pages.length;
-  const requestedIndex = pageSelection?.index;
-  const selectedIndex = requestedIndex === undefined ? undefined : Math.min(requestedIndex, pageCount - 1);
-  const stacked = pageSelection && requestedIndex === undefined;
-  const onPageCountChange = pageSelection?.onPageCountChange;
-  useLayoutEffect(() => { onPageCountChange?.(pageCount); }, [onPageCountChange, pageCount]);
+  const pages = plan?.pages ?? [{ start: 0, end: blocks.length, note: remainingNotes }];
+  const stacked = pageSelection && pageSelection.index === undefined;
 
   const renderPage = (start: number, end: number | undefined) => {
     const groups: { group?: Block['group']; items: ReactNode[]; index: number }[] = [];
     blocks.slice(start, end).forEach(({ group, content, blank }, offset) => {
-      if (blank && pagination?.hideBlanks) return;
+      if (blank && plan?.hideBlanks) return;
       const previous = groups.at(-1);
       const item = <div className={styles.item} role={group === 'arrests' ? 'presentation' : undefined} key={offset}>{content}</div>;
       if (group && previous?.group === group) previous.items.push(item);
@@ -309,24 +309,29 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
       : items[0]);
   };
 
-  return <div className={stacked ? `${styles.report} ${styles.stackedReport}` : styles.report}>
-    <div className={styles.measure} aria-hidden="true" inert>
-      <div className={styles.frame} ref={measureBody}>
-        <div ref={measureBlocks}>
-          <div className={styles.arrests}>{arrestHeading}</div>
-          {blocks.map(({ group, content, blank }, index) => (
-            <div key={index} className={styles.item} data-group={group} data-blank={blank ? '' : undefined}>{content}</div>
-          ))}
+  return <>
+    {measuring && <PaginationMeasurement locale={locale}>
+      <div className={styles.report}>
+        <div className={styles.measure}>
+          <div className={styles.frame} ref={measureBody}>
+            <div ref={measureBlocks}>
+              <div className={styles.arrests}>{arrestHeading}</div>
+              {blocks.map(({ group, content, blank }, index) => (
+                <div key={index} className={styles.item} data-group={group} data-blank={blank ? '' : undefined}>{content}</div>
+              ))}
+            </div>
+            <section className={styles.notes}>{notesHeading}<div className={styles.item}>
+              <p ref={noteProbe} className={styles.note} dir="auto" />
+            </div></section>
+          </div>
         </div>
-        <section className={styles.notes}>{notesHeading}<div className={styles.item}>
-          <p ref={noteProbe} className={styles.note} dir="auto" />
-        </div></section>
       </div>
-    </div>
-    {pages.map(({ start, end, note }, index) => {
-      if (selectedIndex !== undefined && index !== selectedIndex) return null;
-      return (
-        <article className={styles.page} key={index}>
+    </PaginationMeasurement>}
+    <DocumentPages layout={layout} totalPages={pages.length}
+      className={stacked ? `${styles.report} ${styles.stackedReport}` : styles.report}>
+      {index => {
+        const { start, end, note } = pages[index];
+        return <article className={styles.page}>
           {index === 0 && <img className={styles.watermark} src={interiorSeal} alt="" draggable={false} />}
           {index > 0 && <div className={styles.continuation}>{definition.name[locale]} / <bdi>{value('reference') || value('subject')}</bdi></div>}
           <div className={styles.frame}>
@@ -338,9 +343,9 @@ export default function Layout({ values, locale, pageLimit, pageSelection }: Lay
             <span>{tr('Cat. No.', 'رقم الفهرس')} <bdi>BC-024</bdi></span>
             <span>{tr('Form', 'نموذج')} <bdi>RB 96-01</bdi></span>
           </footer>
-        </article>
-      );
-    })}
-  </div>;
+        </article>;
+      }}
+    </DocumentPages>
+  </>;
 }
 import { useCaseMedia } from '@/hooks/useCaseMedia';

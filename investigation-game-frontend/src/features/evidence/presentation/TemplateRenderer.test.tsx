@@ -100,7 +100,7 @@ describe('paper evidence templates', () => {
     expect(within(table).getByRole('img', { name: 'صورة المضبوطة 2' })).toHaveAttribute('src', 'blob:exhibit-photo');
     expect(within(table).getByRole('cell', { name: 'A. West' })).toBeVisible();
     expect(screen.getByRole('img', { name: 'مكتب التحقيقات العام' })).toHaveAttribute('src',
-      expect.stringContaining('/agency-seals/general-investigations-office-ar.svg'));
+      expect.stringContaining('/agency-seals/general-investigations-office-ar.svg?v=2'));
     expect(screen.getByRole('img', { name: 'توقيع مسؤول التسجيل' })).toBeVisible();
     expect(screen.getByText('2026-11-27')).toHaveAttribute('datetime', '2026-11-27');
     expect(onPageCountChange).toHaveBeenCalledWith(1);

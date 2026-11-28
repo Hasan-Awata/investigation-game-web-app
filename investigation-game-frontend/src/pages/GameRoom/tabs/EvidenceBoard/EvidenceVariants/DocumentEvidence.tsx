@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import ErrorBoundary from '@/components/ErrorBoundary';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Folder from '@/components/react-bits/Folder';
 import type { DocEvidence } from '@/types/evidence';
 import TemplateRenderer, { PAPER_HEIGHT, PAPER_WIDTH } from '@/features/evidence/presentation/TemplateRenderer';
@@ -7,12 +6,13 @@ import { readTemplate } from '@/features/evidence/presentation/catalog';
 import styles from './DocumentEvidence.module.css';
 
 const MAX_PREVIEW_PAGES = 3;
-const ignorePageCount = () => {};
-
 export default function DocumentEvidence({ evidence }: { evidence: DocEvidence }) {
-  const template = readTemplate(evidence.metadata);
+  return <TemplateRenderer key={evidence.updated_at} template={readTemplate(evidence.metadata)} preview
+    pageLimit={MAX_PREVIEW_PAGES} renderPages={pages => <PreviewFolder evidence={evidence} pages={pages} />} />;
+}
+
+function PreviewFolder({ evidence, pages }: { evidence: DocEvidence; pages: ReactNode[] }) {
   const firstPreview = useRef<HTMLDivElement>(null);
-  const [count, setCount] = useState(1);
   const [scale, setScale] = useState(0);
 
   useLayoutEffect(() => {
@@ -49,10 +49,10 @@ export default function DocumentEvidence({ evidence }: { evidence: DocEvidence }
         </div>
       }
     >
-      {Array.from({ length: count }, (_, index) => (
+      {pages.map((page, index) => (
         <div key={index} ref={index === 0 ? firstPreview : undefined} className={styles.preview} inert>
           <div
-            className={styles.slice}
+            className={styles.scaledPage}
             style={{
               width: PAPER_WIDTH,
               height: PAPER_HEIGHT,
@@ -60,14 +60,7 @@ export default function DocumentEvidence({ evidence }: { evidence: DocEvidence }
               '--preview-scale': scale,
             } as CSSProperties}
           >
-            <ErrorBoundary key={evidence.updated_at} fallback={null}>
-              <TemplateRenderer
-                template={template}
-                preview
-                pageLimit={MAX_PREVIEW_PAGES}
-                pageSelection={{ index, onPageCountChange: index === 0 ? setCount : ignorePageCount }}
-              />
-            </ErrorBoundary>
+            {page}
           </div>
         </div>
       ))}

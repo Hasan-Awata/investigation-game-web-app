@@ -42,7 +42,7 @@
   pointer-events: none;
 }
 
-.slice {
+.scaledPage {
   position: absolute;
   top: 0;
   left: 0;
@@ -51,9 +51,7 @@
   transform-origin: top left;
 }
 
-@supports (zoom: 1) {
-  .slice {
-    zoom: var(--preview-scale);
-    transform: none;
-  }
+.scaledPage > * {
+  /* Smooth fine print and rules before shrinking the paper to folder size. */
+  filter: blur(2px);
 }

@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from 'react';
+import { lazy, type ComponentType, type ReactNode } from 'react';
 import type { Definition, Locale, Template, Values } from '../model';
 export type PageSelection = {
   index?: number;
@@ -9,12 +9,14 @@ export type LayoutProps = {
   locale: Locale;
   pageLimit?: number;
   pageSelection?: PageSelection;
+  renderPages?: (pages: ReactNode[]) => ReactNode;
   evidenceId?: number;
   preview?: boolean;
 };
 
 const definitions = import.meta.glob<Definition>('./templates/*/v*/definition.json', { eager: true, import: 'default' });
 const layouts = import.meta.glob<{ default: ComponentType<LayoutProps> }>('./templates/*/v*/Layout.tsx');
+const emptyValues: Values = {};
 const catalog = Object.entries(definitions).map(([path, definition]) => ({
   ...definition,
   Layout: lazy(layouts[path.replace('definition.json', 'Layout.tsx')]),
@@ -32,7 +34,7 @@ export function readTemplate(metadata: unknown): Template | undefined {
     !entry.values || typeof entry.values !== 'object') return;
   // Laravel's array cast serializes an empty field map as an empty JSON array.
   if (Array.isArray(entry.values)) {
-    if (entry.values.length === 0) return { id: entry.id, version: entry.version, values: {} };
+    if (entry.values.length === 0) return { id: entry.id, version: entry.version, values: emptyValues };
     return;
   }
   return { id: entry.id, version: entry.version, values: entry.values as Values };

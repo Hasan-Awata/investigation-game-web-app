@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useCaseMediaState } from '@/hooks/useCaseMedia';
 import { assetUrl } from '@/utils/assetUrl';
 import type { LayoutProps } from '../../../catalog';
+import { DocumentPages } from '../../../DocumentPages';
+import { PaginationMeasurement } from '../../../DocumentPaper';
+import { createPagePlan } from '../../../pagePlan';
 import { paginateRows } from '../../../paginateRows';
 import { documentAsset, investigationsOfficeSeal } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
@@ -11,6 +14,7 @@ import styles from './Layout.module.css';
 
 const labels = new Map(definition.fields.map(field => [field.key, field.label]));
 const exhibitNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
+const useExhibitPlan = createPagePlan<number[]>((a, b) => a.join() === b.join());
 type Exhibit = { number: number; description: string; photo: string; details: string[] };
 const signoffs = [
   { name: 'registered_by', signature: 'registration_signature', date: 'registration_date' },
@@ -50,9 +54,9 @@ function ExhibitPhoto({ path, label, text, evidenceId }: {
   );
 }
 
-export default function Layout({ values, locale, pageLimit, pageSelection, evidenceId, preview }: LayoutProps) {
+export default function Layout(layout: LayoutProps) {
+  const { values, locale, evidenceId, preview } = layout;
   const measurement = useRef<HTMLDivElement>(null);
-  const [measured, setMeasured] = useState<{ values: LayoutProps['values']; locale: LayoutProps['locale']; ends: number[] }>();
   const value = (key: string) => typeof values[key] === 'string' ? values[key].trim() : '';
   const exhibits: Exhibit[] = exhibitNumbers.map(number => {
     const key = `exhibit_${number}_`;
@@ -63,6 +67,7 @@ export default function Layout({ values, locale, pageLimit, pageSelection, evide
       details: ['collected', 'location', 'condition', 'custody'].map(field => value(key + field)),
     };
   }).filter(exhibit => exhibit.description || exhibit.photo || exhibit.details.some(Boolean));
+  const { plan, publish, measuring } = useExhibitPlan(values, locale, exhibits.length > 1);
 
   useLayoutEffect(() => {
     const sheet = measurement.current;
@@ -81,38 +86,31 @@ export default function Layout({ values, locale, pageLimit, pageSelection, evide
       const inset = header.getBoundingClientRect().top - frameBox.top;
       const available = frameBox.bottom - inset - rows[0].getBoundingClientRect().top - 1;
       const signoffHeight = footer.getBoundingClientRect().bottom - tableBox.bottom;
-      const ends = paginateRows(rowHeights, available, signoffHeight);
-      setMeasured(current => current?.values === values && current.locale === locale && current.ends.join() === ends.join()
-        ? current : { values, locale, ends });
+      publish(paginateRows(rowHeights, available, signoffHeight));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     [frame, header, table, footer, ...rows].forEach(element => observer.observe(element));
     return () => observer.disconnect();
-  }, [values, locale]);
+  }, [measuring, publish]);
 
-  const measuredEnds = measured?.values === values && measured.locale === locale ? measured.ends : undefined;
-  const ends = measuredEnds ?? [exhibits.length];
-  const suppressPhotos = preview || (exhibits.length > 1 && !measuredEnds);
+  const ends = plan ?? [exhibits.length];
+  const suppressPhotos = preview || (exhibits.length > 1 && !plan);
   const totalPages = ends.length;
-  const pageCount = Math.min(totalPages, pageLimit ?? totalPages);
-  const requested = pageSelection?.index;
-  const selected = requested === undefined ? undefined : Math.min(requested, pageCount - 1);
-  const onPageCountChange = pageSelection?.onPageCountChange;
-  useLayoutEffect(() => { onPageCountChange?.(pageCount); }, [onPageCountChange, pageCount]);
 
-  return <div className={styles.pages}>
-    {exhibits.length > 1 && <div ref={measurement} className={styles.measurement} aria-hidden="true" inert>
-      <EvidenceLogPage values={values} locale={locale} exhibits={exhibits} index={0} totalPages={1} measurement suppressPhotos />
-    </div>}
-    {Array.from({ length: pageCount }, (_, index) => {
-      if (preview && selected !== undefined && index !== selected) return null;
-      return <EvidenceLogPage key={index} values={values} locale={locale}
+  return <>
+    {measuring && <PaginationMeasurement locale={locale}>
+      <div ref={measurement} className={styles.measurement}>
+        <EvidenceLogPage values={values} locale={locale} exhibits={exhibits} index={0} totalPages={1} measurement suppressPhotos />
+      </div>
+    </PaginationMeasurement>}
+    <DocumentPages layout={layout} totalPages={totalPages} className={styles.pages} keepMounted={!preview}>
+      {(index, hidden) => <EvidenceLogPage values={values} locale={locale}
         exhibits={exhibits.slice(ends[index - 1] ?? 0, ends[index])} index={index} totalPages={totalPages}
-        evidenceId={evidenceId} suppressPhotos={suppressPhotos} hidden={selected !== undefined && index !== selected} />;
-    })}
-  </div>;
+        evidenceId={evidenceId} suppressPhotos={suppressPhotos} hidden={hidden} />}
+    </DocumentPages>
+  </>;
 }
 
 function EvidenceLogPage({ values, locale, exhibits, index, totalPages, hidden, measurement, suppressPhotos, evidenceId }:

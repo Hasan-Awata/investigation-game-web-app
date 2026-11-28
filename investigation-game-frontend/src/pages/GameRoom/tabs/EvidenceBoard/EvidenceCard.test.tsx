@@ -1,8 +1,10 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DndContext } from '@dnd-kit/core';
 import i18n from '@/i18n';
-import type { Evidence } from '@/types/evidence';
+import type { DocEvidence, Evidence } from '@/types/evidence';
+import type { Template } from '@/features/evidence/model';
+import TemplateRenderer from '@/features/evidence/presentation/TemplateRenderer';
 import EvidenceCard, { EvidenceCardOverlay } from './EvidenceCard';
 
 const evidence = {
@@ -61,8 +63,8 @@ describe('Evidence cards', () => {
     );
 
     const folder = screen.getByRole('button', { name: documentEvidence.title });
-    const cover = within(folder).getByText('Collected at the scene');
     const [preview] = await within(folder).findAllByText('Evidence inventory');
+    const cover = within(folder).getByText('Collected at the scene');
     expect(folder.querySelector('.folder-root')).not.toHaveAttribute('data-draggable');
     expect(screen.getAllByRole('button')).toHaveLength(1);
 
@@ -80,6 +82,52 @@ describe('Evidence cards', () => {
       active: expect.objectContaining({ id: documentEvidence.id }),
     }));
     fireEvent.pointerUp(cover);
+  });
+
+  it.each([1, 2, 3, 5])('mirrors the first three viewer pages of a %i-page document', async total => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const matches = (selector: string): boolean => this.matches(selector);
+      if (matches('article > div')) return new DOMRect(0, 0, 800, 225);
+      if (matches('header')) return new DOMRect(0, 16, 800, 70);
+      if (matches('tbody tr')) return new DOMRect(0, 90, 800, 80);
+      if (matches('table')) return new DOMRect(0, 80, 800, total * 80 + 10);
+      if (matches('footer')) return new DOMRect(0, 90 + total * 80, 800, 20);
+      return new DOMRect();
+    });
+    const template: Template = {
+      id: 'evidence_log',
+      version: 1,
+      values: Object.fromEntries(Array.from({ length: total }, (_, index) =>
+        [`exhibit_${index + 1}_description`, `Exhibit ${index + 1}`])),
+    };
+    const documentEvidence: DocEvidence = {
+      ...evidence, title: 'Evidence folder', evidence_type: 'document', metadata: { template },
+    };
+    const onPageCountChange = vi.fn();
+    const surfaces = (showCard: boolean) => <>
+      {showCard && <DndContext><EvidenceCard evidence={documentEvidence} isNew={false} onInspect={vi.fn()} /></DndContext>}
+      <div data-testid="viewer"><TemplateRenderer template={template} pageSelection={{ onPageCountChange }} /></div>
+    </>;
+    const { rerender } = render(surfaces(true));
+    const folder = screen.getByRole('button', { name: 'Evidence folder' });
+    const viewer = screen.getByTestId('viewer');
+    const previewCount = Math.min(3, total);
+    const probes = () => document.body.querySelectorAll('[aria-hidden="true"][inert] > div[lang] article');
+    await waitFor(() => expect(viewer.querySelectorAll('article')).toHaveLength(total));
+    const sheets = folder.querySelectorAll('[data-folder-item]');
+    expect(sheets).toHaveLength(previewCount);
+    expect(onPageCountChange).toHaveBeenLastCalledWith(total);
+    expect(probes()).toHaveLength(total > 1 ? 1 : 0);
+    const fullPages = viewer.querySelectorAll('article');
+    Array.from(sheets).forEach((sheet, index) => {
+      expect(sheet.querySelector('tbody')?.textContent).toBe(fullPages[index].querySelector('tbody')?.textContent);
+      expect(sheet.querySelector('tbody')?.textContent).toContain(`Exhibit ${index + 1}`);
+    });
+
+    rerender(surfaces(false));
+    expect(viewer.querySelectorAll('article')).toHaveLength(total);
+    expect(probes()).toHaveLength(total > 1 ? 1 : 0);
   });
 
   it('keeps the folder usable when a saved template version is unavailable', () => {

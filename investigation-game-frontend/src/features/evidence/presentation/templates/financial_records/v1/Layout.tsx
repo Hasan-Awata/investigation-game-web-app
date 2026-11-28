@@ -58,7 +58,7 @@ export default function Layout(layout: LayoutProps) {
     );
   };
 
-  return <TablePages layout={layout} rowCount={transactions.length}>{(start, end, finalPage) => (
+  return <TablePages layout={layout} template={definition} rowCount={transactions.length}>{(start, end, finalPage) => (
     <article className={styles.sheet}>
       <div className={styles.content}>
         <header className={styles.header}>

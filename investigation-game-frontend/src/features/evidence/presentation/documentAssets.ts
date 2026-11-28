@@ -15,7 +15,7 @@ export function agencySeal(name: AgencySeal) {
 
 export function investigationsOfficeSeal(locale: Locale) {
   return {
-    url: assetUrl(`/assets/documents/agency-seals/general-investigations-office-${locale}.svg`),
+    url: assetUrl(`/assets/documents/agency-seals/general-investigations-office-${locale}.svg?v=2`),
     label: locale === 'ar' ? 'مكتب التحقيقات العام' : 'General Investigations Office',
   };
 }

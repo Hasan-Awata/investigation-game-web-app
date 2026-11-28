@@ -41,14 +41,6 @@
 .frame { position: relative; block-size: 100%; }
 .item, .arrests, .notes { box-sizing: border-box; display: flow-root; }
 
-.measure {
-  position: absolute;
-  inset: 0 0 auto;
-  overflow: hidden;
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .header {
   position: relative;
   display: grid;
