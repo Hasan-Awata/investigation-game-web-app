@@ -121,6 +121,14 @@ Apply `2026_11_01_000001_create_room_restarts_table` with the normal release mig
 
 Restart abandons a solo attempt without adding a case verdict or XP penalty. Its empty old room receives the existing terminal `failed` storage status and remains subject to seven-day terminal retention. In shared rooms, only the requester leaves; host migration and remaining players' progression continue normally. Existing verdict history and replay reward reductions are preserved. Old queue deliveries remain scoped to their original group/room and are checked against current status and deadlines. Routine refresh/pagehide still uses the separate resumption behavior. No database reset or content import is required for this fix.
 
+### Payment Telegram delivery
+
+Apply the payment migrations before starting the API, worker, and scheduler on the release. Set `PAYMENTS_TELEGRAM_BOT_TOKEN` as a runtime secret, `PAYMENTS_TELEGRAM_CHAT_ID` to the operator's positive numeric user ID in the bot's private chat, and `PAYMENTS_TELEGRAM_FRONTEND_ORIGIN` to the HTTPS frontend origin. Start the chat with the dedicated bot and verify the destination with synthetic data. Keep these settings separate from the sales flag and configure them consistently on the API and worker.
+
+Use an asynchronous queue and a shared cache with atomic locks across API and worker instances. Run the Laravel worker and run `php artisan schedule:run` every minute. Keep queue visibility or `retry_after` above the notification job's 25-second timeout. The scheduler scans for undelivered revisions, including interrupted attempts and orders with proof that predate the migration. Exclude bot HTTP URLs and bodies from request tracing, monitoring, and proxy logs.
+
+Use **Telegram delivery** in the admin payment queue. A failure can be retried after the cause is fixed. For an uncertain initial send, search the configured private chat by order reference. If the message exists, verify the reference and link its numeric message ID. With a dedicated bot that has no other update consumer, an operator can reply to the message and obtain the original ID from the reply's `reply_to_message.message_id` in Telegram's update tooling. Keep that tooling and its credentials private. Confirm absence only after checking the configured chat. The worker will use the saved message ID for edits. Financial review and refund recording remain available through admin during delivery outages.
+
 ### Delayed interrogation recovery and worker operation
 
 Use an asynchronous queue for interrogations. The inspected local configuration uses MySQL, `QUEUE_CONNECTION=database`, and `BROADCAST_CONNECTION=reverb`; production settings have not been verified. A synchronous or null queue cannot provide the five-second delayed progression contract. HTTP room reads never process answers.

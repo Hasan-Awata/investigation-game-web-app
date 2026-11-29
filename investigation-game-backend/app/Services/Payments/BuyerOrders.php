@@ -101,6 +101,9 @@ final class BuyerOrders
             DB::table('purchase_history')->insert(['actor_id' => $buyer->id, 'order_id' => $id, 'action' => $action,
                 'request_id' => $key, 'claim_id' => $claimId, 'claim_version' => $version, 'recorded_at' => $now,
                 'player_message' => $input['message'] ?? null, 'internal_details' => json_encode(['intent' => $intent, 'previous' => $claim], JSON_THROW_ON_ERROR)]);
+            if ($number !== null) {
+                PaymentNotifications::advance($id);
+            }
         });
     }
 }

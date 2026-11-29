@@ -3,12 +3,13 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  decidePayment, PaymentError, previewPayment, readPayment, readPaymentQueue, recordReturn, replyToBuyer,
+  decidePayment, PaymentError, previewPayment, readPayment, readPaymentQueue, recordReturn, recoverTelegram, replyToBuyer,
   type PaymentClaim, type PaymentOrder, type PaymentPreview, type PaymentView, type RefundRecord, type ReviewEvidence,
+  type TelegramDeliveryStatus, type TelegramRecoveryAction,
 } from '@/services/adminPayments';
 import styles from './AdminPayments.module.css';
 
-const views: PaymentView[] = ['pending', 'refunds', 'settled'];
+const views: PaymentView[] = ['pending', 'refunds', 'settled', 'telegram'];
 const queryKey = ['adminPayments'];
 
 function useLabels() {
@@ -68,6 +69,14 @@ function Queue() {
         <Link to={item.order_id + (detail.size ? '?' + detail : '')}>{item.title} <bdi dir="ltr">{item.reference}</bdi></Link>
         <Money amount={item.remaining ?? item.amount} currency={item.currency ?? 'USD'} />
         {view === 'pending' && item.due_at && <span>{label(item.overdue ? 'overdue' : 'deadline')} {time(item.due_at)}</span>}
+        {view === 'telegram' && <div>
+          <span>{label('telegramState.' + item.telegram.state)}</span>
+          {item.telegram.failure && <div>{label('telegramFailure.' + item.telegram.failure)}</div>}
+          {item.telegram.last_attempt && <div>{label('telegramLastAttempt')} {time(item.telegram.last_attempt)}</div>}
+          {item.telegram.actions.length > 0 && <div>
+            {item.telegram.actions.map(action => label('telegramAction.' + action)).join(' · ')}
+          </div>}
+        </div>}
       </li>;
     })}</ul>
     {query.hasNextPage && <button type="button" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>{label('more')}</button>}
@@ -280,7 +289,7 @@ function RefundForm({ order, claim, refresh, disabled }: {
     const amount = String(form.get('amount'));
     const outgoing_number = String(form.get('number'));
     if (!transfer) return;
-    const draft = { amount, currency: transfer.currency, outgoing_number };
+    const draft = { amount, currency: transfer.currency, outgoing_number, expected_version: claim.version };
     setRecord({ ...draft, idempotency_key: command.requestId(draft) });
     requestAnimationFrame(() => confirm.current?.focus());
   }
@@ -354,6 +363,59 @@ function Reply({ order, refresh, disabled }: { order: string; refresh: Refresh; 
   </section>;
 }
 
+function TelegramRecovery({ order, delivery, refresh, disabled }: {
+  order: string; delivery: TelegramDeliveryStatus; refresh: Refresh; disabled: boolean;
+}) {
+  const { label, time } = useLabels();
+  const command = useCommand(refresh);
+  const [selection, setSelection] = useState<{ action: TelegramRecoveryAction; version: number } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const action = selection?.version === delivery.version && delivery.actions.includes(selection.action) ? selection.action : null;
+  const fields: [string, ReactNode][] = [[label('telegramStatus'), label('telegramState.' + delivery.state)]];
+  if (delivery.last_attempt) fields.push([label('telegramLastAttempt'), time(delivery.last_attempt)]);
+  if (delivery.failure) fields.push([label('telegramReason'), label('telegramFailure.' + delivery.failure)]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!action || disabled) return;
+    const message = String(new FormData(event.currentTarget).get('message_id') ?? '');
+    void command.run(async () => {
+      await recoverTelegram(order, action, delivery.version, message);
+      setSelection(null);
+      setSaved(true);
+      await refresh();
+    });
+  }
+
+  return <section aria-labelledby="telegram-delivery">
+    <h2 id="telegram-delivery">{label('telegram')}</h2>
+    <Facts fields={fields} />
+    {delivery.actions.length > 0 && <div className={styles.actions}>
+      {delivery.actions.map(item => <button key={item} type="button" aria-pressed={item === action}
+        disabled={disabled || command.busy} onClick={() => { setSelection({ action: item, version: delivery.version }); setSaved(false); }}>
+        {label('telegramAction.' + item)}
+      </button>)}
+    </div>}
+    {action && <form key={action} onSubmit={submit}>
+      <fieldset className={styles.form} disabled={disabled || command.busy}>
+        <legend>{label('telegramAction.' + action)}</legend>
+        {action === 'reconcile' && <label>{label('telegramMessageId')}
+          <input name="message_id" dir="ltr" inputMode="numeric" required pattern="[1-9][0-9]{0,9}" />
+        </label>}
+        {action !== 'retry' && <label className={styles.check}>
+          <input type="checkbox" required /> {label('telegramConfirm.' + action)}
+        </label>}
+        <div className={styles.actions}>
+          <button type="submit">{label('telegramConfirmAction')}</button>
+          <button type="button" onClick={() => setSelection(null)}>{label('cancel')}</button>
+        </div>
+      </fieldset>
+    </form>}
+    {saved && <p role="status">{label('telegramQueued')}</p>}
+    {command.error && <Feedback error={command.error} />}
+  </section>;
+}
+
 function SelectedClaim({ order, claim, mode, setMode, refresh, disabled }: {
   order: PaymentOrder; claim: PaymentClaim; mode: string | null; setMode: (action: string) => void; refresh: Refresh; disabled: boolean;
 }) {
@@ -391,7 +453,8 @@ function Detail({ orderId }: { orderId: string }) {
   const selected = params.get('claim');
   const before = params.get('before');
   const beforeHistory = params.get('before_history');
-  const mode = params.get('action');
+  const requestedMode = params.get('action');
+  const expectedVersion = params.get('version');
   const query = useQuery({
     queryKey: [...queryKey, 'detail', orderId, selected, before, beforeHistory],
     gcTime: 0, retry: false, refetchOnWindowFocus: true,
@@ -406,11 +469,13 @@ function Detail({ orderId }: { orderId: string }) {
 
   const refresh: Refresh = async (conflicted = false) => {
     setConflict(conflicted);
+    if (conflicted && expectedVersion !== null) updateParam('action', null);
     await cache.invalidateQueries({ queryKey });
   };
   function updateParam(name: string, value: string | number | null) {
     const next = new URLSearchParams(params);
     if (name === 'claim') next.delete('action');
+    if (name === 'claim' || name === 'action') next.delete('version');
     if (value === null) next.delete(name);
     else next.set(name, String(value));
     setParams(next);
@@ -418,6 +483,9 @@ function Detail({ orderId }: { orderId: string }) {
 
   const order = query.data;
   const claim = order?.claims.find(item => String(item.id) === selected) ?? order?.claims[0];
+  const staleLink = !!claim && expectedVersion !== null &&
+    (selected !== String(claim.id) || expectedVersion !== String(claim.version));
+  const mode = staleLink ? null : requestedMode;
 
   return <>
     <Link to="/admin/payments">{label('title')}</Link>
@@ -434,6 +502,7 @@ function Detail({ orderId }: { orderId: string }) {
         [label('ownership'), label(order.owned ? 'allowed' : 'locked')],
       ]} />
       <h2>{label('claims')}</h2>
+      {staleLink && <p role="alert">{label('staleTelegramLink')}</p>}
       {claim ? <>
         <label>{label('selectedClaim')} <select value={claim.id} onChange={event => updateParam('claim', event.target.value)}>
           {order.claims.map(item => <option key={item.id} value={item.id}>{item.submitted_number} · {label(item.state)}</option>)}
@@ -445,6 +514,7 @@ function Detail({ orderId }: { orderId: string }) {
         {before && <button type="button" onClick={() => updateParam('before', null)}>{label('latestClaims')}</button>}
         {order.next_before && <button type="button" onClick={() => updateParam('before', order.next_before)}>{label('olderClaims')}</button>}
       </div>
+      <TelegramRecovery order={orderId} delivery={order.telegram} refresh={refresh} disabled={query.isFetching || query.isError} />
       <Reply order={orderId} refresh={refresh} disabled={query.isFetching || query.isError} />
       <section>
         <h2>{label('history')}</h2>

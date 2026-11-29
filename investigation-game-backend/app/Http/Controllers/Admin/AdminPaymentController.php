@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\Payments\OperatorPaymentProjection;
 use App\Services\Payments\PaymentReview;
+use App\Services\Payments\TelegramDelivery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Cursor;
@@ -19,7 +20,7 @@ final class AdminPaymentController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $input = $request->validate(['view' => 'sometimes|in:pending,refunds,settled', 'cursor' => 'sometimes|required|string|max:512']);
+        $input = $request->validate(['view' => 'sometimes|in:pending,refunds,settled,telegram', 'cursor' => 'sometimes|required|string|max:512']);
         $view = $input['view'] ?? 'pending';
 
         return response()->json($this->projection->queue($view, $this->cursor($view, $input['cursor'] ?? null)));
@@ -33,7 +34,7 @@ final class AdminPaymentController extends Controller
         $json = base64_decode(strtr($encoded, '-_', '+/'), true);
         $position = $json === false ? null : json_decode($json, true);
         $valid = is_array($position) && ($position['_pointsToNextItems'] ?? null) === true && match ($view) {
-            'settled' => is_string($position['order_id'] ?? null) && Str::isUlid($position['order_id']),
+            'settled', 'telegram' => is_string($position['order_id'] ?? null) && Str::isUlid($position['order_id']),
             'refunds' => is_int($position['claim_id'] ?? null) && $position['claim_id'] > 0,
             default => is_int($position['claim_id'] ?? null) && $position['claim_id'] > 0
                 && is_string($position['due_at'] ?? null) && preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $position['due_at']),
@@ -111,8 +112,21 @@ final class AdminPaymentController extends Controller
             'currency' => ['required', 'string', 'regex:/\A[A-Z]{3}\z/'],
             'outgoing_number' => 'required|string|max:255',
             'idempotency_key' => 'required|uuid',
+            'expected_version' => 'sometimes|integer|min:1',
         ]);
 
         return response()->json($this->review->refund($request->user(), $order, $claim, $input));
+    }
+
+    public function telegram(Request $request, string $order, string $action, TelegramDelivery $delivery): JsonResponse
+    {
+        $input = $request->validate([
+            'expected_version' => 'required|integer|min:1',
+            'message_id' => $action === 'reconcile' ? ['required', 'string', 'regex:/\A[1-9][0-9]{0,9}\z/'] : 'prohibited',
+            'confirmed' => $action === 'retry' ? 'prohibited' : 'required|accepted',
+        ]);
+        $delivery->recover($request->user(), $order, $action, (int) $input['expected_version'], $input['message_id'] ?? null);
+
+        return response()->json(['saved' => true]);
     }
 }

@@ -14,15 +14,23 @@ const claim = object({
 });
 const observation = object({ receiver_id: string, number: string, amount, currency: string, reference: nullable(string), transferred_at: date });
 const history = object({ id, action: string, claim_id: nullable(id), player_message: nullable(string), recorded_at: date, observation: nullable(observation) });
+const recoveryAction = oneOf('retry', 'reconcile', 'resend');
+const telegram = object({
+  state: oneOf('idle', 'pending', 'failed', 'uncertain'),
+  last_attempt: nullable(date), version: id, actions: list(recoveryAction),
+  failure: nullable(oneOf('configuration', 'rejected', 'interrupted', 'rate_limited', 'response_lost', 'message_missing')),
+});
 const order = object({
   id: string, title: string, reference: string, provider: string, receiver_id: string, receiver_version: string,
   amount, current_price: nullable(amount), issued_at: date, expires_at: date, owned: boolean,
   claims: list(claim), next_before: nullable(id), history: list(history), next_history_before: nullable(id),
+  telegram,
 });
 const queue = object({
   items: list(object({
     order_id: string, claim_id: nullable(id), reference: string, title: string, amount,
     due_at: nullable(date), overdue: boolean, remaining: nullable(amount), currency: nullable(string),
+    telegram,
   })),
   next_cursor: nullable(string),
 });
@@ -36,7 +44,9 @@ const preview = object({ ...decisionResult, confirmation: string });
 export type PaymentOrder = ReturnType<typeof order>;
 export type PaymentClaim = ReturnType<typeof claim>;
 export type PaymentPreview = ReturnType<typeof preview>;
-export type PaymentView = 'pending' | 'refunds' | 'settled';
+export type PaymentView = 'pending' | 'refunds' | 'settled' | 'telegram';
+export type TelegramDeliveryStatus = ReturnType<typeof telegram>;
+export type TelegramRecoveryAction = ReturnType<typeof recoveryAction>;
 export interface WalletEntry {
   provider: string;
   receiver_id: string;
@@ -50,7 +60,7 @@ export interface WalletEntry {
 export type ReviewEvidence =
   | { action: 'needs_correction'; expected_version: number; message: string }
   | { action: 'approve' | 'decline'; expected_version: number; observed: WalletEntry; message?: string; agreed_usd_cents?: number; agreement_reason?: string };
-export interface RefundRecord { amount: string; currency: string; outgoing_number: string; idempotency_key: string }
+export interface RefundRecord { amount: string; currency: string; outgoing_number: string; idempotency_key: string; expected_version: number }
 
 export class PaymentError extends Error {
   readonly status?: number;
@@ -83,4 +93,8 @@ export const recordReturn = (orderId: string, claimId: number, record: RefundRec
   unwrap(adminRequest(claimPath(orderId, claimId) + '/refunds', object({ id, remaining: amount }), post(record)));
 export const replyToBuyer = (orderId: string, message: string, requestId: string) =>
   unwrap(adminRequest(path(orderId) + '/messages', object({ saved: boolean }), post({ message, request_id: requestId })));
+export const recoverTelegram = (orderId: string, action: TelegramRecoveryAction, version: number, messageId: string) =>
+  unwrap(adminRequest(path(orderId) + '/telegram/' + action, object({ saved: boolean }),
+    post({ expected_version: version, ...(action !== 'retry' && { confirmed: true }),
+      ...(action === 'reconcile' && { message_id: messageId }) })));
 

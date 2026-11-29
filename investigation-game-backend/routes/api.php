@@ -96,6 +96,8 @@ Route::middleware('auth:sanctum')->group(function () {
                     Route::post('/{order}/claims/{claim}/decision', 'decision')->whereUlid('order')->whereNumber('claim');
                     Route::post('/{order}/claims/{claim}/refunds', 'refund')->whereUlid('order')->whereNumber('claim');
                     Route::post('/{order}/messages', 'message')->whereUlid('order');
+                    Route::post('/{order}/telegram/{action}', 'telegram')->whereUlid('order')
+                        ->whereIn('action', ['retry', 'reconcile', 'resend']);
                 });
             });
         Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'admin'])

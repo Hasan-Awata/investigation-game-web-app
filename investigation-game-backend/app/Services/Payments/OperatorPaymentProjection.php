@@ -6,14 +6,19 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 final class OperatorPaymentProjection
 {
     public function queue(string $view, ?Cursor $cursor): array
     {
         $orders = DB::table('purchase_orders as o')->join('cases as cases', 'cases.id', '=', 'o.case_id')
-            ->select('o.id as order_id', 'o.reference', 'cases.title', 'o.quoted_usd_cents');
-        if ($view === 'settled') {
+            ->select('o.id as order_id', 'o.reference', 'cases.title', 'o.quoted_usd_cents', 'o.telegram_state',
+                'o.telegram_attempted_at', 'o.telegram_failure', 'o.telegram_recovery_version', 'o.telegram_next_attempt_at');
+        if ($view === 'telegram') {
+            $query = $orders->whereIn('o.telegram_state', ['pending', 'sending', 'failed', 'uncertain'])
+                ->selectRaw('NULL as claim_id, NULL as due_at')->orderByDesc('order_id');
+        } elseif ($view === 'settled') {
             $query = $orders->whereExists(fn (Builder $q) => $q->from('transfer_claims as c')
                 ->whereColumn('c.order_id', 'o.id')->whereIn('c.state', ['approved', 'declined']))
                 ->selectRaw('NULL as claim_id, NULL as due_at')->orderByDesc('order_id');
@@ -38,6 +43,7 @@ final class OperatorPaymentProjection
                 'order_id' => $row->order_id, 'claim_id' => $row->claim_id, 'reference' => $row->reference, 'title' => $row->title,
                 'amount' => SettlementCalculation::decimal($row->quoted_usd_cents, 2), 'due_at' => $due?->toIso8601String(),
                 'overdue' => $view === 'pending' && $due?->isPast(), 'remaining' => $balance?->remaining, 'currency' => $balance?->currency,
+                'telegram' => $this->telegram($row),
             ];
         });
 
@@ -64,6 +70,7 @@ final class OperatorPaymentProjection
 
         return [
             'id' => $order->id, 'title' => $order->title, 'reference' => $order->reference, 'provider' => $order->provider,
+            'telegram' => $this->telegram($order),
             'receiver_id' => $order->receiver_id, 'receiver_version' => $order->receiver_version, 'owned' => $owned,
             'amount' => SettlementCalculation::decimal($order->quoted_usd_cents, 2),
             'current_price' => $order->price_usd_cents === null ? null : SettlementCalculation::decimal($order->price_usd_cents, 2),
@@ -99,6 +106,19 @@ final class OperatorPaymentProjection
                     ] : null,
                 ];
             })->values(),
+        ];
+    }
+
+    private function telegram(stdClass $order): array
+    {
+        $state = TelegramDelivery::state($order);
+
+        return [
+            'state' => $state,
+            'last_attempt' => $order->telegram_attempted_at === null ? null : Carbon::parse($order->telegram_attempted_at, 'UTC')->toIso8601String(),
+            'failure' => $state === 'uncertain' && $order->telegram_state === 'sending' ? 'interrupted' : $order->telegram_failure,
+            'version' => (int) $order->telegram_recovery_version,
+            'actions' => TelegramDelivery::actions($order),
         ];
     }
 }

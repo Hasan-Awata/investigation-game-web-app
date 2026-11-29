@@ -1,9 +1,10 @@
 <?php
 
+use App\Models\GameRoom;
+use App\Services\Payments\PaymentNotifications;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
-use App\Models\GameRoom;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -11,3 +12,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('model:prune', ['--model' => [GameRoom::class]])->daily();
 Schedule::command('sanctum:prune-expired', ['--hours' => 24])->daily();
+Schedule::call(PaymentNotifications::scan(...))->name('payments:telegram-recovery')->everyMinute()->withoutOverlapping(5);

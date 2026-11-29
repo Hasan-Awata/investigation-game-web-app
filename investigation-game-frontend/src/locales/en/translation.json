@@ -346,6 +346,40 @@
     "pending": "Pending review",
     "refunds": "Outstanding refunds",
     "settled": "Settled orders",
+    "telegram": "Telegram delivery",
+    "telegramStatus": "Delivery status",
+    "telegramLastAttempt": "Last attempt",
+    "telegramReason": "Delivery issue",
+    "telegramMessageId": "Existing message ID",
+    "telegramConfirmAction": "Confirm delivery action",
+    "telegramQueued": "Telegram delivery queued.",
+    "staleTelegramLink": "This Telegram link is out of date. Review the current transfer and select an action.",
+    "telegramState": {
+      "idle": "No update pending",
+      "pending": "Delivery pending",
+      "failed": "Delivery failed",
+      "uncertain": "Initial delivery uncertain"
+    },
+    "telegramFailure": {
+      "configuration": "Bot, private chat, or review link configuration is unavailable.",
+      "rejected": "Telegram rejected the request.",
+      "interrupted": "A delivery attempt was interrupted.",
+      "rate_limited": "Telegram rate limit reached.",
+      "response_lost": "Telegram did not return a usable response.",
+      "message_missing": "Telegram could not find the linked message."
+    },
+    "telegramAction": {
+      "retry": "Retry delivery",
+      "reconcile": "Link existing message",
+      "resend": "Resend initial message"
+    },
+    "telegramConfirm": {
+      "reconcile": "I checked the configured private chat and confirmed this message belongs to this order.",
+      "resend": "I searched the configured private chat and confirmed this order has no message."
+    },
+    "telegram_retry": "Telegram delivery retry queued",
+    "telegram_reconcile": "Existing Telegram message linked",
+    "telegram_resend": "Telegram resend authorized",
     "loading": "Loading payments…",
     "empty": "No entries",
     "retry": "Retry",

@@ -12,7 +12,9 @@ final class BuyerOrderProjection
 
     public function historyPage(string $order, ?int $before): array
     {
-        $entries = DB::table('purchase_history')->where('order_id', $order)->when($before, fn ($q) => $q->where('id', '<', $before))
+        $entries = DB::table('purchase_history')->where('order_id', $order)
+            ->whereNotIn('action', ['telegram_retry', 'telegram_reconcile', 'telegram_resend'])
+            ->when($before, fn ($q) => $q->where('id', '<', $before))
             ->orderByDesc('id')->limit(21)->get(['id', 'action', 'player_message', 'recorded_at', 'claim_id', 'claim_version']);
         $page = $entries->take(20);
 

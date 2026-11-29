@@ -88,6 +88,7 @@ final readonly class PaymentReview
                 $result['version'] = $version;
                 $this->history($operator, $orderId, 'decision_'.$result['state'], $message, $key, $claimId, $version,
                     ['fingerprint' => $fingerprint, 'outcome' => $result, 'observed' => $input['observed'] ?? null]);
+                PaymentNotifications::advance($orderId);
 
                 return $result;
             }, 3);
@@ -141,6 +142,7 @@ final readonly class PaymentReview
 
                     return ['id' => $prior->id, 'remaining' => $balance->remaining];
                 }
+                abort_if(isset($input['expected_version']) && (int) $input['expected_version'] !== (int) $claim->version, 409);
                 abort_if(DB::table('refund_entries')->where([
                     'provider' => $transfer->provider, 'sending_wallet' => $transfer->receiver_id, 'outgoing_number' => $number,
                 ])->exists(), 409, 'The outgoing transaction has already been recorded.');
@@ -152,7 +154,9 @@ final readonly class PaymentReview
                     'provider' => $transfer->provider, 'sending_wallet' => $transfer->receiver_id, 'outgoing_number' => $number,
                     'operator_id' => $operator->id, 'recorded_at' => now('UTC'),
                 ]);
-                $this->history($operator, $orderId, 'refund_recorded', null, null, $claimId, $claim->version, ['refund_id' => $id]);
+                DB::table('transfer_claims')->where('id', $claimId)->increment('version');
+                $this->history($operator, $orderId, 'refund_recorded', null, null, $claimId, $claim->version + 1, ['refund_id' => $id]);
+                PaymentNotifications::advance($orderId);
 
                 return ['id' => $id, 'remaining' => TransferBalance::read($transfer->id)->remaining];
             }, 3);
