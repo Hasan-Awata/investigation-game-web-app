@@ -140,6 +140,73 @@ final class PaymentReviewTest extends TestCase
             ->assertJsonMissingPath('history.0.internal_details')->assertJsonMissingPath('history.0.observation');
     }
 
+    public function test_sales_pause_preserves_independent_orders_and_the_financial_workflow(): void
+    {
+        config(['payments.enabled' => true, 'payments.receivers.v1' => ['id' => 'wallet-01', 'qr_path' => __DIR__.'/../../Fixtures/test-wallet.png']]);
+        $pricedCase = fn (int $price) => GameCase::create(['title' => "Synthetic case $price", 'story' => 'Fixture',
+            'is_published' => true, 'XP_on_solve' => 1, 'price_usd_cents' => $price]);
+        $pendingCase = $pricedCase(800);
+        $unpaidCase = $pricedCase(350);
+        $newCase = $pricedCase(425);
+        $this->asBuyer();
+        [$refundOrder, $pendingOrder, $unpaidOrder] = array_map(
+            fn (GameCase $case) => '/api/orders/'.$this->postJson('/api/orders', ['case_id' => $case->id])->assertOk()->json('order_id'),
+            [$this->case, $pendingCase, $unpaidCase],
+        );
+        $this->getJson($refundOrder)->assertJsonPath('amount', '10.00');
+        $this->getJson($pendingOrder)->assertJsonPath('amount', '8.00');
+        $this->getJson($unpaidOrder)->assertJsonPath('amount', '3.50')->assertJsonPath('can_pay', true);
+        $this->get($unpaidOrder.'/qr')->assertOk();
+        $this->postJson($refundOrder.'/claims', ['transaction_number' => '000123'])->assertOk();
+        $this->postJson($pendingOrder.'/claims', ['transaction_number' => '000124'])->assertOk();
+        $refundId = basename($refundOrder);
+        $pendingId = basename($pendingOrder);
+        $refundClaim = DB::table('transfer_claims')->where('order_id', $refundId)->value('id');
+        $pendingClaim = DB::table('transfer_claims')->where('order_id', $pendingId)->value('id');
+        $refundPath = $this->path($refundId, $refundClaim);
+        $pendingPath = $this->path($pendingId, $pendingClaim);
+        $this->travel(29)->minutes();
+        $this->asOperator();
+        $this->postJson($refundPath.'/decision', $this->command($refundPath, $this->evidence($refundId, '12.00')))
+            ->assertOk()->assertJsonPath('refund', '2.00');
+
+        config(['payments.enabled' => false]);
+        $this->asBuyer();
+        $this->postJson('/api/orders', ['case_id' => $newCase->id])->assertUnprocessable();
+        $this->getJson($unpaidOrder)->assertJsonPath('can_pay', false);
+        $this->get($unpaidOrder.'/qr')->assertNotFound();
+        $this->travel(2)->minutes();
+        $this->postJson($unpaidOrder.'/claims', ['transaction_number' => '000125'])->assertOk();
+        $this->getJson($unpaidOrder)->assertJsonPath('state', 'under_review');
+        $this->postJson('/api/rooms', ['case_id' => $this->case->id])->assertCreated();
+        $this->postJson('/api/rooms', ['case_id' => $pendingCase->id])->assertForbidden()->assertJsonPath('error', 'PURCHASE_REQUIRED');
+        $this->getJson('/api/admin/cases/'.$this->case->id.'/export')->assertForbidden();
+        $this->getJson('/api/admin/case-media/'.$this->case->id.'/publisher-fixture')->assertForbidden();
+
+        $this->asOperator();
+        $this->getJson('/api/admin/payments?view=refunds')->assertJsonPath('items.0.remaining', '2.00');
+        $correction = $this->command($pendingPath, ['action' => 'needs_correction', 'expected_version' => 1, 'message' => 'Check the number.']);
+        $this->postJson($pendingPath.'/decision', $correction)->assertOk();
+        $this->asBuyer();
+        $this->postJson($pendingOrder.'/claims/'.$pendingClaim.'/corrections', ['expected_version' => 2,
+            'transaction_number' => '000126', 'request_id' => (string) Str::uuid()])->assertOk();
+        $this->postJson($pendingOrder.'/messages', ['message' => 'Corrected.', 'request_id' => (string) Str::uuid()])->assertOk();
+
+        $this->asOperator();
+        $this->postJson($this->path($pendingId).'/messages', ['message' => 'Reviewing.', 'request_id' => (string) Str::uuid()])->assertOk();
+        $approval = ['action' => 'approve', 'expected_version' => 3] + $this->evidence($pendingId, '8.00', fields: ['number' => '000126']);
+        $this->postJson($pendingPath.'/decision', $this->command($pendingPath, $approval))->assertOk()->assertJsonPath('owned', true);
+        $this->refund($refundPath, '2.00', '000127')->assertOk()->assertJsonPath('remaining', '0.00');
+
+        $this->asBuyer();
+        $this->getJson('/api/orders')->assertJsonCount(3, 'orders');
+        $this->getJson($refundOrder)->assertJsonPath('owned', true)->assertJsonPath('refunds.0.returned', '2.00')->assertJsonPath('refunds.0.remaining', '0.00');
+        $this->getJson($pendingOrder)->assertJsonPath('owned', true)->assertJsonCount(0, 'refunds');
+        $this->getJson($unpaidOrder)->assertJsonPath('owned', false);
+        $this->assertDatabaseCount('case_ownerships', 2);
+        $this->assertDatabaseCount('refund_entries', 1);
+    }
+
     public static function amounts(): array
     {
         return [

@@ -6,6 +6,7 @@ use App\Models\GameCase;
 use App\Models\User;
 use App\Services\Payments\PaymentReview;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -17,17 +18,17 @@ final class PaymentMySqlRaceTest extends TestCase
 
     private array $cases = [];
 
-    private array $orders = [];
-
     private array $claims = [];
 
-    public function test_settlement_and_refund_races_across_independent_mysql_connections(): void
+    public function test_checkout_settlement_and_refund_races_across_independent_mysql_connections(): void
     {
         $url = getenv('PAYMENT_RACE_DATABASE_URL');
         if (! $url) {
             $this->markTestSkipped('Set PAYMENT_RACE_DATABASE_URL to a migrated disposable MySQL database ending in _payment_races.');
         }
         config(['database.default' => 'mysql', 'database.connections.mysql.url' => $url]);
+        config(['queue.default' => 'null', 'cache.default' => 'array', 'broadcasting.default' => 'null', 'payments.telegram' => []]);
+        Http::preventStrayRequests();
         $this->assertSame('mysql', DB::connection()->getDriverName());
         $this->assertMatchesRegularExpression('/_payment_races\z/', DB::connection()->getDatabaseName());
 
@@ -35,6 +36,20 @@ final class PaymentMySqlRaceTest extends TestCase
         $buyer = $this->user();
         $otherBuyer = $this->user();
         try {
+            $checkoutCase = GameCase::create(['title' => 'Synthetic first checkout race', 'story' => 'Fixture',
+                'XP_on_solve' => 1, 'price_usd_cents' => 350, 'is_published' => true]);
+            $this->cases[] = $checkoutCase->id;
+            $checkout = ['operation' => 'checkout', 'case' => $checkoutCase->id,
+                'token' => $buyer->createToken('Synthetic checkout race')->plainTextToken];
+            [$one, $two] = $this->race($checkout, $checkout);
+            $this->assertSame(200, $one['status']);
+            $this->assertSame($one, $two);
+            $quotes = DB::table('purchase_orders')->where(['case_id' => $checkoutCase->id, 'buyer_id' => $buyer->id])->get();
+            $this->assertCount(1, $quotes);
+            $this->assertSame($one['result']['order_id'], $quotes->first()->id);
+            $this->assertSame(350, (int) $quotes->first()->quoted_usd_cents);
+            $this->assertSame(1, DB::table('purchase_history')->where(['order_id' => $quotes->first()->id, 'action' => 'quote_created'])->count());
+
             $exact = $this->entry($buyer, '0001');
             $approve = $this->decision($operator, $exact, '10.00');
             [$one, $two] = $this->race($approve, $approve);
@@ -99,14 +114,16 @@ final class PaymentMySqlRaceTest extends TestCase
             $this->assertSame(1, DB::table('refund_entries')->where('verified_transfer_id', $transfer)->count());
             $this->assertSame(1, DB::table('purchase_history')->where('order_id', $extra['order'])->where('action', 'refund_recorded')->count());
         } finally {
+            $orders = DB::table('purchase_orders')->whereIn('case_id', $this->cases)->whereIn('buyer_id', $this->users)->pluck('id');
             $transfers = DB::table('verified_transfers')->whereIn('claim_id', $this->claims)->pluck('id');
             DB::table('refund_entries')->whereIn('verified_transfer_id', $transfers)->delete();
             DB::table('verified_transfers')->whereIn('id', $transfers)->delete();
-            DB::table('case_ownerships')->whereIn('order_id', $this->orders)->delete();
-            DB::table('purchase_history')->whereIn('order_id', $this->orders)->delete();
+            DB::table('case_ownerships')->whereIn('order_id', $orders)->delete();
+            DB::table('purchase_history')->whereIn('order_id', $orders)->delete();
             DB::table('transfer_claims')->whereIn('id', $this->claims)->delete();
-            DB::table('purchase_orders')->whereIn('id', $this->orders)->delete();
+            DB::table('purchase_orders')->whereIn('id', $orders)->delete();
             DB::table('cases')->whereIn('id', $this->cases)->delete();
+            DB::table('personal_access_tokens')->where('tokenable_type', (new User)->getMorphClass())->whereIn('tokenable_id', $this->users)->delete();
             DB::table('users')->whereIn('id', $this->users)->delete();
         }
     }
@@ -132,7 +149,6 @@ final class PaymentMySqlRaceTest extends TestCase
         DB::table('purchase_orders')->insert(['id' => $order, 'buyer_id' => $buyer->id, 'case_id' => $case,
             'reference' => $reference, 'provider' => 'sham_cash_manual', 'receiver_id' => $wallet,
             'receiver_version' => 'v1', 'quoted_usd_cents' => 1000, 'issued_at' => $issued, 'expires_at' => $issued->copy()->addMinutes(30)]);
-        $this->orders[] = $order;
         $claim = DB::table('transfer_claims')->insertGetId(['order_id' => $order, 'submitted_number' => $number, 'state' => 'under_review',
             'version' => 1, 'submitted_at' => now('UTC'), 'due_at' => now('UTC')->addHours(2)]);
         $this->claims[] = $claim;
@@ -177,7 +193,7 @@ final class PaymentMySqlRaceTest extends TestCase
 
             return array_map(function (array $pair) {
                 [$worker] = $pair;
-                $this->assertSame(0, $worker->wait(), $worker->getErrorOutput());
+                $this->assertSame(0, $worker->wait(), 'An isolated payment race worker exited unsuccessfully.');
                 [, $json] = preg_split('/\R/', trim($worker->getOutput()), 2);
 
                 return json_decode($json, true, flags: JSON_THROW_ON_ERROR);

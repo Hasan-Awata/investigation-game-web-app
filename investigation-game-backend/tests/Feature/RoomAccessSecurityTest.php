@@ -42,6 +42,33 @@ class RoomAccessSecurityTest extends TestCase
         $this->postJson('/api/rooms', ['case_id' => $paid->id])->assertUnprocessable();
     }
 
+    public function test_paid_room_invitation_allows_a_guest_to_inherit_host_without_ownership(): void
+    {
+        $case = $this->createCase('Paid multiplayer qualification');
+        $case->update(['price_usd_cents' => 1000]);
+        [$owner, $guest] = User::factory()->count(2)->create()->all();
+        config(['payments.enabled' => true, 'payments.receivers.v1' => ['id' => 'synthetic', 'qr_path' => __DIR__.'/../Fixtures/test-wallet.png']]);
+        $order = $this->actingAs($owner)->postJson('/api/orders', ['case_id' => $case->id])->assertOk()->json('order_id');
+        DB::table('case_ownerships')->insert(['order_id' => $order, 'buyer_id' => $owner->id, 'case_id' => $case->id, 'granted_at' => now()]);
+        config(['payments.enabled' => false]);
+        $room = $this->postJson('/api/rooms', ['case_id' => $case->id])->assertCreated()->json('room');
+        $invite = ['invite_code' => $room['invite_code']];
+        $roomPath = '/api/rooms/'.$room['id'];
+
+        $this->actingAs($guest)->postJson('/api/rooms', ['case_id' => $case->id])
+            ->assertForbidden()->assertJsonPath('error', 'PURCHASE_REQUIRED');
+        $this->postJson('/api/rooms/join', $invite)->assertOk()->assertJsonPath('room.id', $room['id']);
+        $this->actingAs($owner)->postJson($roomPath.'/leave')->assertOk();
+        $this->getJson($roomPath)->assertForbidden();
+        $this->assertDatabaseHas('game_rooms', ['id' => $room['id'], 'host_user_id' => $guest->id, 'status' => 'active']);
+        $this->assertDatabaseHas('room_users', ['room_id' => $room['id'], 'user_id' => $guest->id, 'role' => 'host']);
+        $this->assertDatabaseMissing('case_ownerships', ['case_id' => $case->id, 'buyer_id' => $guest->id]);
+        $this->actingAs($guest)->getJson($roomPath)->assertOk();
+        $this->postJson('/api/rooms/restart', $invite + ['case_id' => $case->id])
+            ->assertForbidden()->assertJsonPath('error', 'PURCHASE_REQUIRED');
+        $this->getJson($roomPath)->assertOk();
+    }
+
     public function test_new_rooms_are_available_only_for_published_cases(): void
     {
         $draft = $this->createCase('Unpublished investigation', false);

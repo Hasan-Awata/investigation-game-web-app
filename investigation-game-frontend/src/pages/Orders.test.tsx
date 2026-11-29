@@ -70,6 +70,34 @@ it('downloads the quoted QR and offers manual copying when clipboard access fail
   } finally { src.mockRestore(); revoke.mockRestore(); }
 });
 
+it('retries an unavailable wallet QR on the original order without creating or paying again', async () => {
+  const original = { id: 'A', case_id: 1, amount: '3.50', reference: 'Original', currency: 'USD', state: 'awaiting_payment',
+    expires_at: new Date(Date.now() + 1800000).toISOString(), can_pay: true, can_replace: false, owned: false,
+    claims: [], history: [], next_before: null, refunds: [] };
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:wallet');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const requests = vi.fn(async (url: string) => url.endsWith('/qr')
+    ? Response.json({ message: 'Wallet QR unavailable.' }, { status: 503 })
+    : Response.json(original));
+  vi.stubGlobal('fetch', requests);
+  try {
+    const { unmount } = page('/orders/A');
+    const error = await screen.findByRole('alert');
+    expect(error).toHaveTextContent('Wallet QR unavailable.');
+    expect(screen.queryByRole('link', { name: 'Download wallet QR' })).toBeNull();
+    requests.mockResolvedValueOnce(new Response(new Blob(['qr'], { type: 'image/png' }),
+      { headers: { 'Content-Type': 'image/png' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('link', { name: 'Download wallet QR' })).toHaveAttribute('href', 'blob:wallet');
+    expect(requests.mock.calls.filter(([url]) => url.endsWith('/qr'))).toHaveLength(2);
+    expect(requests.mock.calls.every(([url]) => /\/orders\/A(?:\/qr)?$/.test(url))).toBe(true);
+    unmount();
+  } finally {
+    createUrl.mockRestore();
+    revoke.mockRestore();
+  }
+});
+
 it('polls under-review claims only while visible and stops after unmount', async () => {
   const order = { id: 'A', case_id: 1, amount: '3.50', currency: 'USD', reference: 'Pending', state: 'under_review',
     expires_at: '2026-01-01T00:30:00Z', can_pay: false, can_replace: false, owned: false,
