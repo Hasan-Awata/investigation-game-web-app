@@ -7,7 +7,7 @@ use Throwable;
 
 final class TelegramBot
 {
-    /** @return array{token: string, chat: string, origin: string}|null */
+    /** @return array{token: string, chat: string, origin: ?string}|null */
     public function configuration(): ?array
     {
         $token = (string) config('payments.telegram.token');
@@ -19,6 +19,10 @@ final class TelegramBot
             return null;
         }
 
+        if (app()->environment('local') && in_array(strtolower((string) parse_url($origin, PHP_URL_HOST)), ['localhost', '127.0.0.1'], true)) {
+            $origin = null;
+        }
+
         return ['token' => $token, 'chat' => $chat, 'origin' => $origin];
     }
 
@@ -28,6 +32,9 @@ final class TelegramBot
         $method = $message === null ? 'sendMessage' : 'editMessageText';
         $payload = $content + ['chat_id' => $chat, 'link_preview_options' => ['is_disabled' => true]];
         $payload += $message === null ? ['protect_content' => true] : ['message_id' => (int) $message];
+        if ($message === null && ($payload['reply_markup']['inline_keyboard'] ?? null) === []) {
+            unset($payload['reply_markup']);
+        }
         try {
             $response = Http::withoutRedirecting()->connectTimeout(3)->timeout(8)
                 ->post("https://api.telegram.org/bot{$token}/{$method}", $payload);

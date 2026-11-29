@@ -8,9 +8,9 @@ use stdClass;
 
 final class TelegramPaymentMessage
 {
-    public function render(stdClass $order, string $origin): array
+    public function render(stdClass $order, ?string $origin): array
     {
-        $path = "$origin/admin/payments/{$order->id}";
+        $path = $origin === null ? null : "$origin/admin/payments/{$order->id}";
         $title = DB::table('cases')->where('id', $order->case_id)->value('title');
         $amount = SettlementCalculation::decimal($order->quoted_usd_cents, 2);
         $returnedMinor = TransferBalance::returnedMinor();
@@ -37,6 +37,9 @@ final class TelegramPaymentMessage
                 $status .= " · Refund complete: {$balance->returned} {$balance->currency} returned";
             }
             $lines[] = "#{$claim->id} · {$claim->submitted_number} · $status";
+            if ($path === null) {
+                continue;
+            }
             $suffix = $multiple ? " #{$claim->id}" : '';
             $url = "$path?claim={$claim->id}&version={$claim->version}&action=";
             if ($claim->state === 'under_review') {
@@ -49,7 +52,9 @@ final class TelegramPaymentMessage
                 $buttons[] = [['text' => "Record refund$suffix", 'url' => $url.'refund']];
             }
         }
-        if ($claims->count() > 20) {
+        if ($path === null) {
+            $lines[] = 'Open Admin → Payments in the local app to review this order.';
+        } elseif ($claims->count() > 20) {
             $lines[] = 'Open the order to see all transfers.';
             $buttons[] = [['text' => 'Open order', 'url' => $path]];
         }

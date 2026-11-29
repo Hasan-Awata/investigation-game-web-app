@@ -137,6 +137,22 @@ final class PaymentTelegramTest extends TestCase
         $this->assertSame(1, $this->order()->telegram_delivered_revision);
     }
 
+    public function test_local_loopback_origin_delivers_without_link_buttons(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['payments.telegram.frontend_origin' => 'https://localhost:5173']);
+        $this->proof();
+        Http::fake(['*' => Http::response($this->success())]);
+
+        $this->deliver();
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
+            && ! array_key_exists('reply_markup', $request->data())
+            && str_contains($request['text'], self::REFERENCE));
+        $this->assertSame(1, $this->order()->telegram_delivered_revision);
+    }
+
     public function test_snapshot_is_acknowledged_by_revision_then_old_jobs_edit_to_latest_state(): void
     {
         $this->proof();

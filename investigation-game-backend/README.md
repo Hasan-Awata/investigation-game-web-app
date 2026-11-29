@@ -127,6 +127,8 @@ Apply the payment migrations before starting the API, worker, and scheduler on t
 
 Use an asynchronous queue and a shared cache with atomic locks across API and worker instances. Run the Laravel worker and run `php artisan schedule:run` every minute. Keep queue visibility or `retry_after` above the notification job's 25-second timeout. The scheduler scans for undelivered revisions, including interrupted attempts and orders with proof that predate the migration. Exclude bot HTTP URLs and bodies from request tracing, monitoring, and proxy logs.
 
+In `APP_ENV=local`, an HTTPS review origin using `localhost` or `127.0.0.1` sends text-only notifications for local delivery tests. Use the local payment queue to review them. Configure a trusted HTTPS frontend reachable from the operator's device to test the action buttons.
+
 Use **Telegram delivery** in the admin payment queue. A failure can be retried after the cause is fixed. For an uncertain initial send, search the configured private chat by order reference. If the message exists, verify the reference and link its numeric message ID. With a dedicated bot that has no other update consumer, an operator can reply to the message and obtain the original ID from the reply's `reply_to_message.message_id` in Telegram's update tooling. Keep that tooling and its credentials private. Confirm absence only after checking the configured chat. The worker will use the saved message ID for edits. Financial review and refund recording remain available through admin during delivery outages.
 
 ### Delayed interrogation recovery and worker operation
@@ -166,6 +168,8 @@ New case media lives in `storage/app/private/case-media`. Back it up with the da
 Run `php artisan case:privatize-media CASE_ID` to verify legacy references. Use `--inventory=PRIVATE_FILE` to write a private retirement inventory that contains old URLs and file hashes. Use `--source-root=PRIVATE_PUBLIC_ROOT` for a relocated legacy file tree and `--fetch-cloudinary` for owned Cloudinary assets. The operator must specify `--apply --confirm-database=DATABASE` to copy, verify and switch references. The command preserves originals. Retire old URLs in a separately authorized cutover after checking playback and backups.
 
 Enroll existing admin accounts with `php artisan admin:enroll USER_ID` from a trusted interactive terminal. Store the one-use codes privately. Use `--recover` for an approved owner recovery and add `--reset-password` only when a new password is required. Recovery invalidates the selected account's sessions. Authoring requires a password and authenticator or recovery code with each 15-minute grant.
+
+If Windows cannot run Symfony's hidden-input helper, rerun enrollment with `--show-code-input` in a private terminal. The six-digit code is visible while typed. Add the newly displayed setup key to the authenticator and keep the setup key and recovery codes private.
 
 ### Synchronous request budget
 

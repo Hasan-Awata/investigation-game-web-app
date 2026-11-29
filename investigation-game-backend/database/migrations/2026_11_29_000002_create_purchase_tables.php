@@ -17,8 +17,9 @@ return new class extends Migration
             $table->string('receiver_id', 64);
             $table->string('receiver_version', 64);
             $table->unsignedInteger('quoted_usd_cents');
-            $table->timestamp('issued_at');
-            $table->timestamp('expires_at');
+            // The application writes UTC dates explicitly. DATETIME avoids legacy MariaDB's implicit TIMESTAMP defaults.
+            $table->dateTime('issued_at');
+            $table->dateTime('expires_at');
             $table->string('telegram_state')->default('idle');
             $table->string('telegram_chat_id')->nullable();
             $table->string('telegram_message_id')->nullable();
@@ -33,8 +34,8 @@ return new class extends Migration
             $table->string('submitted_number');
             $table->string('state');
             $table->unsignedInteger('version');
-            $table->timestamp('submitted_at');
-            $table->timestamp('due_at');
+            $table->dateTime('submitted_at');
+            $table->dateTime('due_at');
             $table->foreignId('reviewer_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestamp('decided_at')->nullable();
             $table->text('reason')->nullable();
@@ -50,7 +51,7 @@ return new class extends Migration
             $table->unsignedBigInteger('amount_minor');
             $table->char('currency', 3);
             $table->unsignedTinyInteger('scale');
-            $table->timestamp('transferred_at');
+            $table->dateTime('transferred_at');
             $table->string('settlement_basis');
             $table->unsignedInteger('settlement_usd_cents')->nullable();
             $table->text('exception_reason')->nullable();
@@ -63,7 +64,7 @@ return new class extends Migration
             $table->foreignId('buyer_id');
             $table->foreignId('case_id');
             $table->ulid('order_id');
-            $table->timestamp('granted_at');
+            $table->dateTime('granted_at');
             $table->unique(['buyer_id', 'case_id']);
             $table->foreign(['order_id', 'buyer_id', 'case_id'])->references(['id', 'buyer_id', 'case_id'])->on('purchase_orders')->restrictOnDelete();
         });
@@ -79,7 +80,7 @@ return new class extends Migration
             $table->string('outgoing_number');
             $table->string('idempotency_key');
             $table->foreignId('operator_id')->constrained('users')->restrictOnDelete();
-            $table->timestamp('recorded_at');
+            $table->dateTime('recorded_at');
             $table->unique(['provider', 'sending_wallet', 'outgoing_number'], 'refund_wallet_number');
             $table->unique(['verified_transfer_id', 'idempotency_key'], 'refund_transfer_key');
         });
@@ -91,7 +92,7 @@ return new class extends Migration
             $table->foreignId('claim_id')->nullable()->constrained('transfer_claims')->restrictOnDelete();
             $table->unsignedInteger('claim_version')->nullable();
             $table->string('action');
-            $table->timestamp('recorded_at');
+            $table->dateTime('recorded_at');
             $table->text('player_message')->nullable();
             $table->json('internal_details')->nullable();
         });

@@ -12,7 +12,10 @@ use OTPHP\TOTP;
 
 final class EnrollAdministrator extends Command
 {
-    protected $signature = 'admin:enroll {user_id} {--recover : Replace the authenticator and revoke the account sessions} {--reset-password : Set a new password during recovery}';
+    protected $signature = 'admin:enroll {user_id}
+        {--recover : Replace the authenticator and revoke the account sessions}
+        {--reset-password : Set a new password during recovery}
+        {--show-code-input : Allow the one-time authenticator code to be visible while typed}';
 
     protected $description = 'Enroll an administrator from a trusted interactive terminal';
 
@@ -50,9 +53,13 @@ final class EnrollAdministrator extends Command
         $totp = TOTP::generate();
         $this->line('Enter this setup key in your authenticator. Use six digits, SHA-1 and a 30-second period.');
         $this->line($totp->getSecret());
-        $code = $this->secret('Authenticator code');
+        $code = $this->option('show-code-input')
+            ? $this->ask('Authenticator code (visible as you type)')
+            : $this->secret('Authenticator code', false);
         $step = is_string($code) ? AdminVerification::matchingStep($totp, $code) : null;
         if ($step === null) {
+            $this->error('The authenticator code could not be verified.');
+
             return self::FAILURE;
         }
 

@@ -17,6 +17,18 @@ final class SecurityFollowupTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_visible_enrollment_prompt_still_rejects_invalid_authenticator_codes(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->artisan('admin:enroll', ['user_id' => $admin->id, '--show-code-input' => true])
+            ->expectsQuestion('Authenticator code (visible as you type)', 'invalid')
+            ->expectsOutput('The authenticator code could not be verified.')
+            ->assertExitCode(1);
+
+        $this->assertDatabaseMissing('admin_authenticators', ['user_id' => $admin->id]);
+    }
+
     public function test_login_rejects_password_verified_before_recovery_and_preserves_new_session(): void
     {
         $oldPassword = 'old-fixture-password';
