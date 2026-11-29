@@ -35,6 +35,7 @@ class CaseBundleRoundTripTest extends TestCase
             for ($attempt = 0; $attempt < 2; $attempt++) {
                 $response = $this->importBundle($bundle)->assertCreated();
                 $case = GameCase::findOrFail($response->json('case_id'));
+                $this->assertNull($case->price_usd_cents);
                 $questions = $case->levels()->firstOrFail()->questions()->with('choices')->orderBy('order_index')->get();
                 $choices = $questions[0]->choices->keyBy('text');
                 $this->assertArrayNotHasKey('next_question_id', $choices['Absent']->outcomes ?? []);
@@ -46,6 +47,7 @@ class CaseBundleRoundTripTest extends TestCase
                 $this->assertArrayNotHasKey('is_unlocked', $choices['Forward']->outcomes['character_updates'][0]);
                 $this->assertSame('fled', $choices['Forward']->outcomes['character_updates'][0]['status']);
                 if ($attempt === 0) {
+                    $case->update(['price_usd_cents' => 350]);
                     $export = $this->get("/api/admin/cases/{$case->id}/export")->assertOk();
                     unlink($bundle);
                     $bundle = $export->baseResponse->getFile()->getPathname();

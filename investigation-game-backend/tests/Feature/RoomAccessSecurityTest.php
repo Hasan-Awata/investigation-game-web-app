@@ -8,11 +8,39 @@ use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
 use App\Support\RoomBroadcastChannels;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class RoomAccessSecurityTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_paid_start_requires_case_ownership_but_free_and_legacy_starts_do_not(): void
+    {
+        $paid = $this->createCase('Paid');
+        $paid->update(['price_usd_cents' => 1000]);
+        $free = $this->createCase('Free');
+        $free->update(['price_usd_cents' => 0]);
+        $legacy = $this->createCase('Legacy');
+        $buyer = User::factory()->create();
+        $this->actingAs($buyer)->postJson('/api/rooms', ['case_id' => $paid->id])
+            ->assertForbidden()->assertJsonPath('error', 'PURCHASE_REQUIRED')->assertJsonPath('case_id', $paid->id);
+        $this->assertDatabaseCount('game_rooms', 0);
+        foreach ([$free, $legacy] as $case) {
+            $this->postJson('/api/rooms', ['case_id' => $case->id])->assertCreated();
+        }
+
+        config(['payments.enabled' => true, 'payments.receivers.v1' => ['id' => 'synthetic', 'qr_path' => __DIR__.'/../Fixtures/test-wallet.png']]);
+        $order = $this->postJson('/api/orders', ['case_id' => $paid->id])->assertOk()->json('order_id');
+        DB::table('case_ownerships')->insert(['order_id' => $order, 'buyer_id' => $buyer->id, 'case_id' => $paid->id, 'granted_at' => now()]);
+        $paid->update(['price_usd_cents' => 2500, 'min_player_XP' => 1]);
+        $this->postJson('/api/rooms', ['case_id' => $paid->id])->assertForbidden()->assertJsonPath('error', 'INSUFFICIENT_XP');
+        $paid->update(['min_player_XP' => 0]);
+        $this->postJson('/api/rooms', ['case_id' => $paid->id])->assertCreated();
+        $this->getJson('/api/admin/cases/'.$paid->id.'/export')->assertForbidden();
+        $paid->update(['is_published' => false]);
+        $this->postJson('/api/rooms', ['case_id' => $paid->id])->assertUnprocessable();
+    }
 
     public function test_new_rooms_are_available_only_for_published_cases(): void
     {

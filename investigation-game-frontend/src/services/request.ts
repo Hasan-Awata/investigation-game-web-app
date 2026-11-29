@@ -36,6 +36,9 @@ async function readError(response: Response) {
     message: typeof data.message === 'string' && data.message ? data.message : undefined,
     errors,
     retryAfter: data.retry_after,
+    purchaseRequired: response.status === 403 && data.error === 'PURCHASE_REQUIRED'
+      && typeof data.case_id === 'number' && Number.isSafeInteger(data.case_id) && data.case_id > 0
+      ? { code: 'PURCHASE_REQUIRED' as const, caseId: data.case_id } : undefined,
   };
 }
 
@@ -72,8 +75,11 @@ export async function request<T>(endpoint: string, decode: Decoder<T>, options: 
       if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (!policy.public && response.status === 401) handleUnauthorized(token);
       const data = await readError(response);
-      if (!policy.public && token === getToken() && response.status === 403) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));
-      return failure(data.message || `Operation failed (${response.status}).`, data.errors, { status: response.status, ...retryMetadata(response, data.retryAfter) });
+      if (!policy.public && token === getToken() && response.status === 403 && !data.purchaseRequired) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));
+      return failure(data.message || `Operation failed (${response.status}).`, data.errors, {
+        status: response.status, ...retryMetadata(response, data.retryAfter),
+        ...(data.purchaseRequired && { purchaseRequired: data.purchaseRequired }),
+      });
     }
     const text = await response.text();
     if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);

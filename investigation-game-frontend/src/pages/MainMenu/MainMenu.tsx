@@ -112,6 +112,7 @@ export default function MainMenu({ userId }: { userId: User['id'] }) {
           )}
           <LanguageToggle />
         </nav>
+        <Link to="/orders">{t('purchase.history')}</Link>
       </header>
       {signOut.isError && <p className="terminal-text error" role="alert">{t('pages.mainMenu.logoutFailed')}</p>}
 

@@ -20,6 +20,7 @@ use App\Support\Concerns\BroadcastsAfterCommit;
 use App\Events\HostMigrated;
 use App\Events\RoomParticipantRemoved;
 use App\Exceptions\InsufficientExperience;
+use App\Exceptions\PurchaseRequired;
 
 class GameRoomService
 {
@@ -34,6 +35,7 @@ class GameRoomService
             }
 
             $this->requireExperience($case, User::query()->whereKey($host->id)->lockForUpdate()->firstOrFail());
+            $this->requireOwnership($case, $host);
 
             return $this->createRoom($case, $host);
         }, 3);
@@ -43,6 +45,14 @@ class GameRoomService
     {
         if ((int) $user->XP < (int) $case->min_player_XP) {
             throw new InsufficientExperience((int) $case->min_player_XP);
+        }
+    }
+
+    private function requireOwnership(GameCase $case, User $user): void
+    {
+        if ($case->price_usd_cents > 0 && ! DB::table('case_ownerships')
+            ->where(['case_id' => $case->id, 'buyer_id' => $user->id])->sharedLock()->first(['id'])) {
+            throw new PurchaseRequired((int) $case->id);
         }
     }
     /**
@@ -120,6 +130,7 @@ class GameRoomService
             }
             $player = User::query()->whereKey($player->id)->lockForUpdate()->firstOrFail();
             $this->requireExperience($gameCase, $player);
+            $this->requireOwnership($gameCase, $player);
             if (EncounterGroupMember::query()->where('user_id', $player->id)->whereNull('left_at')
                 ->whereHas('group', fn ($query) => $query->where('room_id', '!=', $source->id))->exists()) {
                 return Result::failure('Leave your encounter in the other investigation before restarting this one.');

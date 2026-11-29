@@ -14,7 +14,10 @@ class GameCase extends Model
     use HasMediaUrls;
     protected $table = 'cases';
 
+    protected $attributes = ['price_usd_cents' => null];
+
     protected $fillable = [
+        'price_usd_cents',
         'title',
         'story',
         'map_url', 
@@ -33,6 +36,7 @@ class GameCase extends Model
     protected function casts(): array
     {
         return [
+            'price_usd_cents' => 'integer',
             'tags' => 'array',
             'is_published' => 'boolean',
         ];

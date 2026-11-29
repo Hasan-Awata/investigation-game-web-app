@@ -65,6 +65,10 @@ export const CaseUserStatus = {
 export type CaseUserStatus = typeof CaseUserStatus[keyof typeof CaseUserStatus];
 
 export interface GameCase {
+  purchase_action?: 'buy' | 'view_payment' | 'play' | 'unavailable';
+  order_id?: string | null;
+  owned?: boolean;
+  price_usd_cents?: number | null;
   id: number;
   title: string;
   story: string;

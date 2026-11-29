@@ -29,9 +29,11 @@ class AdminCaseController extends Controller
     public function store(StoreCaseRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $price = $request->casePriceAttributes();
         $storeLocally = $request->boolean('store_locally');
 
         $case = DB::transaction(fn () => GameCase::create([
+            ...$price,
             'title' => $validated['title'],
             'story' => $validated['story'],
             'min_player_XP' => $validated['min_player_XP'],
@@ -59,7 +61,7 @@ class AdminCaseController extends Controller
         $query = GameCase::query()->select([
             'id', 'title', 'story', 'min_player_XP', 'XP_on_solve', 'img_url', 'map_url',
             'rating_stars', 'age_rating', 'estimated_playtime', 'difficulty', 'tags', 'author_name',
-            'is_published', 'created_at',
+            'is_published', 'price_usd_cents', 'created_at',
         ]);
         [$cases, $next] = CatalogPage::read($request, $query, 'admin-cases', ['created_at' => 'desc', 'id' => 'desc']);
 
@@ -72,6 +74,7 @@ class AdminCaseController extends Controller
     public function update(UpdateCaseRequest $request, GameCase $case): JsonResponse
     {
         $validated = $request->validated();
+        $price = $request->casePriceAttributes();
         $storeLocally = $request->boolean('store_locally');
 
         $oldImage = $case->getRawOriginal('img_url');
@@ -80,6 +83,7 @@ class AdminCaseController extends Controller
             : null;
 
         $updateData = [
+            ...$price,
             'title' => $validated['title'],
             'story' => $validated['story'],
             'min_player_XP' => $validated['min_player_XP'],
@@ -137,7 +141,18 @@ class AdminCaseController extends Controller
         }
 
         // Database cascadeOnDelete handles the actual row removals.
-        DB::transaction(fn () => $case->delete());
+        $deleted = DB::transaction(function () use ($case): bool {
+            $locked = GameCase::query()->lockForUpdate()->findOrFail($case->id);
+            if (DB::table('purchase_orders')->where('case_id', $locked->id)->exists()) {
+                return false;
+            }
+
+            return (bool) $locked->delete();
+        });
+
+        if (! $deleted) {
+            return response()->json(['message' => 'Purchase history references this case.', 'code' => 'case_has_orders'], 409);
+        }
 
         foreach (array_merge([$cover, $map], $evidenceMedia, $levelMedia, $questionMedia, $characterMedia) as $url) {
             $this->mediaService->delete($url);

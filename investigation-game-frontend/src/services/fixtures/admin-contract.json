@@ -41,6 +41,7 @@
                 "id": 1,
                 "title": "Authoring Fixture",
                 "story": "Synthetic story",
+                "price_usd_cents": null,
                 "min_player_XP": 0,
                 "XP_on_solve": 10,
                 "img_url": null,

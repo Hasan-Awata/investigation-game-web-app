@@ -1,7 +1,25 @@
 import { expect, it, vi, afterEach } from 'vitest';
-import { joinRoom, leaveRoomBeacon, restartRoom } from './api';
+import { createRoom, joinRoom, leaveRoomBeacon, restartRoom } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each([() => createRoom(7), () => restartRoom(7, 'OLD123')])('preserves typed purchase-required details for a denied fresh room', async start => {
+  localStorage.setItem('auth_token', 'test-token');
+  const forbidden = vi.fn();
+  window.addEventListener('api:forbidden', forbidden);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    error: 'PURCHASE_REQUIRED', case_id: 7, message: 'Purchase this case before starting a new room.',
+  }, { status: 403 })));
+  try {
+    expect(await start()).toMatchObject({
+      isSuccess: false, status: 403, purchaseRequired: { code: 'PURCHASE_REQUIRED', caseId: 7 },
+    });
+    expect(forbidden).not.toHaveBeenCalled();
+  } finally {
+    localStorage.removeItem('auth_token');
+    window.removeEventListener('api:forbidden', forbidden);
+  }
+});
 it('labels authenticated keepalive requests as browser departure', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response());
   vi.stubGlobal('fetch', fetch);

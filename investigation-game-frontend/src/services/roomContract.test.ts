@@ -164,3 +164,8 @@ it('preserves private authoring fields and normalizes values round-tripped throu
     outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: false }] },
   });
 });
+
+it.each([-1, 0.5, '350', undefined])('rejects malformed catalog cents %s', price => {
+  const cases = [{ ...fixture.discovery.cases[0], price_usd_cents: price }];
+  expect(() => caseDiscovery({ ...fixture.discovery, cases })).toThrow();
+});

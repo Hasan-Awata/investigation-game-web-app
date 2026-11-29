@@ -43,7 +43,10 @@ export function useAdminMutations(entityType: AdminEntityType) {
   const methods = apiMap[entityType];
 
   const refresh = () => {
-    if (entityType === 'case') void queryClient.invalidateQueries({ queryKey: ['adminCases'] });
+    if (entityType === 'case') {
+      void queryClient.invalidateQueries({ queryKey: ['adminCases'] });
+      void queryClient.invalidateQueries({ queryKey: ['cases'] });
+    }
     const affected = {
       case: ['zones', 'levels', 'zoneLevels', 'questions', 'choices', 'locationChoices', 'evidences', 'characters', 'requests'],
       zone: ['zones', 'levels', 'zoneLevels', 'questions', 'choices', 'locationChoices'],

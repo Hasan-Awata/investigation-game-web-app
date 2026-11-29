@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAdminCases } from '@/pages/Admin/hooks/useAdminData';
 import AdminToasts from './components/AdminToasts';
 import { useState } from 'react';
@@ -26,6 +27,7 @@ function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTa
   const { adminT } = useAdminTranslation();
   const t = adminT.adminDashboard;
   const confirm = useConfirm();
+  const navigate = useNavigate();
 
   const {
     isLoading, error, retry, cases, availableZones, availableLevels,
@@ -69,6 +71,14 @@ function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTa
         
         {/* GLOBAL CONTEXT SELECTORS */}
         <div className={adminDashboardStyles['admin-global-selectors']}>
+          <Link to="/admin/payments" onClick={async event => {
+            if (!isDirty) return;
+            event.preventDefault();
+            if (await confirm({ message: t.unsavedChangesConfirm, danger: true })) {
+              setIsDirty(false);
+              navigate('/admin/payments');
+            }
+          }}>{translate('adminPayments.title')}</Link>
           <div className={adminDashboardStyles['form-group']}>
             <label>{t.activeCaseLabel}</label>
             <select className={adminDashboardStyles['admin-input']} value={caseId} onChange={(e) => setCaseId(e.target.value)}>

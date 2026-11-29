@@ -37,6 +37,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Case Discovery
+    Route::prefix('orders')->controller(\App\Http\Controllers\BuyerOrderController::class)
+        ->middleware('cache.headers:private;no_store')->group(function () {
+            Route::get('/', 'index');
+            Route::get('/{order}', 'show');
+            Route::get('/{order}/history', 'history');
+            Route::get('/{order}/qr', 'qr');
+            Route::middleware('throttle:30,1')->group(function () {
+                Route::post('/', 'store');
+                Route::post('/{order}/claims', 'claim');
+                Route::post('/{order}/claims/{claim}/corrections', 'correct')->whereNumber('claim');
+                Route::post('/{order}/messages', 'message');
+            });
+        });
+
     Route::get('/cases', [CaseController::class, 'index']);
     Route::get('/cases/{case}', [CaseController::class, 'show'])->whereNumber('case');
     Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'player'])
@@ -72,6 +86,18 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware([IsAdmin::class, 'throttle:admin-verification']);
 
     Route::middleware([IsAdmin::class, \App\Http\Middleware\RequireAdminGrant::class])->prefix('admin')->group(function () {
+        Route::prefix('payments')->controller(\App\Http\Controllers\Admin\AdminPaymentController::class)
+            ->middleware(\App\Http\Middleware\RequirePaymentOperator::class)
+            ->group(function () {
+                Route::get('/', 'index');
+                Route::get('/{order}', 'show')->whereUlid('order');
+                Route::middleware('throttle:60,1')->group(function () {
+                    Route::post('/{order}/claims/{claim}/preview', 'preview')->whereUlid('order')->whereNumber('claim');
+                    Route::post('/{order}/claims/{claim}/decision', 'decision')->whereUlid('order')->whereNumber('claim');
+                    Route::post('/{order}/claims/{claim}/refunds', 'refund')->whereUlid('order')->whereNumber('claim');
+                    Route::post('/{order}/messages', 'message')->whereUlid('order');
+                });
+            });
         Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'admin'])
             ->whereNumber('case')->middleware('throttle:case-media');
         // GET (Fetch) Granular Endpoints

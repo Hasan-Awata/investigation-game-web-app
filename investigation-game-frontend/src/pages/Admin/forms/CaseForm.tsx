@@ -17,7 +17,7 @@ import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
 const initialFormState = {
-  title: '', story: '', min_player_XP: '0', XP_on_solve: '100', rating_stars: '5.0',
+  price_usd: '', title: '', story: '', min_player_XP: '0', XP_on_solve: '100', rating_stars: '5.0',
   age_rating: 'Mature 17+', estimated_playtime: '60 Minutes', difficulty: 'Standard', tags: '',
   author_name: 'System', is_published: false, store_locally: false
 };
@@ -35,7 +35,7 @@ export default function CaseForm() {
   } = useAdminForm({
     entityType: 'case',
     initialState: initialFormState,
-    validator: validateCaseForm
+    validator: data => validateCaseForm(data, t.invalidPrice)
   });
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -45,6 +45,7 @@ export default function CaseForm() {
 
   const onEdit = (c: AdminCaseRow) => {
     handleEditInit(c, (caseObj) => ({
+      price_usd: caseObj.price_usd_cents == null ? '' : (caseObj.price_usd_cents / 100).toFixed(2),
       title: caseObj.title || '',
       story: caseObj.story || '',
       min_player_XP: String(caseObj.min_player_XP),
@@ -122,6 +123,8 @@ export default function CaseForm() {
         
         <AdminInput label={t.titleLabel} required value={formData.title} onChange={(e) => updateField('title', e.target.value)} />
         
+        <AdminInput aria-label={t.priceLabel} inputMode="decimal" label={t.priceLabel} value={formData.price_usd} onChange={(e) => updateField('price_usd', e.target.value)} />
+
         <AdminTextarea label={t.storyLabel} required value={formData.story} onChange={(e) => updateField('story', e.target.value)} />
 
         <AdminRow>

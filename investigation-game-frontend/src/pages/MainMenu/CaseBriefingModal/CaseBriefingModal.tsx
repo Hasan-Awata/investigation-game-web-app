@@ -10,6 +10,8 @@ import { CaseUserStatus } from '../../../types';
 import { createRoom, restartRoom } from '../../../services/api';
 import styles from './CaseBriefingModal.module.css';
 import CaseRating from '../CaseMetadataBadge/CaseRating';
+import { openOrder } from '@/services/orders';
+import CasePrice from '../CaseMetadataBadge/CasePrice';
 import CaseMetadataBadge from '../CaseMetadataBadge/CaseMetadataBadge';
 import type { RewardState } from '../CaseMetadataBadge/CaseMetadataBadge';
 
@@ -141,6 +143,24 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
 
   const handleStartSession = async () => {
     if (requestPending.current) return;
+    if (gameCase.purchase_action === 'view_payment' && gameCase.order_id) {
+      navigate('/orders/' + gameCase.order_id);
+      return;
+    }
+    if (gameCase.purchase_action === 'buy') {
+      requestPending.current = true;
+      setIsLoading(true);
+      try {
+        const order = await openOrder(gameCase.id);
+        navigate('/orders/' + order.order_id);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t('components.caseBriefing.startFailed'));
+      } finally {
+        requestPending.current = false;
+        setIsLoading(false);
+      }
+      return;
+    }
     if (gameCase.active_room_invite_code && !confirmingRestart) {
       setConfirmingRestart(true);
       setError(null);
@@ -160,6 +180,13 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
         if (!gameCase.active_room_invite_code) void queryClient.invalidateQueries({ queryKey: ['cases'] });
         navigate(`/room/${result.value.invite_code}`);
       } else {
+        if (result.purchaseRequired) {
+          setConfirmingRestart(false);
+          setError(t('purchase.required'));
+          if (gameCase.order_id) navigate('/orders/' + gameCase.order_id);
+          else if (!gameCase.active_room_invite_code) void queryClient.invalidateQueries({ queryKey: ['cases'] });
+          return;
+        }
         if (result.kind === 'invalid-response' && !gameCase.active_room_invite_code) {
           void queryClient.invalidateQueries({ queryKey: ['cases'] });
         }
@@ -194,6 +221,10 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
   } else if (isFinished) {
     primaryButtonText = t('components.caseBriefing.replayCase');
   }
+
+  if (gameCase.purchase_action === 'buy') primaryButtonText = t('purchase.buy');
+  if (gameCase.purchase_action === 'view_payment') primaryButtonText = t('purchase.view');
+  if (gameCase.purchase_action === 'unavailable') primaryButtonText = t('purchase.unavailable');
 
   const rewardState: RewardState = isSolved ? 'neutral' : isFailed ? 'penalty' : 'standard';
 
@@ -273,7 +304,7 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
               <CaseRating rating={gameCase.rating_stars ?? undefined} />
               <CaseMetadataBadge kind="advisory">{gameCase.age_rating || t('components.caseBriefing.unrated')}</CaseMetadataBadge>
               <CaseMetadataBadge kind="reward" rewardState={rewardState}>{gameCase.XP_on_solve}</CaseMetadataBadge>
-              <CaseMetadataBadge kind="price">{t('components.caseBriefing.freePrice')}</CaseMetadataBadge>
+              <CasePrice cents={gameCase.price_usd_cents} />
             </div>
 
             <div className={styles.modalStoryContainer}>
@@ -290,7 +321,7 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
             </p>
           )}
           {error && <div className={styles.modalErrorMessage} role="alert">{error}</div>}
-          <button ref={primaryButtonRef} type="button" className={styles.btnPrimary} onClick={handleStartSession} disabled={isLoading} aria-busy={isLoading} aria-describedby={confirmingRestart ? confirmationId : undefined}>
+          <button ref={primaryButtonRef} type="button" className={styles.btnPrimary} onClick={handleStartSession} disabled={isLoading || gameCase.purchase_action === 'unavailable'} aria-busy={isLoading} aria-describedby={confirmingRestart ? confirmationId : undefined}>
             {primaryButtonText}
           </button>
 

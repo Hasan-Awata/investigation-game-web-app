@@ -54,6 +54,8 @@ export const translations = {
       draftDescription: "مخفي عن الجمهور.",
       titleLabel: "عنوان القضية",
       storyLabel: "الإحاطة الرسمية (القصة)",
+      invalidPrice: "أدخل مبلغًا بالدولار بين 0 و42,949,672.95 بمنزلتين عشريتين على الأكثر.",
+      priceLabel: "السعر (دولار أمريكي)",
       minXpLabel: "الحد الأدنى لخبرة اللاعب",
       rewardXpLabel: "مكافأة الخبرة",
       difficultyLabel: "الصعوبة",

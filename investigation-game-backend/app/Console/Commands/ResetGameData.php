@@ -22,6 +22,12 @@ class ResetGameData extends Command
             return self::FAILURE;
         }
 
+        if (DB::table('purchase_orders')->exists()) {
+            $this->error('Purchase history exists. Reset cancelled.');
+
+            return self::FAILURE;
+        }
+
         $cases = GameCase::query()->with(['evidences', 'zones.levels.questions', 'characters'])->get();
         $mediaUrls = [];
         $evidenceMetadata = [];

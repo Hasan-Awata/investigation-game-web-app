@@ -209,3 +209,11 @@ it.each([
     expect(group.textContent).toBe('');
   }
 });
+
+it.each([350, 800, 425, 0, null])('shows the same price on card and briefing for %s cents', cents => {
+  const selectedCase = { ...gameCase, price_usd_cents: cents };
+  render(<CaseCard gameCase={selectedCase} />);
+  renderBriefing(selectedCase);
+  const label = cents ? new RegExp(`USD\\s*${(cents / 100).toFixed(2)}`) : i18n.t('components.caseBriefing.freePrice');
+  expect(screen.getAllByText(label)).toHaveLength(2);
+});

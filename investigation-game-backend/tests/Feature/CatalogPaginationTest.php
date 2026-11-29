@@ -91,6 +91,35 @@ class CatalogPaginationTest extends TestCase
         }
     }
 
+    public function test_price_agrees_between_catalog_and_detail_with_bounded_queries(): void
+    {
+        $player = User::factory()->create();
+        $this->withToken($player->createToken('catalog')->plainTextToken);
+        $case = $this->makeCase('Priced');
+        $case->update(['price_usd_cents' => 350]);
+        $this->getJson("/api/cases/{$case->id}")->assertOk()->assertJsonPath('case.price_usd_cents', 350);
+        $draft = $this->makeCase('Draft', false);
+        $this->getJson("/api/cases/{$draft->id}")->assertNotFound();
+        $count = function (): int {
+            $this->app['auth']->forgetGuards();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $this->getJson('/api/cases')->assertOk()->assertJsonFragment(['price_usd_cents' => 350])
+                    ->assertJsonMissing(['title' => 'Draft']);
+
+                return count(DB::getQueryLog());
+            } finally {
+                DB::disableQueryLog();
+            }
+        };
+        $initial = $count();
+        foreach (range(1, 8) as $i) {
+            $this->makeCase("Extra {$i}");
+        }
+        $this->assertSame($initial, $count());
+    }
+
     private function makeCase(string $title, bool $published = true): GameCase
     {
         return GameCase::create(['title' => $title, 'story' => 'Synthetic', 'XP_on_solve' => 10, 'is_published' => $published]);

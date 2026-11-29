@@ -1,4 +1,4 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useMatch } from 'react-router-dom';
 import { useAuthSession } from '@/hooks/useAuth';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import '@/i18n';
@@ -14,6 +14,7 @@ import type { FormEvent } from 'react';
 
 export default function AdminGuard() {
   const client = useQueryClient();
+  const paymentWorkspace = useMatch('/admin/payments/*');
   const [denied, setDenied] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [expiresAt, setExpiresAt] = useState(() => getAdminGrant(getToken())?.expiresAt ?? 0);
@@ -22,14 +23,19 @@ export default function AdminGuard() {
   const [verificationError, setVerificationError] = useState(false);
   const { t: translate } = useTranslation();
   useEffect(() => {
-    const lock = () => setExpiresAt(0);
+    const lock = () => {
+      setExpiresAt(0);
+      const filters = { queryKey: ['adminPayments'] };
+      void client.cancelQueries(filters);
+      client.removeQueries(filters);
+    };
     window.addEventListener(adminVerificationRequired, lock);
     const timer = expiresAt ? window.setTimeout(() => clearAdminGrant(), Math.max(0, expiresAt - Date.now())) : undefined;
     return () => {
       window.removeEventListener(adminVerificationRequired, lock);
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [expiresAt]);
+  }, [client, expiresAt]);
 
   const verify = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -113,7 +119,7 @@ export default function AdminGuard() {
             {verificationError && <p role="alert">{translate('pages.adminVerification.failed')}</p>}
           </form>
         )}
-        {opened && <div hidden={!expiresAt} inert={!expiresAt}><Outlet /></div>}
+        {opened && (!paymentWorkspace || expiresAt > 0) && <div hidden={!expiresAt} inert={!expiresAt}><Outlet /></div>}
       </main>
     </div>
   );

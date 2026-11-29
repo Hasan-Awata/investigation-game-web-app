@@ -3,6 +3,7 @@ import type { GameCase } from '../../../types';
 import { CaseUserStatus } from '../../../types';
 import '@/i18n';
 import CaseRating from '../CaseMetadataBadge/CaseRating';
+import CasePrice from '../CaseMetadataBadge/CasePrice';
 import CaseMetadataBadge from '../CaseMetadataBadge/CaseMetadataBadge';
 import caseCardStyles from './CaseCard.module.css';
 
@@ -64,7 +65,9 @@ export default function CaseCard({ gameCase, imageUrl, userXp = 0 }: CaseCardPro
           )}
           <CaseRating rating={gameCase.rating_stars ?? undefined} />
           <CaseMetadataBadge kind="reward">{gameCase.XP_on_solve}</CaseMetadataBadge>
-          <CaseMetadataBadge kind="price">{t('components.caseBriefing.freePrice')}</CaseMetadataBadge>
+          <CasePrice cents={gameCase.price_usd_cents} />
+          {gameCase.purchase_action === 'buy' && <span>{t('purchase.buy')}</span>}
+          {gameCase.purchase_action === 'view_payment' && <span>{t('purchase.view')}</span>}
         </div>
 
       </div>

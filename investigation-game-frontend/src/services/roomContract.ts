@@ -33,6 +33,7 @@ const idCounts = (value: unknown) => {
 };
 
 export const caseFields = {
+  price_usd_cents: nullable(value => integer(value) >= 0 ? integer(value) : invalid()),
   id, title: string, story: string, min_player_XP: integer, XP_on_solve: integer,
   img_url: nullable(string), rating_stars: nullable(numericColumn),
   age_rating: nullable(string), estimated_playtime: nullable(string), difficulty: nullable(string),
@@ -40,6 +41,8 @@ export const caseFields = {
 };
 
 export const playerCase = object({
+    purchase_action: optional(oneOf('buy', 'view_payment', 'play', 'unavailable')),
+    order_id: optional(nullable(nonempty)), owned: optional(boolean),
     ...caseFields,
     active_room_invite_code: nullable(nonempty),
     user_status: nullable(oneOf('solved', ...Object.values(CaseUserStatus))),

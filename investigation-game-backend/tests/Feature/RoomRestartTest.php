@@ -24,6 +24,31 @@ class RoomRestartTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_fresh_paid_restart_requires_ownership_before_departure_and_saved_restart_requires_membership(): void
+    {
+        [$host, $source, , , $encounter] = $this->investigation();
+        $case = GameCase::findOrFail($source->case_id);
+        $case->update(['price_usd_cents' => 1000]);
+        $this->actingAs($host);
+        $this->restart($source)->assertForbidden()->assertJsonPath('error', 'PURCHASE_REQUIRED');
+        $this->getJson('/api/rooms/'.$source->id)->assertOk();
+        $this->assertTrue($source->isParticipant($host->id));
+        $this->assertSame(RoomStatus::Active, $source->fresh()->status);
+        $this->assertSame(1, $encounter->members()->whereNull('left_at')->count());
+        $this->assertDatabaseCount('game_rooms', 1);
+        $this->assertDatabaseCount('room_restarts', 0);
+
+        config(['payments.enabled' => true, 'payments.receivers.v1' => ['id' => 'synthetic', 'qr_path' => __DIR__.'/../Fixtures/test-wallet.png']]);
+        $order = $this->postJson('/api/orders', ['case_id' => $case->id])->assertOk()->json('order_id');
+        DB::table('case_ownerships')->insert(['order_id' => $order, 'buyer_id' => $host->id, 'case_id' => $case->id, 'granted_at' => now()]);
+        $case->update(['price_usd_cents' => 2000]);
+        $replacement = $this->restart($source)->assertOk()->json('room.id');
+        DB::table('case_ownerships')->where('order_id', $order)->delete();
+        $this->restart($source)->assertOk()->assertJsonPath('room.id', $replacement);
+        $this->postJson('/api/rooms/'.$replacement.'/leave')->assertOk();
+        $this->restart($source)->assertConflict();
+    }
+
     /** @return array{User, GameRoom, Level, Question, EncounterGroup} */
     private function investigation(): array
     {

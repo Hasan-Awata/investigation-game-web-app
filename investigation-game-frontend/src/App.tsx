@@ -12,9 +12,11 @@ import ErrorBoundary from '@/components/ErrorBoundary';
 import { useTranslation } from 'react-i18next';
 import ChunkPending from '@/components/ChunkPending';
 
+const Orders = lazy(() => import('@/pages/Orders'));
 const GameRoom = lazy(() => import('@/pages/GameRoom/GameRoom'));
 const AdminGuard = lazy(() => import('@/pages/Admin/components/AdminGuard'));
 const AdminDashboard = lazy(() => import('@/pages/Admin/AdminDashboard'));
+const AdminPayments = lazy(() => import('@/pages/Admin/AdminPayments'));
 
 function RouteLoad({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -110,11 +112,15 @@ function AppRouter() {
             <Routes>
               {/* Standard Player Routes */}
               <Route path="/" element={<MainMenu userId={user.id} />} />
+              <Route path="/orders" element={<RouteLoad><Orders userId={user.id} /></RouteLoad>} />
+              <Route path="/orders/:order" element={<RouteLoad><Orders userId={user.id} /></RouteLoad>} />
               <Route path="/room/:inviteCode" element={<RouteLoad><GameRoom /></RouteLoad>} />
 
               {/* Protected Admin Routes */}
               <Route path="/admin" element={<RouteLoad><AdminGuard /></RouteLoad>}>
                 <Route index element={<RouteLoad><AdminDashboard /></RouteLoad>} />
+                <Route path="payments" element={<RouteLoad><AdminPayments /></RouteLoad>} />
+                <Route path="payments/:order" element={<RouteLoad><AdminPayments /></RouteLoad>} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

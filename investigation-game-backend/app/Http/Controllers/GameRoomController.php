@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\LevelPresentationType;
 use App\Enums\RoomLeaveReason;
 use App\Enums\RoomStatus;
+use App\Exceptions\PurchaseRequired;
 use App\Models\Choice;
 use App\Models\EncounterGroup;
 use App\Models\GameCase;
@@ -72,7 +73,11 @@ class GameRoomController extends Controller
         $gameCase = GameCase::where('is_published', true)->findOrFail($validated['case_id']);
         $host = $request->user();
 
-        $result = $this->roomService->createPublishedRoom($gameCase, $host);
+        try {
+            $result = $this->roomService->createPublishedRoom($gameCase, $host);
+        } catch (PurchaseRequired $exception) {
+            return $this->purchaseRequired($exception);
+        }
 
         if ($result->isFailure()) {
             return response()->json(['error' => 'Room Creation Failed', 'message' => $result->errorMessage], 400);
@@ -87,16 +92,29 @@ class GameRoomController extends Controller
             'case_id' => 'required|integer|exists:cases,id',
             'invite_code' => 'required|string|max:6',
         ]);
-        $result = $this->roomService->restartRoom(
-            GameCase::findOrFail($validated['case_id']),
-            $validated['invite_code'],
-            $request->user()
-        );
+        try {
+            $result = $this->roomService->restartRoom(
+                GameCase::findOrFail($validated['case_id']),
+                $validated['invite_code'],
+                $request->user()
+            );
+        } catch (PurchaseRequired $exception) {
+            return $this->purchaseRequired($exception);
+        }
         if ($result->isFailure()) {
             return response()->json(['error' => 'Restart Failed', 'message' => $result->errorMessage], 409);
         }
 
         return response()->json(['message' => 'Investigation restarted successfully', 'room' => $result->value], 200);
+    }
+
+    private function purchaseRequired(PurchaseRequired $exception): JsonResponse
+    {
+        return response()->json([
+            'error' => 'PURCHASE_REQUIRED',
+            'message' => $exception->getMessage(),
+            'case_id' => $exception->caseId,
+        ], 403);
     }
 
     public function join(Request $request): JsonResponse

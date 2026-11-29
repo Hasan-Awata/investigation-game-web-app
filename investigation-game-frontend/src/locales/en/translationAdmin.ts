@@ -54,6 +54,8 @@ export const translations = {
       draftDescription: "Hidden from public.",
       titleLabel: "Case Title",
       storyLabel: "Official Briefing (Story)",
+      invalidPrice: "Enter a USD amount from 0 to 42,949,672.95 with up to two decimal places.",
+      priceLabel: "Price (USD)",
       minXpLabel: "Min XP",
       rewardXpLabel: "Reward XP",
       difficultyLabel: "Difficulty",

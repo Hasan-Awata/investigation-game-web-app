@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\RoomStatus;
 use App\Models\GameCase;
 use App\Models\GameRoom;
+use App\Services\Payments\CaseQuoteService;
 use App\Support\CatalogPage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,8 @@ class CaseController extends Controller
     {
         [$cases, $next] = CatalogPage::read($request, $this->publishedCases($request), 'player-cases', ['created_at' => 'desc', 'id' => 'desc']);
 
-        $cases->makeHidden('created_at');
+        $available = CaseQuoteService::availableReceiver(config('payments.active_receiver_version')) !== null;
+        $cases->each(fn ($case) => $this->project($case, $available));
 
         return response()->json([
             'cases' => $cases,
@@ -31,8 +33,22 @@ class CaseController extends Controller
         $caseId = filter_var($case, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         abort_if($caseId === false, 404);
 
-        return response()->json(['case' => $this->publishedCases($request)->findOrFail($caseId)->makeHidden('created_at')])
+        return response()->json(['case' => $this->project($this->publishedCases($request)->findOrFail($caseId), CaseQuoteService::availableReceiver(config('payments.active_receiver_version')) !== null)])
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function project(GameCase $case, bool $available): GameCase
+    {
+        $case->owned = (bool) $case->owned;
+        $case->purchase_action = match (true) {
+            $case->owned => 'play',
+            $case->order_id !== null => 'view_payment',
+            $case->price_usd_cents <= 0 => 'play',
+            $available => 'buy',
+            default => 'unavailable',
+        };
+
+        return $case->makeHidden('created_at');
     }
 
     private function publishedCases(Request $request): Builder
@@ -42,8 +58,12 @@ class CaseController extends Controller
         return GameCase::query()
             ->select([
                 'id', 'title', 'story', 'min_player_XP', 'XP_on_solve', 'img_url',
-                'rating_stars', 'age_rating', 'estimated_playtime', 'difficulty', 'tags', 'author_name', 'created_at',
+                'rating_stars', 'age_rating', 'estimated_playtime', 'difficulty', 'tags', 'author_name', 'price_usd_cents', 'created_at',
             ])
+            ->selectSub(DB::table('case_ownerships')->selectRaw('1')->whereColumn('case_id', 'cases.id')->where('buyer_id', $userId)->limit(1), 'owned')
+            ->selectSub(DB::table('purchase_orders')->select('id')->whereColumn('case_id', 'cases.id')->where('buyer_id', $userId)
+                ->orderByRaw("exists (select 1 from transfer_claims where order_id = purchase_orders.id and state in ('under_review','needs_correction')) desc")
+                ->orderByDesc('issued_at')->orderByDesc('id')->limit(1), 'order_id')
             ->where('is_published', true)
             ->selectSub(DB::table('case_user')->select('status')->whereColumn('case_id', 'cases.id')
                 ->where('user_id', $userId)->limit(1), 'user_status')

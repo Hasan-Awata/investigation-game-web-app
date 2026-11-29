@@ -5,7 +5,7 @@ import { adminCaseRow, adminChoiceRow, adminInvestigationRow, adminLevelRow, adm
 import { id, isRecord, invalid, list, nonempty, nullable, object, string, type Decoder } from './decode';
 import { authorCharacter, authorEvidence, reference } from './roomContract';
 
-const adminRequest = <T>(endpoint: string, decode: Decoder<T>, options: RequestInit) =>
+export const adminRequest = <T>(endpoint: string, decode: Decoder<T>, options: RequestInit) =>
   request(`/admin${endpoint}`, decode, options);
 
 const entityWrite = (key: string) => (value: unknown) => {

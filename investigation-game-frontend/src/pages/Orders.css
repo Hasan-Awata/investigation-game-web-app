@@ -1,0 +1,6 @@
+.purchase-page { max-width: 44rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3rem); color: var(--text-primary); overflow-wrap: anywhere; }
+.purchase-page section, .purchase-page form { margin-block: 1.25rem; }
+.purchase-page fieldset { border: 0; padding: 0; }
+.purchase-page label { display: grid; gap: .4rem; }
+.purchase-page button, .purchase-page input, .purchase-page textarea { font: inherit; padding: .6rem; margin-block: .3rem; color: var(--text-primary); background: var(--bg-panel); border: 1px solid var(--border-thin); }
+.purchase-page a { color: var(--accent-cyan); }

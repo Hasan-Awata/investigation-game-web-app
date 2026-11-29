@@ -1,4 +1,5 @@
-export const validateCaseForm = (data: { rating_stars: string | number }) => {
+export const validateCaseForm = (data: { rating_stars: string | number; price_usd?: string }, invalidPrice = 'Enter a USD price with up to two decimal places.') => {
+  if (data.price_usd && (!/^\d+(?:\.\d{1,2})?$/.test(data.price_usd) || Number(data.price_usd) > 42949672.95)) return invalidPrice;
   if (Number(data.rating_stars) > 5 || Number(data.rating_stars) < 0) return 'Rating must be between 0 and 5.0';
   return null;
 };

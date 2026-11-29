@@ -3,6 +3,7 @@ export interface RetryMetadata {
   status?: number;
   retryAfterSeconds?: number;
   kind?: 'invalid-response' | 'cancelled';
+  purchaseRequired?: { code: 'PURCHASE_REQUIRED'; caseId: number };
 }
 
 export type Result<T, E = string> = 

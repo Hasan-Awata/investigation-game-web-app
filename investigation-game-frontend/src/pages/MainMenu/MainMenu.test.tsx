@@ -16,10 +16,10 @@ function RoomProbe() {
   return room ? <p>Resumed room {room.id}</p> : null;
 }
 
-function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse: (url: URL) => Response = () => Response.json({ cases: [], user, next_cursor: null })) {
+function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse: (url: URL) => Response = () => Response.json({ cases: [], user, next_cursor: null }), entry = '/') {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname === '/api/cases') return catalogResponse(url);
+    if (url.pathname === '/api/cases' || /^\/api\/cases\/\d+$/.test(url.pathname)) return catalogResponse(url);
     if (url.pathname === '/api/rooms/resumable') return resumeResponse(url);
     if (url.pathname === '/api/rooms/join' || url.pathname === '/api/rooms/30') {
       return Response.json({ room: { ...fixture.active.room, id: 30, invite_code: 'FIXTURE' } });
@@ -30,7 +30,7 @@ function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse: (ur
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/" element={<MainMenu userId={user.id} />} />
           <Route path="/room/:inviteCode" element={<RoomProbe />} />
@@ -116,4 +116,22 @@ it('retains published cases and retries a failed subsequent catalog page', async
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByRole('button', { name: 'Second case' })).toBeVisible();
   expect(screen.getByRole('button', { name: row.title })).toBeVisible();
+});
+
+it('renders the saved price of each published case from one catalog response', async () => {
+  const cases = [350, 800].map((price, index) => ({
+    ...fixture.discovery.cases[0], id: index + 1, title: `Priced case ${index + 1}`, price_usd_cents: price,
+  }));
+  renderMenu(() => Response.json({ sessions: [], next_before_id: null }),
+    () => Response.json({ cases, user, next_cursor: null }));
+  expect(await screen.findByText(/USD\s*3\.50/)).toBeVisible();
+  expect(screen.getByText(/USD\s*8\.00/)).toBeVisible();
+});
+
+it('loads the saved USD price from a direct briefing link outside the first catalog page', async () => {
+  const selected = { ...fixture.discovery.cases[0], id: 42, title: 'Linked case', price_usd_cents: 425 };
+  renderMenu(() => Response.json({ sessions: [], next_before_id: null }),
+    url => Response.json(url.pathname.endsWith('/42') ? { case: selected } : { cases: [], user, next_cursor: null }), '/?case=42');
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  expect(screen.getByText(/USD\s*4\.25/)).toBeVisible();
 });
