@@ -29,7 +29,7 @@ const EvidenceGrid = memo(function EvidenceGrid({
   );
 });
 
-export default function EvidenceBoardTab() {
+export default function EvidenceBoardTab({ isVisible = true }: { isVisible?: boolean }) {
   const { t } = useTranslation();
   const { accumulatedEvidences } = useRoomData();
   const { viewedEvidences, markEvidenceAsViewed } = useRoomUI();
@@ -56,7 +56,7 @@ export default function EvidenceBoardTab() {
         )}
       </div>
 
-      <EvidenceModal evidence={inspectedEvidence} onClose={() => setInspectedEvidence(null)} />
+      <EvidenceModal evidence={inspectedEvidence} isVisible={isVisible} onClose={() => setInspectedEvidence(null)} />
     </div>
   );
 }

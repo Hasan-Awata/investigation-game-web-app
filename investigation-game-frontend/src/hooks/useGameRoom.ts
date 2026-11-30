@@ -17,6 +17,10 @@ class RoomRecoveryError extends Error {
   get canRetry(): boolean {
     return ![400, 401, 403, 404, 410, 422].includes(this.status ?? 0);
   }
+
+  get deniesAccess(): boolean {
+    return [401, 403, 404, 410].includes(this.status ?? 0);
+  }
 }
 
 const canRetryError = (error: unknown): boolean => !(error instanceof RoomRecoveryError) || error.canRetry;
@@ -184,9 +188,9 @@ export function useGameRoom(inviteCode: string | undefined) {
     }
   }, [queryClient, inviteCode]);
 
-  const refreshRoomData = useCallback(async () => {
+  const refreshRoomData = useCallback(async (confirmAccess = false) => {
     if (deniedRef.current || joinState.roomId === null || !canRetryError(error)) return;
-    await refetch({ cancelRefetch: false });
+    await refetch({ cancelRefetch: confirmAccess });
   }, [refetch, joinState.roomId, error]);
 
   const errorObject = joinState.error ?? error;
@@ -198,9 +202,11 @@ export function useGameRoom(inviteCode: string | undefined) {
     if (!joinMutation.isPending) setJoinState(previous => ({ ...previous, error: null }));
   }, [canRetry, joinState.roomId, joinMutation.isPending, refreshRoomData]);
 
+  const accessDenied = denied ?? (room && error instanceof RoomRecoveryError && error.deniesAccess ? error.message : null);
+
   return {
-    room: denied ? undefined : room,
-    accessDenied: denied,
+    room: accessDenied ? undefined : room,
+    accessDenied,
     canRetry,
     retryRoom,
     isRecovering: isFetching || joinMutation.isPending,

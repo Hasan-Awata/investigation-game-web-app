@@ -15,7 +15,30 @@ function retryMetadata(response: Response, body: unknown) {
   return { status: 429, ...(Number.isFinite(seconds) && seconds > 0 ? { retryAfterSeconds: Math.ceil(seconds) } : {}) };
 }
 
-export const getToken = () => localStorage.getItem('auth_token');
+const AUTH_TOKEN_KEY = 'auth_token';
+const SESSION_CHANGED_EVENT = 'auth:session-changed';
+
+export const getToken = () => localStorage.getItem(AUTH_TOKEN_KEY);
+
+export function setToken(token: string) {
+  if (token === getToken()) return;
+  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
+}
+
+export function subscribeSession(listener: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === AUTH_TOKEN_KEY || event.key === null) listener();
+  };
+  window.addEventListener(SESSION_CHANGED_EVENT, listener);
+  window.addEventListener('auth:unauthorized', listener);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(SESSION_CHANGED_EVENT, listener);
+    window.removeEventListener('auth:unauthorized', listener);
+    window.removeEventListener('storage', onStorage);
+  };
+}
 
 export interface ForbiddenDetail { endpoint: string; method: string; message: string }
 export const FORBIDDEN_EVENT = 'api:forbidden';
@@ -51,7 +74,7 @@ function transportFailure(error: unknown, signal?: AbortSignal | null) {
 
 export const handleUnauthorized = (token = getToken()) => {
   if (!token || token !== getToken()) return;
-  localStorage.removeItem('auth_token');
+  localStorage.removeItem(AUTH_TOKEN_KEY);
   clearAdminGrant();
   window.dispatchEvent(new CustomEvent('auth:unauthorized'));
 };

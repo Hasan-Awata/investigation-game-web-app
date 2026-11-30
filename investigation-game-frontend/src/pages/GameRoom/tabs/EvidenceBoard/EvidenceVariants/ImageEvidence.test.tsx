@@ -1,7 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Activity } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/i18n';
 import type { MediaEvidence } from '@/types';
+import { RoomDataProvider } from '@/context/RoomContext';
+import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
 import ImageEvidence from './ImageEvidence';
 import styles from './ImageEvidence.module.css';
 
@@ -72,6 +75,53 @@ describe('ImageEvidence preview loading', () => {
     render(<ImageEvidence evidence={evidence('')} />);
     expect(observers).toHaveLength(0);
     expect(document.querySelector(`.${styles['photo-placeholder']}`)).toBeInTheDocument();
+  });
+
+  it('shows the protected loading skeleton, retries after a hidden visit, and retains the loaded image', async () => {
+    localStorage.setItem('auth_token', 'fixture-token');
+    let finish!: (response: Response) => void;
+    const fetchMedia = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue(new Response('photo', { headers: { 'Content-Type': 'image/png' } }));
+    vi.stubGlobal('fetch', fetchMedia);
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL = () => 'blob:protected-photo';
+      static override revokeObjectURL = revoke;
+    });
+    const item = evidence(`/api/case-media/1/${'a'.repeat(64)}.png`);
+    const panel = (mode: 'visible' | 'hidden') => (
+      <RoomDataProvider
+        room={{ id: 7, case_id: 1, invite_code: 'FIXTURE', host_user_id: 1, status: 'active', management_trust: 100 }}
+        accumulatedEvidences={[item]} accumulatedCharacters={[]} refreshRoomData={async () => {}}
+      >
+        <RoomMediaCacheProvider roomId={7} token="fixture-token">
+          <Activity mode={mode}><ImageEvidence evidence={item} /></Activity>
+        </RoomMediaCacheProvider>
+      </RoomDataProvider>
+    );
+    const view = render(panel('visible'));
+    intersect();
+    expect(skeleton()).toBeInTheDocument();
+    expect(screen.queryByRole('img')).toBeNull();
+    await act(async () => finish(new Response('unavailable', { status: 503 })));
+    expect(skeleton()).not.toBeInTheDocument();
+    expect(document.querySelector(`.${styles['photo-placeholder']}`)).toBeVisible();
+
+    view.rerender(panel('hidden'));
+    view.rerender(panel('visible'));
+    const photo = await screen.findByRole('img');
+    fireEvent.load(photo);
+    expect(photo).toHaveAttribute('src', 'blob:protected-photo');
+    expect(fetchMedia).toHaveBeenCalledTimes(2);
+
+    view.rerender(panel('hidden'));
+    view.rerender(panel('visible'));
+    expect(screen.getByRole('img')).toBe(photo);
+    expect(photo).toHaveStyle({ opacity: 1 });
+    expect(fetchMedia).toHaveBeenCalledTimes(2);
+    view.unmount();
+    await waitFor(() => expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:protected-photo'));
   });
 
   it('uses metadata as fallback and prefers img_url', () => {

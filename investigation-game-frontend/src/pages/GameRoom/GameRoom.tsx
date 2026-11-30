@@ -1,10 +1,13 @@
 import { useRoomNotifications } from '@/hooks/useRoomNotifications';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
+import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
 import type { GlobalFeedback } from '@/context/RoomContext.shared';
 import { useGameRoom } from '@/hooks/useGameRoom';
 import { useViewedItems } from '@/hooks/useViewedItems';
+import { getToken, subscribeSession } from '@/services/request';
 import type { FinalStats } from '@/types';
 import RoomEntryState from './components/RoomStatus/RoomEntryState';
 import RoomSyncStatus from './components/RoomStatus/RoomSyncStatus';
@@ -13,6 +16,25 @@ import GameRoomLayout from './GameRoomLayout';
 
 export default function GameRoom() {
   const { inviteCode } = useParams<{ inviteCode: string }>();
+  const queryClient = useQueryClient();
+  const subscribe = useCallback((listener: () => void) => {
+    let previous = getToken();
+    return subscribeSession(() => {
+      const token = getToken();
+      if (previous === token) return;
+      previous = token;
+      const queryKey = ['gameRoom', inviteCode];
+      void queryClient.cancelQueries({ queryKey });
+      queryClient.removeQueries({ queryKey });
+      listener();
+    });
+  }, [inviteCode, queryClient]);
+  const token = useSyncExternalStore(subscribe, getToken);
+
+  return <RoomSession key={token} inviteCode={inviteCode} token={token} />;
+}
+
+function RoomSession({ inviteCode, token }: { inviteCode: string | undefined; token: string | null }) {
   const {
     room,
     isLoading,
@@ -92,7 +114,9 @@ export default function GameRoom() {
         addGlobalToast={addGlobalToast}
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}
       >
-        <GameRoomLayout resolutionMessage={resolutionMessage} finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
+        <RoomMediaCacheProvider key={room.id} roomId={room.id} token={token}>
+          <GameRoomLayout resolutionMessage={resolutionMessage} finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
+        </RoomMediaCacheProvider>
       </RoomUIProvider>
     </RoomDataProvider>
   );

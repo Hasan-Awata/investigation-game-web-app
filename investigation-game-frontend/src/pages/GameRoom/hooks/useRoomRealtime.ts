@@ -12,7 +12,7 @@ interface RoomRealtimeOptions {
   roomId: GameRoom['id'] | undefined;
   channelName: string | undefined;
   patchRoomData: (update: (room: GameRoom) => GameRoom) => void;
-  refreshRoomData: () => Promise<void>;
+  refreshRoomData: (confirmAccess?: boolean) => Promise<void>;
   setGlobalFeedback: (feedback: GlobalFeedback | null) => void;
   setGameOverData: (message: string, stats?: FinalStats) => void;
   addGlobalToast: (toast: Omit<ToastNotification, 'id'>) => void;
@@ -41,7 +41,7 @@ export function useRoomRealtime({
     addGlobalToastRef.current = addGlobalToast;
   });
 
-  const reconcile = useEffectEvent(() => { void refreshRoomData(); });
+  const reconcile = useEffectEvent((confirmAccess?: boolean) => { void refreshRoomData(confirmAccess); });
 
   useEffect(() => {
     if (!roomId || !channelName) return;
@@ -259,7 +259,7 @@ export function useRoomRealtime({
       if (newlyCompleted) reconcile();
     });
 
-    listen('RoomParticipantRemoved', roomEvents.RoomParticipantRemoved, () => { reconcile(); });
+    listen('RoomParticipantRemoved', roomEvents.RoomParticipantRemoved, () => { reconcile(true); });
 
     listen('HostMigrated', roomEvents.HostMigrated, e => {
       if (e.room_id !== roomId) { reconcile(); return; }

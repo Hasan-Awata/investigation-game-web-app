@@ -8,12 +8,13 @@ interface EvidenceDialogProps {
   children: (dismiss: () => void) => ReactNode;
   className: string;
   titleId: string;
+  isVisible?: boolean;
   descriptionId?: string;
   onClose: () => void;
 }
 
 export default function EvidenceDialog({
-  children, className, titleId, descriptionId, onClose,
+  children, className, titleId, descriptionId, isVisible = true, onClose,
 }: EvidenceDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const backdropPressed = useRef(false);
@@ -21,14 +22,14 @@ export default function EvidenceDialog({
   const finishClose = useEffectEvent(onClose);
 
   useEffect(() => {
-    if (!closing) return;
+    if (!isVisible || !closing) return;
     const timer = setTimeout(() => finishClose(), EXIT_DURATION_MS);
     return () => clearTimeout(timer);
-  }, [closing]);
+  }, [closing, isVisible]);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (!isVisible || !dialog) return;
 
     const opener = document.activeElement;
     const previousOverflow = document.body.style.overflow;
@@ -41,7 +42,7 @@ export default function EvidenceDialog({
       document.body.style.overflow = previousOverflow;
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
-  }, []);
+  }, [isVisible]);
 
   const dismiss = () => {
     if (closing) return;
@@ -52,7 +53,7 @@ export default function EvidenceDialog({
     setClosing(true);
   };
 
-  return createPortal(
+  return isVisible ? createPortal(
     <dialog
       ref={dialogRef}
       className={`${styles.dialog} ${className}`}
@@ -77,5 +78,5 @@ export default function EvidenceDialog({
       {children(dismiss)}
     </dialog>,
     document.body,
-  );
+  ) : null;
 }

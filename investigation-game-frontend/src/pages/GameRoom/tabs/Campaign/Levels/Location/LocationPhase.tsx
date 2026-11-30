@@ -13,14 +13,14 @@ import { checkIsLockedByNarrative } from '@/utils/narrativeLocks';
 import locationPhase from './LocationPhase.module.css';
 import { getOpenLocationQuestions } from '@/utils/locationProgress';
 
-interface LocationPhaseProps { level: Level; }
+interface LocationPhaseProps { level: Level; isVisible?: boolean; }
 
 function SceneButton({ source, ...props }: React.ComponentProps<'button'> & { source?: string }) {
   const image = useCaseMedia(source);
   return <button {...props} style={{ backgroundImage: `url(${image || '/placeholder-crime-scene.jpg'})` }} />;
 }
 
-export default function LocationPhase({ level }: LocationPhaseProps) {
+export default function LocationPhase({ level, isVisible = true }: LocationPhaseProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { room, accumulatedEvidences, refreshRoomData } = useRoomData();
@@ -38,9 +38,12 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const keyPrefix = 'pages.gameRoom.campaign.levels.location.';
+  const displayQuestions = getOpenLocationQuestions(level.questions ?? [], room.inspections ?? []);
+  const activeQuestion = isVisible ? displayQuestions.find(q => q.id === inspectingQuestionId) : undefined;
+  const viewerOpen = Boolean(activeQuestion);
 
   useEffect(() => {
-    if (inspectingQuestionId === null) return;
+    if (!viewerOpen) return;
     const previous = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -49,7 +52,7 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
       document.body.style.overflow = overflow;
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
-  }, [inspectingQuestionId]);
+  }, [viewerOpen]);
 
   // Bounded cleanup: sweep keys written under older location-state schemas
   // once per mount so per-level keys never accumulate across sessions.
@@ -86,8 +89,6 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
       if (!data.inspection.is_dead_end) void refreshRoomData();
     }
   });
-
-  const displayQuestions = getOpenLocationQuestions(level.questions ?? [], room.inspections ?? []);
 
   const handlePointClick = (e: React.MouseEvent, choice: Choice) => {
     e.stopPropagation();
@@ -189,7 +190,6 @@ export default function LocationPhase({ level }: LocationPhaseProps) {
       previous.y + (event.key === 'ArrowUp' ? 40 : event.key === 'ArrowDown' ? -40 : 0), scale));
   };
 
-  const activeQuestion = displayQuestions.find(q => q.id === inspectingQuestionId);
   const activeImage = useCaseMedia(activeQuestion?.img_url);
 
   const fullScreenViewer = activeQuestion ? createPortal(

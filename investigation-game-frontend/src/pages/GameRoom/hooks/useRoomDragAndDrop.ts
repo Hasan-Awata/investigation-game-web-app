@@ -14,6 +14,7 @@ interface RoomDragAndDropOptions {
   accumulatedCharacters: Character[];
   sidebarRef: RefObject<HTMLElement | null>;
   isTrayVisible: boolean;
+  areCharacterPoolsVisible: boolean;
   showProceduralTray: () => void;
   addEvidenceToTray: (id: number) => void;
   addCharacterToTray: (id: number) => void;
@@ -25,6 +26,7 @@ export function useRoomDragAndDrop({
   accumulatedCharacters,
   sidebarRef,
   isTrayVisible,
+  areCharacterPoolsVisible,
   showProceduralTray,
   addEvidenceToTray,
   addCharacterToTray,
@@ -136,8 +138,8 @@ export function useRoomDragAndDrop({
         addEvidenceToTray(active.id as number);
       } else if (data?.type === 'CHARACTER') {
         if (over.id === 'procedural-tray') addCharacterToTray(data.characterId);
-        if (over.id === 'guilty-zone') handleCharacterDrop(data.characterId, 'guilty');
-        if (over.id === 'unassigned-zone') handleCharacterDrop(data.characterId, 'unassigned');
+        if (areCharacterPoolsVisible && over.id === 'guilty-zone') handleCharacterDrop(data.characterId, 'guilty');
+        if (areCharacterPoolsVisible && over.id === 'unassigned-zone') handleCharacterDrop(data.characterId, 'unassigned');
       }
     }
 

@@ -13,7 +13,10 @@ import LocationPhase from './Levels/Location/LocationPhase';
 import campaignTab from './CampaignTab.module.css';
 import levelCard from './LevelCard.module.css';
 
-const CampaignTab = ({ onOpenRequiredRequest }: { onOpenRequiredRequest: (requestId: number) => void }) => {
+const CampaignTab = ({ onOpenRequiredRequest, isVisible = true }: {
+  onOpenRequiredRequest: (requestId: number) => void;
+  isVisible?: boolean;
+}) => {
   const { t } = useTranslation();
   const { room } = useRoomData();
   const requiredRequestLabelId = useId();
@@ -54,7 +57,7 @@ const CampaignTab = ({ onOpenRequiredRequest }: { onOpenRequiredRequest: (reques
   };
 
   return <div className={campaignTab['campaign-tab-wrapper']}>
-    {isMapMode ? <CampaignMap zones={sortedZones} unlockedLevelIds={unlockedIds} onEnterZone={setSelectedZoneId} mapImageUrl={room.game_case?.map_url} /> : (
+    {isMapMode ? <CampaignMap zones={sortedZones} unlockedLevelIds={unlockedIds} onEnterZone={setSelectedZoneId} mapImageUrl={room.game_case?.map_url} isVisible={isVisible} /> : (
       <div className={campaignTab['campaign-roadmap-container']}>
         <div className={campaignTab['split-screen-layout']}>
           <div className={campaignTab['level-list-column']}>
@@ -139,7 +142,7 @@ const CampaignTab = ({ onOpenRequiredRequest }: { onOpenRequiredRequest: (reques
               {!showContent ? <div className={campaignTab['info-view']}><div className={campaignTab['preview-content-box']}><h3 className={campaignTab['preview-title']}>{discovered ? previewLevel.title : t('pages.gameRoom.campaign.unknownLead', 'UNKNOWN LEAD')}</h3><p className={campaignTab['preview-desc']}>{gated ? t('pages.gameRoom.campaign.gatedDesc', 'A required request has not been completed.') : previewLevel.details}</p></div></div> : (
                 <div className={campaignTab['gameplay-view']}>
                   {previewLevel.presentation_type === 'interrogation' && (isActiveLevel || completed) && <InterrogationPhase level={previewLevel} />}
-                  {previewLevel.presentation_type === 'location' && isFree && !gated && <LocationPhase level={previewLevel} />}
+                  {previewLevel.presentation_type === 'location' && isFree && !gated && <LocationPhase level={previewLevel} isVisible={isVisible} />}
                   {previewLevel.presentation_type === 'location' && !isFree && <p>{t('pages.gameRoom.campaign.activeEncounterLocked', 'Finish your active interrogation before entering a location.')}</p>}
                   {available && !isLocation && !isFree && <p>{t('pages.gameRoom.campaign.activeEncounterLocked', 'Finish your active interrogation before entering another level.')}</p>}
                 </div>

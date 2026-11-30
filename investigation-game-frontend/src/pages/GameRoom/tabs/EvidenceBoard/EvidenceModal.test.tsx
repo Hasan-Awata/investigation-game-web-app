@@ -7,6 +7,8 @@ import EvidenceModal from './EvidenceModal';
 import AudioEvidence from './EvidenceVariants/AudioEvidence';
 import type UniversalDocViewer from './DocViewer/UniversalDocViewer';
 import { useEvidenceContext } from './EvidenceContext';
+import { RoomDataProvider } from '@/context/RoomContext';
+import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
 
 vi.mock('./DocViewer/UniversalDocViewer', () => ({
   default: function MockDocViewer({ evidence, pageSelection }: ComponentProps<typeof UniversalDocViewer>) {
@@ -167,4 +169,56 @@ it('fetches protected audio only for the playable view and aborts on close', () 
   const signal = fetchMedia.mock.calls[0][1]?.signal;
   view.rerender(<EvidenceModal evidence={null} onClose={vi.fn()} />);
   expect(signal?.aborted).toBe(true);
+});
+
+it('reuses protected audio across pending and completed reopenings and stops playback on close', async () => {
+  localStorage.setItem('auth_token', 'fixture-token');
+  const recording: Evidence = {
+    id: 1, case_id: 1, is_initial: true, title: 'Recording', evidence_type: 'audio',
+    audio_url: `/api/case-media/1/${'a'.repeat(64)}.ogg`,
+  };
+  let finish!: (response: Response) => void;
+  const fetchMedia = vi.fn<typeof fetch>()
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue(new Response('recording', { headers: { 'Content-Type': 'audio/ogg' } }));
+  vi.stubGlobal('fetch', fetchMedia);
+  const revoke = vi.fn();
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL = () => 'blob:recording';
+    static override revokeObjectURL = revoke;
+  });
+  const panel = (open: boolean) => (
+    <RoomDataProvider room={{ id: 7, case_id: 1, invite_code: 'FIXTURE', host_user_id: 1, status: 'active', management_trust: 100 }}
+      accumulatedEvidences={[recording]} accumulatedCharacters={[]} refreshRoomData={async () => {}}>
+      <RoomMediaCacheProvider roomId={7} token="fixture-token">
+        <AudioEvidence evidence={recording} />
+        <EvidenceModal evidence={open ? recording : null} onClose={vi.fn()} />
+      </RoomMediaCacheProvider>
+    </RoomDataProvider>
+  );
+  const view = render(panel(false));
+  expect(fetchMedia).not.toHaveBeenCalled();
+  view.rerender(panel(true));
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(/loading|التحميل/i);
+  view.rerender(panel(false));
+  expect(fetchMedia.mock.calls[0][1]?.signal?.aborted).toBe(false);
+  view.rerender(panel(true));
+  expect(fetchMedia).toHaveBeenCalledOnce();
+  await act(async () => finish(new Response('wrong type', { headers: { 'Content-Type': 'image/png' } })));
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(/could not be loaded|تعذّر/i);
+  view.rerender(panel(false));
+  view.rerender(panel(true));
+  await screen.findByRole('button', { name: 'Play Recording' });
+  const player = screen.getByRole('dialog').querySelector('audio')!;
+  const pause = vi.fn();
+  Object.defineProperties(player, { paused: { value: false }, pause: { value: pause } });
+  view.rerender(panel(false));
+  expect(pause).toHaveBeenCalledOnce();
+  expect(revoke).not.toHaveBeenCalled();
+  view.rerender(panel(true));
+  expect(screen.getByRole('dialog').querySelector('audio')).toHaveAttribute('src', 'blob:recording');
+  expect(fetchMedia).toHaveBeenCalledTimes(2);
+  view.unmount();
+  await act(async () => {});
+  expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:recording');
 });

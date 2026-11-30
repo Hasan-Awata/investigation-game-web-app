@@ -8,6 +8,7 @@ import FinishCaseAction from './FinishCaseAction';
 import styles from './CharactersTab.module.css';
 
 interface CharactersTabProps {
+  isVisible?: boolean;
   characterOrder: CharacterPoolOrder;
   isSubmitting: boolean;
   feedback: { type: 'success' | 'error'; message: string } | null;
@@ -15,7 +16,7 @@ interface CharactersTabProps {
   clearFeedback: () => void;
 }
 
-const CharactersTab = memo(function CharactersTab({ characterOrder, isSubmitting, feedback, submitVerdict, clearFeedback }: CharactersTabProps) {
+const CharactersTab = memo(function CharactersTab({ isVisible = true, characterOrder, isSubmitting, feedback, submitVerdict, clearFeedback }: CharactersTabProps) {
   const { t } = useTranslation();
   const { room, accumulatedCharacters } = useRoomData();
   const { viewedCharacters, markCharacterAsViewed } = useRoomUI();
@@ -23,13 +24,13 @@ const CharactersTab = memo(function CharactersTab({ characterOrder, isSubmitting
   const ready = isVerdictReady(room);
 
   return <div className={styles.tabContainer}>
-    {feedback && <RoomFeedbackDialog type={feedback.type} title={t('pages.gameRoom.suspects.tab.indictmentRejected')}
+    {isVisible && feedback && <RoomFeedbackDialog type={feedback.type} title={t('pages.gameRoom.suspects.tab.indictmentRejected')}
       message={feedback.message} acknowledgeLabel={t('pages.gameRoom.suspects.tab.reassessEvidence')} onAcknowledge={clearFeedback} />}
     <div className={styles.folio}>
-      <CharacterPool pool="unassigned" title={t('pages.gameRoom.characterFolio.unassigned')}
+      <CharacterPool pool="unassigned" disabled={!isVisible} title={t('pages.gameRoom.characterFolio.unassigned')}
         emptyMessage={t(`pages.gameRoom.characterFolio.${accumulatedCharacters.length ? 'allSelected' : 'empty'}`)}
         characters={pools.unassigned} viewedCharacters={viewedCharacters} onReadIntel={markCharacterAsViewed} />
-      <CharacterPool pool="guilty" title={t('pages.gameRoom.characterFolio.guilty')}
+      <CharacterPool pool="guilty" disabled={!isVisible} title={t('pages.gameRoom.characterFolio.guilty')}
         emptyMessage={t('pages.gameRoom.characterFolio.dropHint')}
         characters={pools.guilty} viewedCharacters={viewedCharacters} onReadIntel={markCharacterAsViewed} />
     </div>

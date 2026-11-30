@@ -33,12 +33,11 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
   const { room, accumulatedEvidences, accumulatedCharacters, refreshRoomData } = useRoomData();
   const { viewedEvidences, viewedCharacters, globalFeedback, setGlobalFeedback, setGameOverData } = useRoomUI();
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('details');
-  const [campaignRoomId, setCampaignRoomId] = useState<typeof room.id | null>(null);
-  const [evidenceRoomId, setEvidenceRoomId] = useState<typeof room.id | null>(null);
-  if (activeTab === 'evidences' && evidenceRoomId !== room.id) {
-    setEvidenceRoomId(room.id);
+  const [workspace, setWorkspace] = useState(() => initialWorkspace(room.id));
+  if (workspace.roomId !== room.id) {
+    setWorkspace(initialWorkspace(room.id));
   }
+  const { activeTab, visitedTabs } = workspace;
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('agents');
   const [isSidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [animateEvidenceSidebar, setAnimateEvidenceSidebar] = useState(false);
@@ -79,9 +78,9 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
   };
 
   const selectWorkspaceTab = (tab: WorkspaceTab) => {
-    if (tab === 'campaign') setCampaignRoomId(room.id);
-    if (tab !== activeTab) setAnimateEvidenceSidebar(false);
-    setActiveTab(tab);
+    if (tab === activeTab) return;
+    setAnimateEvidenceSidebar(false);
+    setWorkspace({ roomId: room.id, activeTab: tab, visitedTabs: new Set([...visitedTabs, tab]) });
   };
 
   const drag = useRoomDragAndDrop({
@@ -89,6 +88,7 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
     accumulatedCharacters,
     sidebarRef: isSidebarCollapsed ? collapsedDragEdgeRef : sidebarRef,
     isTrayVisible: !isSidebarCollapsed && sidebarTab === 'procedural',
+    areCharacterPoolsVisible: activeTab === 'characters',
     showProceduralTray: () => selectSidebarTab('procedural'),
     addEvidenceToTray: request.addEvidenceToTray,
     addCharacterToTray: request.addCharacterToTray,
@@ -199,8 +199,7 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
             request.selectRequest(requestId);
           }}
           roomId={room.id}
-          campaignRoomId={campaignRoomId}
-          evidenceRoomId={evidenceRoomId}
+          visitedTabs={visitedTabs}
           managementTrust={room.management_trust}
           navigation={{ activeTab, hasUnreadEvidence, hasUnreadCharacters, onSelectTab: selectWorkspaceTab }}
           verdict={{
@@ -216,4 +215,8 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
       </div>
     </DndContext>
   );
+}
+
+function initialWorkspace(roomId: number) {
+  return { roomId, activeTab: 'details' as WorkspaceTab, visitedTabs: new Set<WorkspaceTab>(['details']) };
 }

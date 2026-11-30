@@ -11,6 +11,7 @@ interface CampaignMapProps {
   unlockedLevelIds: Set<number>;
   onEnterZone: (zoneId: number) => void;
   mapImageUrl?: string | null;
+  isVisible?: boolean;
 }
 
 type ZonePinType = LevelPresentationType | 'mixed';
@@ -43,7 +44,7 @@ function getFallbackCoordinates(index: number) {
   return { top: `${y}%`, left: `${x}%` };
 }
 
-export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapImageUrl }: CampaignMapProps) {
+export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapImageUrl, isVisible = true }: CampaignMapProps) {
   const mapSource = useCaseMedia(mapImageUrl ? assetUrl(mapImageUrl) : '');
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -129,7 +130,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
         )}
       </TransformWrapper>
 
-      {selectedZone && (
+      {isVisible && selectedZone && (
         <ZoneCard
           zone={selectedZone}
           unlockedLevelIds={unlockedLevelIds}

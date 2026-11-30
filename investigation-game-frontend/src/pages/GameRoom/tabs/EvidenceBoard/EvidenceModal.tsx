@@ -14,17 +14,18 @@ import styles from './EvidenceModal.module.css';
 
 interface EvidenceModalProps {
   evidence: Evidence | null;
+  isVisible?: boolean;
   onClose: () => void;
 }
 
-export default function EvidenceModal({ evidence, onClose }: EvidenceModalProps) {
+export default function EvidenceModal({ evidence, isVisible = true, onClose }: EvidenceModalProps) {
   if (evidence?.evidence_type === 'audio') {
-    return <AudioEvidenceModal key={evidence.id} evidence={evidence} onClose={onClose} />;
+    return <AudioEvidenceModal key={evidence.id} evidence={evidence} isVisible={isVisible} onClose={onClose} />;
   }
-  return evidence ? <ActiveEvidenceModal key={evidence.id} evidence={evidence} onClose={onClose} /> : null;
+  return evidence ? <ActiveEvidenceModal key={evidence.id} evidence={evidence} isVisible={isVisible} onClose={onClose} /> : null;
 }
 
-function ActiveEvidenceModal({ evidence, onClose }: { evidence: Evidence; onClose: () => void }) {
+function ActiveEvidenceModal({ evidence, isVisible, onClose }: { evidence: Evidence; isVisible: boolean; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -68,6 +69,7 @@ function ActiveEvidenceModal({ evidence, onClose }: { evidence: Evidence; onClos
   return (
     <EvidenceDialog
       titleId={titleId}
+      isVisible={isVisible}
       className={isFullscreen ? styles.evidenceModalContent + ' ' + styles.fullscreenModal : styles.evidenceModalContent}
       onClose={onClose}
     >

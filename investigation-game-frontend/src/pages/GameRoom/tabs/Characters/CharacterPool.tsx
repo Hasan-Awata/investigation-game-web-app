@@ -7,6 +7,7 @@ import styles from './CharactersTab.module.css';
 
 interface CharacterPoolProps {
   pool: CharacterPoolId;
+  disabled?: boolean;
   title: string;
   emptyMessage: string;
   characters: readonly Character[];
@@ -17,7 +18,7 @@ interface CharacterPoolProps {
 // Keep list work separate from the droppable's drag-context subscription.
 const CharacterList = memo(function CharacterList({
   characters, viewedCharacters, onReadIntel, emptyMessage,
-}: Omit<CharacterPoolProps, 'title' | 'pool'>) {
+}: Omit<CharacterPoolProps, 'title' | 'pool' | 'disabled'>) {
   return <div className={styles.cards}>
     {characters.map(character => <CharacterCard key={character.id} character={character}
       isUnread={!viewedCharacters.has(character.id)} onReadIntel={onReadIntel} />)}
@@ -25,9 +26,9 @@ const CharacterList = memo(function CharacterList({
   </div>;
 });
 
-export default function CharacterPool({ title, pool, ...listProps }: CharacterPoolProps) {
+export default function CharacterPool({ title, pool, disabled = false, ...listProps }: CharacterPoolProps) {
   const headingId = useId();
-  const { isOver, setNodeRef } = useDroppable({ id: `${pool}-zone` });
+  const { isOver, setNodeRef } = useDroppable({ id: `${pool}-zone`, disabled });
   const className = [styles.pool, pool === 'guilty' && styles.suspects,
     isOver && styles.isDragOver].filter(Boolean).join(' ');
 

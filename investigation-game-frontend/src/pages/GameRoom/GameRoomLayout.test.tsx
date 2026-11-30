@@ -495,9 +495,31 @@ it('keeps evidence previews mounted between tab visits in the same room', async 
   expect(card()).toBeVisible();
 
   view.rerender(roomLayout({ ...room, id: 2 }));
+  expect(layout).toHaveAttribute('data-workspace-tab', 'details');
+  expect(original).not.toBeInTheDocument();
+  fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
   const nextRoomCard = card();
   expect(nextRoomCard).not.toBe(original);
   fireEvent.click(button('pages.gameRoom.layout.tabs.caseDetails'));
   fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
   expect(card()).toBe(nextRoomCard);
+});
+
+it('keeps opened character intel and case details mounted while hiding their controls', () => {
+  renderLayout();
+  const details = screen.getByRole('heading', { level: 1 });
+  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
+  const intel = button('pages.gameRoom.suspects.card.viewIntel');
+  fireEvent.click(intel);
+  expect(intel).toHaveAttribute('aria-expanded', 'true');
+  expect(details).toBeInTheDocument();
+  expect(details).not.toBeVisible();
+
+  fireEvent.click(button('pages.gameRoom.layout.tabs.caseDetails'));
+  expect(screen.getByRole('heading', { level: 1 })).toBe(details);
+  expect(screen.queryByRole('button', { name: 'pages.gameRoom.suspects.card.closeIntel' })).toBeNull();
+
+  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
+  expect(button('pages.gameRoom.suspects.card.closeIntel')).toBe(intel);
+  expect(intel).toHaveAttribute('aria-expanded', 'true');
 });

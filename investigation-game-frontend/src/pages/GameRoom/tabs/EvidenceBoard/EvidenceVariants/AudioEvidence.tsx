@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { CassettePlayer } from '@/components/CassettePlayer';
+import ChunkPending from '@/components/ChunkPending';
+import { useCaseMediaState } from '@/hooks/useCaseMedia';
 import type { Evidence } from '@/types';
 import { assetUrl } from '@/utils/assetUrl';
 import '@/components/CassettePlayer.css';
@@ -15,10 +17,14 @@ export default function AudioEvidence({ evidence, preview = true }: AudioEvidenc
   const audioLabel = t('pages.gameRoom.evidence.modal.types.audio');
   const title = evidence.title || audioLabel;
   const fallbackUrl = evidence.evidence_type === 'audio' ? evidence.metadata?.url : undefined;
-  const src = useCaseMedia(preview ? '' : assetUrl(evidence.audio_url || evidence.img_url || (typeof fallbackUrl === 'string' ? fallbackUrl : '')));
+  const source = preview ? '' : assetUrl(evidence.audio_url || evidence.img_url || (typeof fallbackUrl === 'string' ? fallbackUrl : ''));
+  const { url: src, pending } = useCaseMediaState(source);
 
+  if (pending) return <ChunkPending />;
   if (!src && !preview) {
-    return <p className={styles.missingAudio} role="status">{t('pages.gameRoom.evidence.viewers.media.noMediaFound')}</p>;
+    return <p className={styles.missingAudio} role="status">{t(source
+      ? 'pages.gameRoom.evidence.viewers.media.audioLoadFailed'
+      : 'pages.gameRoom.evidence.viewers.media.noMediaFound')}</p>;
   }
 
   const player = (
@@ -46,4 +52,3 @@ export default function AudioEvidence({ evidence, preview = true }: AudioEvidenc
     </div>
   ) : player;
 }
-import { useCaseMedia } from '@/hooks/useCaseMedia';

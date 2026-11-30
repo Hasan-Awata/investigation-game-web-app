@@ -1,4 +1,5 @@
 import { render, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
 import GameRoom from './GameRoom';
 import type { ConnectionStatus } from 'laravel-echo';
@@ -20,6 +21,8 @@ vi.mock('@/hooks/useRoomNotifications', () => ({ useRoomNotifications: () => ({
 vi.mock('./GameRoomLayout', () => ({ default: () => null }));
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.removeItem('auth_token'); });
 
+const renderRoom = () => render(<QueryClientProvider client={new QueryClient()}><GameRoom /></QueryClientProvider>);
+
 it('refreshes once per visible socket reconnection and removes connection and room listeners', () => {
   let connectionChanged: (status: ConnectionStatus) => void = () => undefined;
   const unsubscribe = vi.fn();
@@ -33,7 +36,7 @@ it('refreshes once per visible socket reconnection and removes connection and ro
     connector: { onConnectionChange: (callback: typeof connectionChanged) => { connectionChanged = callback; return unsubscribe; } },
     private: subscribe, leave, disconnect,
   });
-  const view = render(<GameRoom />);
+  const view = renderRoom();
   expect(subscribe).toHaveBeenCalledExactlyOnceWith('room.1.member.2.token.3');
   act(() => {
     connectionChanged('disconnected');
@@ -63,7 +66,7 @@ it('refreshes hidden character changes without announcing a hidden casualty', ()
   });
   const room: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
   mocks.patch.mockImplementation((update: (state: GameRoomState) => GameRoomState) => update(room));
-  render(<GameRoom />);
+  renderRoom();
   const empty = { unlocked_levels: [], unlocked_evidences: [], unlocked_location_point_ids: [], character_updates: [] };
   act(() => events.get('ItemsUnlocked')?.({ ...empty, character_updates: [{ id: 9, status: 'deceased' }] }));
   act(() => events.get('ItemsUnlocked')?.({ ...empty, refresh_characters: true }));
@@ -83,7 +86,7 @@ it('merges request approvals idempotently and refreshes request availability whe
   });
   let state: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
   mocks.patch.mockImplementation((update: (room: GameRoomState) => GameRoomState) => { state = update(state); });
-  render(<GameRoom />);
+  renderRoom();
   const approval = { request_id: 10, filed_request: { id: 4, room_id: 1, request_type: 'search_warrant', evidence_ids: [1, 2], character_ids: [], created_at: new Date().toISOString() } };
   act(() => { events.get('RequestFiled')?.(approval); events.get('RequestFiled')?.(approval); });
   expect(state.completed_requests).toEqual([{ id: 10 }]);

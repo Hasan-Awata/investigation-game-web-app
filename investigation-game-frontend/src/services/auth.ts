@@ -1,8 +1,6 @@
 import { type Result } from '../utils/Result';
-import { request, getToken, handleUnauthorized } from './request';
+import { request, getToken, handleUnauthorized, setToken } from './request';
 import { authResponse, messageResponse } from './accountContract';
-
-const AUTH_TOKEN_KEY = 'auth_token';
 
 type AuthResponse = ReturnType<typeof authResponse>;
 
@@ -16,7 +14,7 @@ export const login = async (email: string, password: string): Promise<Result<Aut
   }, { public: true });
   
   if (result.isSuccess) {
-    localStorage.setItem(AUTH_TOKEN_KEY, result.value.token);
+    setToken(result.value.token);
   }
   return result;
 };
@@ -29,7 +27,7 @@ export const register = async (username: string, name: string, email: string, pa
   }, { public: true });
   
   if (result.isSuccess) {
-    localStorage.setItem(AUTH_TOKEN_KEY, result.value.token);
+    setToken(result.value.token);
   }
   return result;
 };

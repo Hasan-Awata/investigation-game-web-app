@@ -269,6 +269,7 @@
           },
           "media": {
             "imageLoadFailed": "This evidence image could not be loaded.",
+            "audioLoadFailed": "This recording could not be loaded.",
             "imageAltFallback": "Evidence photograph",
             "noMediaFound": "No media is attached to this evidence file."
           }

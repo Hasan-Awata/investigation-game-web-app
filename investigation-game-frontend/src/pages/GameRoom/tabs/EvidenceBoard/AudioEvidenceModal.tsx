@@ -8,10 +8,11 @@ import styles from './AudioEvidenceModal.module.css';
 
 interface AudioEvidenceModalProps {
   evidence: MediaEvidence;
+  isVisible: boolean;
   onClose: () => void;
 }
 
-export default function AudioEvidenceModal({ evidence, onClose }: AudioEvidenceModalProps) {
+export default function AudioEvidenceModal({ evidence, isVisible, onClose }: AudioEvidenceModalProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const descriptionId = useId();
@@ -23,6 +24,7 @@ export default function AudioEvidenceModal({ evidence, onClose }: AudioEvidenceM
     <EvidenceDialog
       className={styles.dialog}
       titleId={titleId}
+      isVisible={isVisible}
       descriptionId={evidence.description ? descriptionId : undefined}
       onClose={onClose}
     >

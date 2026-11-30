@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import GameRoom from './GameRoom';
 import { fetchRoomState, joinRoom } from '@/services/api';
+import { handleUnauthorized, setToken } from '@/services/request';
 import { success, failure } from '@/utils/Result';
 import type { FinalStats, GameRoom as Room } from '@/types';
 
@@ -15,12 +16,15 @@ vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), joinRoom: vi.fn() })
 vi.mock('@/utils/userState', () => ({ getLocalUser: () => ({ id: 2 }) }));
 vi.mock('./GameRoomLayout', async () => {
   const { useRoomData, useRoomUI } = await import('@/context/RoomContext.shared');
+  const { useCaseMedia } = await import('@/hooks/useCaseMedia');
   const { default: GameEndOverlay } = await import('./components/GameEffects/GameEndOverlay');
   return { default: function ResultLayout(props: { resolutionMessage: string | null; finalStats: FinalStats | null }) {
     const { room } = useRoomData();
     const { setGameOverData } = useRoomUI();
+    const photo = useCaseMedia(room.game_case?.img_url);
     return <>
       <p>Room {room.id}: {room.status}</p>
+      {photo && <img src={photo} alt="Room photo" />}
       <button onClick={() => setGameOverData('First room result', room.final_stats ?? undefined)}>Result callback</button>
       <GameEndOverlay status={room.status} {...props} />
     </>;
@@ -42,13 +46,88 @@ beforeEach(() => {
   vi.mocked(fetchRoomState).mockReset().mockResolvedValue(success(active));
   createRoomEcho.mockReturnValue(undefined);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.removeItem('auth_token');
+});
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(<QueryClientProvider client={client}><GameRoom /></QueryClientProvider>);
   return { ...view, client, rerenderRoom: () => view.rerender(<QueryClientProvider client={client}><GameRoom /></QueryClientProvider>) };
 }
+
+function protectedRoom() {
+  const img_url = `/api/case-media/1/${'a'.repeat(64)}.png`;
+  const game_case = { id: 1, title: 'Case', story: 'Briefing', XP_on_solve: 100, img_url };
+  return { ...active, game_case };
+}
+
+function stubMedia() {
+  setToken('first-session');
+  const create = vi.fn().mockReturnValue('blob:room-photo');
+  const revoke = vi.fn();
+  const fetchPhoto = vi.fn<typeof fetch>().mockImplementation(async () =>
+    new Response('photo', { headers: { 'Content-Type': 'image/png' } }));
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL = create;
+    static override revokeObjectURL = revoke;
+  });
+  vi.stubGlobal('fetch', fetchPhoto);
+  vi.mocked(fetchRoomState).mockResolvedValue(success(protectedRoom()));
+  return { fetchPhoto, revoke };
+}
+
+it('retains room photos through outages and other removals, then clears them on confirmed denial', async () => {
+  const { fetchPhoto, revoke } = stubMedia();
+  const events = new Map<string, (event: unknown) => void>();
+  createRoomEcho.mockReturnValue({
+    connectionStatus: () => 'connected', connector: { onConnectionChange: () => vi.fn() },
+    private: () => ({
+      listen: (event: string, listener: (payload: unknown) => void) => { events.set(event, listener); },
+      stopListening: vi.fn(),
+    }),
+    leave: vi.fn(), disconnect: vi.fn(),
+  });
+  const view = setup();
+  const photo = await screen.findByRole('img', { name: 'Room photo' });
+  const notice = { room_id: 1 };
+  const notifyRemoval = () => act(() => events.get('RoomParticipantRemoved')?.(notice));
+  notifyRemoval();
+  await waitFor(() => expect(fetchRoomState).toHaveBeenCalledTimes(2));
+  expect(revoke).not.toHaveBeenCalled();
+
+  vi.mocked(fetchRoomState).mockResolvedValue(failure('Offline', undefined, { status: 503 }));
+  act(() => window.dispatchEvent(new Event('online')));
+  await screen.findByRole('status');
+  expect(photo).toBeVisible();
+  expect(fetchPhoto).toHaveBeenCalledOnce();
+  expect(revoke).not.toHaveBeenCalled();
+
+  vi.mocked(fetchRoomState).mockResolvedValue(failure('Room access ended', undefined, { status: 404 }));
+  notifyRemoval();
+  await screen.findByText('Room access ended');
+  expect(photo).not.toBeInTheDocument();
+  expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:room-photo');
+  view.unmount();
+});
+
+it.each(['leave', 'room change', 'logout', 'session replacement'])('releases room photos on %s', async action => {
+  const { revoke } = stubMedia();
+  const view = setup();
+  const photo = await screen.findByRole('img', { name: 'Room photo' });
+  vi.mocked(fetchRoomState).mockImplementation(() => new Promise(() => {}));
+  if (action === 'leave') view.unmount();
+  if (action === 'room change') {
+    route.inviteCode = 'SECOND';
+    sessionStorage.setItem('active_room_id_for_SECOND', '2');
+    view.rerenderRoom();
+  }
+  if (action === 'logout') act(() => handleUnauthorized());
+  if (action === 'session replacement') act(() => setToken('replacement-session'));
+  await waitFor(() => expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:room-photo'));
+  expect(photo).not.toBeInTheDocument();
+});
 
 it('renders a usable first-load Retry control and recovers without rejoining', async () => {
   vi.mocked(fetchRoomState).mockResolvedValueOnce(failure('HTTP unavailable', undefined, { status: 503 }));

@@ -304,14 +304,15 @@ export function CassettePlayer({
     return () => window.cancelAnimationFrame(animationFrameId);
   }, [isPlaying, updatePlaybackVisuals]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => {
+      if (audio && !audio.paused) audio.pause();
       if (rewindAnimationRef.current !== null) {
         window.cancelAnimationFrame(rewindAnimationRef.current);
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
   function cancelRewind() {
     if (rewindAnimationRef.current === null) {

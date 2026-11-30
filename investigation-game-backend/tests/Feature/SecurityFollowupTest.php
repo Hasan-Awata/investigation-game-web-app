@@ -122,14 +122,22 @@ final class SecurityFollowupTest extends TestCase
         $other = User::factory()->create();
         $case = GameCase::create(['title' => 'Media fixture', 'story' => 'Story', 'is_published' => true, 'XP_on_solve' => 10]);
         $room = app(GameRoomService::class)->createPublishedRoom($case, $host)->value;
-        $key = "case-media/{$case->id}/".str_repeat('1', 64).'.png';
-        Storage::disk('local')->put($key, 'fixture');
-        $evidence = $case->evidences()->create(['title' => 'Fixture', 'evidence_type' => 'image', 'img_url' => "/api/{$key}"]);
-        $url = "/api/{$key}?room={$room->id}";
-        $this->actingAs($host)->getJson($url)->assertNotFound();
-        $room->unlockedEvidences()->attach($evidence->id);
-        $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
-        $this->actingAs($other)->getJson($url)->assertNotFound();
+        foreach ([
+            ['image', 'img_url', 'png', 'image/png'],
+            ['audio', 'audio_url', 'ogg', 'audio/ogg'],
+        ] as [$type, $field, $extension, $mime]) {
+            $key = "case-media/{$case->id}/".str_repeat('1', 64).'.'.$extension;
+            Storage::disk('local')->put($key, 'fixture');
+            $evidence = $case->evidences()->create(['title' => 'Fixture', 'evidence_type' => $type, $field => "/api/{$key}"]);
+            $url = "/api/{$key}?room={$room->id}";
+            $this->actingAs($host)->getJson($url)->assertNotFound();
+            $room->unlockedEvidences()->attach($evidence->id);
+            $this->get($url)->assertOk()
+                ->assertHeader('X-Content-Type-Options', 'nosniff')
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertHeader('Content-Type', $mime);
+            $this->actingAs($other)->getJson($url)->assertNotFound();
+        }
     }
 
     public function test_admin_grant_requires_a_fresh_second_factor_and_the_original_token(): void
