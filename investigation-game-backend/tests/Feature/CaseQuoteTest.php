@@ -19,7 +19,7 @@ final class CaseQuoteTest extends TestCase
         $this->freezeTime();
         $this->actingAsAdmin();
         config(['payments.enabled' => true, 'payments.receivers.v1' => ['id' => 'fixture', 'qr_path' => __DIR__.'/../Fixtures/test-wallet.png']]);
-        $data = ['story' => 'Fixture', 'min_player_XP' => 0, 'XP_on_solve' => 1, 'rating_stars' => 2,
+        $data = ['story' => 'Fixture', 'XP_on_solve' => 1, 'rating_stars' => 2,
             'age_rating' => 'All', 'estimated_playtime' => '10 min', 'difficulty' => 'Easy', 'author_name' => 'Test',
             'is_published' => true, 'store_locally' => true];
         $first = $this->postJson('/api/admin/cases', $data + ['title' => 'First', 'price_usd' => '3.50'])->assertCreated()->json('case.id');

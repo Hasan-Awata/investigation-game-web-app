@@ -83,6 +83,7 @@ class CaseBundleRoundTripTest extends TestCase
 
         $exportPath = tempnam(sys_get_temp_dir(), 'round_trip_').'.zip';
         copy($export->baseResponse->getFile()->getPathname(), $exportPath);
+        $this->assertBundleOmitsMinimumXp($exportPath);
 
         // Free the title so the add-only import accepts the round-tripped bundle.
         $case->delete();
@@ -99,6 +100,7 @@ class CaseBundleRoundTripTest extends TestCase
     {
         $this->actingAsAdmin();
         $manifest = CaseBundleFactory::minimalManifest();
+        $manifest['case']['min_player_XP'] = 500;
         $manifest['evidences'] = [[
             'ref_id' => 'ev_report', 'title' => 'Legacy report', 'evidence_type' => 'document',
             'metadata' => ['doc' => ['blocks' => [['type' => 'prose', 'props' => ['html' => 'Clue 41-S']]]]],
@@ -116,12 +118,25 @@ class CaseBundleRoundTripTest extends TestCase
             ]];
             $converter->convertPaperBundle($original, $reviews, $converted);
             $this->assertSame($before, hash_file('sha256', $original));
+            $this->assertBundleOmitsMinimumXp($converted);
             $response = $this->importBundle($converted)->assertCreated();
             $case = GameCase::findOrFail($response->json('case_id'));
             $this->assertSame('Clue 41-S', $case->evidences()->sole()->metadata['template']['values']['notes']);
         } finally {
             @unlink($original);
             @unlink($converted);
+        }
+    }
+
+    private function assertBundleOmitsMinimumXp(string $path): void
+    {
+        $archive = new \ZipArchive;
+        $this->assertTrue($archive->open($path));
+        try {
+            $manifest = json_decode((string) $archive->getFromName('case.json'), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertArrayNotHasKey('min_player_XP', $manifest['case']);
+        } finally {
+            $archive->close();
         }
     }
 
@@ -220,7 +235,6 @@ class CaseBundleRoundTripTest extends TestCase
                 'story' => $case->story,
                 'map_url' => $case->map_url,
                 'cover' => $normalizeMediaPath($case->getRawOriginal('img_url')),
-                'min_player_XP' => (int) $case->min_player_XP,
                 'XP_on_solve' => (int) $case->XP_on_solve,
                 'rating_stars' => (float) $case->rating_stars,
                 'age_rating' => $case->age_rating,

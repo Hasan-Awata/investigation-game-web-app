@@ -73,7 +73,6 @@ export interface GameCase {
   title: string;
   story: string;
   map_url?: string | null;
-  min_player_XP: number;
   XP_on_solve: number;
   rating_stars?: number | null;
   age_rating?: string | null;

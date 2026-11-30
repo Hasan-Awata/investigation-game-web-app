@@ -150,6 +150,7 @@ class CaseImportService
                 $manifest['format_version'] = 3;
                 $this->validator->validate($manifest, $extractDir);
                 if ($destination !== null) {
+                    unset($manifest['case']['min_player_XP']);
                     $this->writeConvertedBundle($source, $destination, $manifest);
                 }
             }
@@ -398,7 +399,6 @@ class CaseImportService
             'title' => $caseData['title'],
             'story' => $caseData['story'],
             'map_url' => null,
-            'min_player_XP' => $caseData['min_player_XP'] ?? 0,
             'XP_on_solve' => $caseData['XP_on_solve'],
             'rating_stars' => $caseData['rating_stars'] ?? 5.0,
             'age_rating' => $caseData['age_rating'] ?? 'Unrated',

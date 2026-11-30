@@ -9,11 +9,29 @@ use App\Services\GameRoomService;
 use App\Support\RoomBroadcastChannels;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class RoomAccessSecurityTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_removing_the_xp_column_preserves_existing_cases_and_rooms(): void
+    {
+        $migration = require database_path('migrations/2026_11_30_000001_drop_minimum_xp_from_cases.php');
+        $migration->down();
+        $case = $this->createCase('Existing case');
+        DB::table('cases')->where('id', $case->id)->update(['min_player_XP' => 500]);
+        $host = User::factory()->create(['XP' => 0]);
+        $source = app(GameRoomService::class)->createRoom($case, $host)->value;
+
+        $migration->up();
+
+        $this->assertFalse(Schema::hasColumn('cases', 'min_player_XP'));
+        $this->assertDatabaseHas('cases', ['id' => $case->id, 'title' => 'Existing case']);
+        $this->actingAs($host)->getJson("/api/rooms/{$source->id}")->assertOk()
+            ->assertJsonMissingPath('room.game_case.min_player_XP');
+    }
 
     public function test_paid_start_requires_case_ownership_but_free_and_legacy_starts_do_not(): void
     {
@@ -33,9 +51,7 @@ class RoomAccessSecurityTest extends TestCase
         config(['payments.enabled' => true, 'payments.receivers.v1' => ['id' => 'synthetic', 'qr_path' => __DIR__.'/../Fixtures/test-wallet.png']]);
         $order = $this->postJson('/api/orders', ['case_id' => $paid->id])->assertOk()->json('order_id');
         DB::table('case_ownerships')->insert(['order_id' => $order, 'buyer_id' => $buyer->id, 'case_id' => $paid->id, 'granted_at' => now()]);
-        $paid->update(['price_usd_cents' => 2500, 'min_player_XP' => 1]);
-        $this->postJson('/api/rooms', ['case_id' => $paid->id])->assertForbidden()->assertJsonPath('error', 'INSUFFICIENT_XP');
-        $paid->update(['min_player_XP' => 0]);
+        $paid->update(['price_usd_cents' => 2500]);
         $this->postJson('/api/rooms', ['case_id' => $paid->id])->assertCreated();
         $this->getJson('/api/admin/cases/'.$paid->id.'/export')->assertForbidden();
         $paid->update(['is_published' => false]);

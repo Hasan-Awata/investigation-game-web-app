@@ -187,7 +187,6 @@ export default function MainMenu({ userId }: { userId: User['id'] }) {
               <CaseCard 
                 gameCase={gameCase} 
                 imageUrl={gameCase.img_url ?? undefined}
-                userXp={user?.XP || 0}
               />
             </div>
           ))}

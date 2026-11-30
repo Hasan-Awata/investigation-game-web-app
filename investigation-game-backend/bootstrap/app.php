@@ -44,14 +44,6 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (\Throwable $e, Request $request) {
-            if ($e instanceof \App\Exceptions\InsufficientExperience) {
-                return response()->json([
-                    'error' => 'INSUFFICIENT_XP',
-                    'message' => $e->getMessage(),
-                    'required_xp' => $e->requiredXp,
-                ], 403);
-            }
-
             $expectsJson = $request->is('api', 'api/*') || $request->expectsJson();
             $production = app()->isProduction();
             if ($production) {

@@ -10,10 +10,9 @@ import caseCardStyles from './CaseCard.module.css';
 interface CaseCardProps {
   gameCase: GameCase;
   imageUrl?: string;
-  userXp?: number;
 }
 
-export default function CaseCard({ gameCase, imageUrl, userXp = 0 }: CaseCardProps) {
+export default function CaseCard({ gameCase, imageUrl }: CaseCardProps) {
   const cover = useCaseMedia(imageUrl);
   const { t } = useTranslation();
   
@@ -24,10 +23,8 @@ export default function CaseCard({ gameCase, imageUrl, userXp = 0 }: CaseCardPro
                    gameCase.user_status === CaseUserStatus.FailedIncomplete ||
                    gameCase.user_status === CaseUserStatus.FailedTrust;
 
-  const needsMoreXp = userXp < (gameCase.min_player_XP || 0);
-
   return (
-    <div className={`${caseCardStyles['case-card']} ${isSolved ? caseCardStyles['is-solved'] : ''} ${isFailed ? caseCardStyles['is-failed'] : ''} ${needsMoreXp ? caseCardStyles['is-locked'] : ''}`}>
+    <div className={`${caseCardStyles['case-card']} ${isSolved ? caseCardStyles['is-solved'] : ''} ${isFailed ? caseCardStyles['is-failed'] : ''}`}>
       
       <div className={caseCardStyles['case-card-hero']}>
         <div

@@ -12,7 +12,6 @@ const CaseDetailsTab = () => {
     id: room.case_id,
     title: t('pages.gameRoom.caseDetails.missingData'),
     story: t('pages.gameRoom.caseDetails.missingDataDesc'),
-    min_player_XP: 0,
     XP_on_solve: 0,
     img_url: undefined,
     tags: []

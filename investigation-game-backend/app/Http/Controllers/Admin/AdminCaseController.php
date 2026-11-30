@@ -36,7 +36,6 @@ class AdminCaseController extends Controller
             ...$price,
             'title' => $validated['title'],
             'story' => $validated['story'],
-            'min_player_XP' => $validated['min_player_XP'],
             'XP_on_solve' => $validated['XP_on_solve'],
             'rating_stars' => $validated['rating_stars'],
             'age_rating' => $validated['age_rating'],
@@ -59,7 +58,7 @@ class AdminCaseController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = GameCase::query()->select([
-            'id', 'title', 'story', 'min_player_XP', 'XP_on_solve', 'img_url', 'map_url',
+            'id', 'title', 'story', 'XP_on_solve', 'img_url', 'map_url',
             'rating_stars', 'age_rating', 'estimated_playtime', 'difficulty', 'tags', 'author_name',
             'is_published', 'price_usd_cents', 'created_at',
         ]);
@@ -86,7 +85,6 @@ class AdminCaseController extends Controller
             ...$price,
             'title' => $validated['title'],
             'story' => $validated['story'],
-            'min_player_XP' => $validated['min_player_XP'],
             'XP_on_solve' => $validated['XP_on_solve'],
             'rating_stars' => $validated['rating_stars'],
             'age_rating' => $validated['age_rating'],

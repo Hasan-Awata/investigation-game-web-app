@@ -34,7 +34,7 @@ const idCounts = (value: unknown) => {
 
 export const caseFields = {
   price_usd_cents: nullable(value => integer(value) >= 0 ? integer(value) : invalid()),
-  id, title: string, story: string, min_player_XP: integer, XP_on_solve: integer,
+  id, title: string, story: string, XP_on_solve: integer,
   img_url: nullable(string), rating_stars: nullable(numericColumn),
   age_rating: nullable(string), estimated_playtime: nullable(string), difficulty: nullable(string),
   tags: nullable(list(string)), author_name: nullable(string),

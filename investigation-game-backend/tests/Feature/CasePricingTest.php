@@ -13,7 +13,7 @@ final class CasePricingTest extends TestCase
     public function test_guarded_price_updates_validate_exact_cents_and_distinguish_clear_from_omission(): void
     {
         $this->actingAsAdmin();
-        $data = ['story' => 'Fixture', 'min_player_XP' => 0, 'XP_on_solve' => 1, 'rating_stars' => 2,
+        $data = ['story' => 'Fixture', 'XP_on_solve' => 1, 'rating_stars' => 2,
             'age_rating' => 'All', 'estimated_playtime' => '10 min', 'difficulty' => 'Easy', 'author_name' => 'Test',
             'is_published' => true, 'store_locally' => true];
         $data['title'] = 'Pricing fixture';

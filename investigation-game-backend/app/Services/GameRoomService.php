@@ -19,7 +19,6 @@ use App\Support\Result;
 use App\Support\Concerns\BroadcastsAfterCommit;
 use App\Events\HostMigrated;
 use App\Events\RoomParticipantRemoved;
-use App\Exceptions\InsufficientExperience;
 use App\Exceptions\PurchaseRequired;
 
 class GameRoomService
@@ -34,18 +33,10 @@ class GameRoomService
                 return Result::failure('This investigation is unavailable.');
             }
 
-            $this->requireExperience($case, User::query()->whereKey($host->id)->lockForUpdate()->firstOrFail());
             $this->requireOwnership($case, $host);
 
             return $this->createRoom($case, $host);
         }, 3);
-    }
-
-    private function requireExperience(GameCase $case, User $user): void
-    {
-        if ((int) $user->XP < (int) $case->min_player_XP) {
-            throw new InsufficientExperience((int) $case->min_player_XP);
-        }
     }
 
     private function requireOwnership(GameCase $case, User $user): void
@@ -129,7 +120,6 @@ class GameRoomService
                 return Result::failure('This investigation is unavailable.');
             }
             $player = User::query()->whereKey($player->id)->lockForUpdate()->firstOrFail();
-            $this->requireExperience($gameCase, $player);
             $this->requireOwnership($gameCase, $player);
             if (EncounterGroupMember::query()->where('user_id', $player->id)->whereNull('left_at')
                 ->whereHas('group', fn ($query) => $query->where('room_id', '!=', $source->id))->exists()) {
@@ -189,7 +179,6 @@ class GameRoomService
                     ->where('user_id', $player->id)->exists()) {
                     return Result::failure('Invalid or expired invite code.');
                 }
-                $this->requireExperience($case, User::query()->whereKey($player->id)->lockForUpdate()->firstOrFail());
                 RoomUser::create([
                     'room_id' => $room->id,
                     'user_id' => $player->id,
@@ -227,7 +216,7 @@ class GameRoomService
             // Membership is durable for a lone host; browser absence is not abandonment.
             if ($reason === RoomLeaveReason::PageHide && (
                 $room->status !== RoomStatus::Active ||
-                ! $case?->is_published || (int) $player->XP < (int) $case?->min_player_XP ||
+                ! $case?->is_published ||
                 ($wasHost && !$room->users()->where('user_id', '!=', $player->id)->exists())
             )) {
                 return Result::success(['message' => 'Session preserved for resumption.']);

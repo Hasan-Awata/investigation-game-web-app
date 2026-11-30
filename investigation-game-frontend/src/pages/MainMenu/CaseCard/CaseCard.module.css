@@ -143,10 +143,6 @@
   filter: grayscale(80%) brightness(0.6);
 }
 
-.case-card.is-locked .case-card-background {
-  opacity: 0.85;
-}
-
 .solved-stamp-container {
   position: relative;
   z-index: 2;

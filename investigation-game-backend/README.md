@@ -30,7 +30,7 @@ The walkthrough is a JSON list such as `[{"action":"inspect","index":1},{"action
 
 ### Verified local Glasshouse installation
 
-The local milestone uses MySQL, database queue/cache, Reverb and desktop Chromium. Glasshouse is published with zero minimum XP; registration and rewards are unchanged. VPS deployment remains a separate qualification.
+The local milestone uses MySQL, database queue/cache, Reverb and desktop Chromium. Glasshouse is published. VPS deployment remains a separate qualification.
 
 Publishers can build a new bundle from the separately supplied private release sources:
 

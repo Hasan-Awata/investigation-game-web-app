@@ -17,7 +17,7 @@ import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
 const initialFormState = {
-  price_usd: '', title: '', story: '', min_player_XP: '0', XP_on_solve: '100', rating_stars: '5.0',
+  price_usd: '', title: '', story: '', XP_on_solve: '100', rating_stars: '5.0',
   age_rating: 'Mature 17+', estimated_playtime: '60 Minutes', difficulty: 'Standard', tags: '',
   author_name: 'System', is_published: false, store_locally: false
 };
@@ -48,7 +48,6 @@ export default function CaseForm() {
       price_usd: caseObj.price_usd_cents == null ? '' : (caseObj.price_usd_cents / 100).toFixed(2),
       title: caseObj.title || '',
       story: caseObj.story || '',
-      min_player_XP: String(caseObj.min_player_XP),
       XP_on_solve: String(caseObj.XP_on_solve),
       rating_stars: String(caseObj.rating_stars ?? '5.0'),
       age_rating: caseObj.age_rating || 'Mature 17+',
@@ -128,7 +127,6 @@ export default function CaseForm() {
         <AdminTextarea label={t.storyLabel} required value={formData.story} onChange={(e) => updateField('story', e.target.value)} />
 
         <AdminRow>
-          <AdminInput label={t.minXpLabel} type="number" required value={formData.min_player_XP} onChange={(e) => updateField('min_player_XP', e.target.value)} />
           <AdminInput label={t.rewardXpLabel} type="number" required value={formData.XP_on_solve} onChange={(e) => updateField('XP_on_solve', e.target.value)} />
         </AdminRow>
 

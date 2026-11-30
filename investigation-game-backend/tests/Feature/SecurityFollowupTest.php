@@ -59,18 +59,14 @@ final class SecurityFollowupTest extends TestCase
         $this->assertSame([$replacementTokenId], $admin->tokens()->pluck('id')->all());
     }
 
-    public function test_new_members_must_meet_xp_but_existing_members_can_finish_after_unpublishing(): void
+    public function test_existing_members_can_resume_after_unpublishing(): void
     {
-        $host = User::factory()->create(['XP' => 20]);
-        $player = User::factory()->create(['XP' => 19]);
-        $case = GameCase::create(['title' => 'Local fixture', 'story' => 'Story', 'is_published' => true, 'min_player_XP' => 20, 'XP_on_solve' => 10]);
-        $this->actingAs($player)->postJson('/api/rooms', ['case_id' => $case->id])
-            ->assertForbidden()->assertJsonPath('required_xp', 20);
+        $host = User::factory()->create(['XP' => 0]);
+        $player = User::factory()->create(['XP' => 0]);
+        $case = GameCase::create(['title' => 'Local fixture', 'story' => 'Story', 'is_published' => true, 'XP_on_solve' => 10]);
         $room = app(GameRoomService::class)->createPublishedRoom($case, $host)->value;
         $join = ['invite_code' => $room->invite_code];
-        $this->postJson('/api/rooms/join', $join)->assertForbidden()->assertJsonPath('error', 'INSUFFICIENT_XP');
-        $player->update(['XP' => 20]);
-        $this->postJson('/api/rooms/join', $join)->assertOk();
+        $this->actingAs($player)->postJson('/api/rooms/join', $join)->assertOk();
         $case->update(['is_published' => false]);
         $this->postJson("/api/rooms/{$room->id}/leave", ['reason' => 'pagehide'])->assertOk();
         $this->getJson('/api/cases')->assertOk()->assertJsonCount(0, 'cases');

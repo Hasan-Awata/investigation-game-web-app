@@ -13,7 +13,7 @@ vi.mock('@/services/api', () => ({ createRoom: mocks.createRoom, restartRoom: mo
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 
 const gameCase: GameCase = {
-  id: 7, title: 'Glasshouse', story: 'Investigate the case.', min_player_XP: 0,
+  id: 7, title: 'Glasshouse', story: 'Investigate the case.',
   XP_on_solve: 100, active_room_invite_code: 'OLD123',
 };
 const replacement = { id: 12, invite_code: 'NEW123' } as GameRoom;
@@ -157,8 +157,8 @@ it('shows the confirmation and cancellation in Arabic', async () => {
 
 it.each([
   undefined, 'solved_perfect', 'solved_partial', 'failed_no_proof', 'failed_incomplete', 'failed_trust',
-] as const)('shows only server completion XP and free price for %s without gateway XP', status => {
-  renderBriefing({ ...gameCase, min_player_XP: 9876, user_status: status });
+] as const)('shows only server completion XP and free price for %s', status => {
+  renderBriefing({ ...gameCase, user_status: status });
   const rewardValue = screen.getByText('100');
   expect(rewardValue).toHaveTextContent(/^100$/);
   const rewardItem = rewardValue.parentElement!;
@@ -166,7 +166,6 @@ it.each([
   expect(rewardItem.parentElement!.firstElementChild).toHaveTextContent('System');
   expect(rewardItem.parentElement!.children[5]).toBe(rewardItem);
   expect(rewardItem.nextElementSibling).toHaveTextContent('Free');
-  expect(screen.queryByText(/9876/)).not.toBeInTheDocument();
 });
 
 it('localizes the free price placeholder in Arabic', async () => {

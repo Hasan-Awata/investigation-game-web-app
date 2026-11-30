@@ -34,7 +34,6 @@ trait CaseRequestTrait
             'title' => ['required', 'string', 'max:255'],
             'story' => ['required', 'string'],
             'map_url' => ['prohibited'],
-            'min_player_XP' => ['required', 'integer', 'min:0'],
             'XP_on_solve' => ['required', 'integer', 'min:0'],
             'rating_stars' => ['required', 'numeric', 'min:0', 'max:5'],
             'age_rating' => ['required', 'string', 'max:50'],

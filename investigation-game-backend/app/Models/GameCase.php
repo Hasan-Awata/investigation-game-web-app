@@ -21,7 +21,6 @@ class GameCase extends Model
         'title',
         'story',
         'map_url', 
-        'min_player_XP',
         'XP_on_solve',
         'img_url',
         'rating_stars',

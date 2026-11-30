@@ -28,6 +28,35 @@ class CasePlayabilityTest extends TestCase
         $this->refreshIsolatedDatabase();
     }
 
+    public function test_zero_xp_players_can_start_join_and_restart_a_case_with_a_legacy_bundle_threshold(): void
+    {
+        $manifest = CaseBundleFactory::minimalManifest([
+            'case' => ['min_player_XP' => 500, 'is_published' => true],
+        ]);
+        $bundle = CaseBundleFactory::build($manifest);
+        try {
+            $this->actingAsAdmin();
+            $caseId = $this->importBundle($bundle)->assertCreated()->json('case_id');
+        } finally {
+            unlink($bundle);
+        }
+
+        $host = User::factory()->create(['XP' => 0]);
+        $guest = User::factory()->create(['XP' => 0]);
+        $case = ['case_id' => $caseId];
+        $this->app['auth']->forgetGuards();
+        $source = $this->withToken($host->createToken('playability-host')->plainTextToken)
+            ->postJson('/api/rooms', $case)->assertCreated()->json('room');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($guest->createToken('playability-guest')->plainTextToken);
+        $invite = ['invite_code' => $source['invite_code']];
+        $this->postJson('/api/rooms/join', $invite)->assertOk()->assertJsonPath('room.id', $source['id']);
+        $replacement = $this->postJson('/api/rooms/restart', $case + $invite)->assertOk()->json('room.id');
+        $this->assertNotSame($source['id'], $replacement);
+        $this->postJson('/api/rooms/restart', $case + $invite)->assertOk()->assertJsonPath('room.id', $replacement);
+    }
+
     public function test_an_imported_case_can_be_solved_through_its_walkthrough(): void
     {
         $bundle = getenv('CASE_PLAYABILITY_BUNDLE');
@@ -64,7 +93,7 @@ class CasePlayabilityTest extends TestCase
         $case = GameCase::findOrFail($this->importBundle($bundle)->assertCreated()->json('case_id'));
         // The test copy is available for play even if the bundle was exported as a draft.
         $case->update(['is_published' => true]);
-        $player = User::factory()->create(['XP' => (int) $case->min_player_XP]);
+        $player = User::factory()->create(['XP' => 0]);
         $this->app['auth']->forgetGuards();
         $this->withToken($player->createToken('playability-test')->plainTextToken);
         config(['queue.default' => 'database', 'cache.default' => 'array', 'broadcasting.default' => 'null']);
@@ -121,6 +150,7 @@ class CasePlayabilityTest extends TestCase
         ])->assertOk();
         $this->getJson($room)->assertOk()->assertJsonPath('room.status', 'solved');
         $this->assertDatabaseHas('case_user', ['case_id' => $case->id, 'user_id' => $player->id, 'status' => 'solved_perfect']);
+        $this->assertSame((int) $case->XP_on_solve, (int) $player->fresh()->XP);
         $this->assertDatabaseCount('failed_jobs', 0);
     }
 

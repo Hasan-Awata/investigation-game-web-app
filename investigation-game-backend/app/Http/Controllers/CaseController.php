@@ -57,7 +57,7 @@ class CaseController extends Controller
 
         return GameCase::query()
             ->select([
-                'id', 'title', 'story', 'min_player_XP', 'XP_on_solve', 'img_url',
+                'id', 'title', 'story', 'XP_on_solve', 'img_url',
                 'rating_stars', 'age_rating', 'estimated_playtime', 'difficulty', 'tags', 'author_name', 'price_usd_cents', 'created_at',
             ])
             ->selectSub(DB::table('case_ownerships')->selectRaw('1')->whereColumn('case_id', 'cases.id')->where('buyer_id', $userId)->limit(1), 'owned')

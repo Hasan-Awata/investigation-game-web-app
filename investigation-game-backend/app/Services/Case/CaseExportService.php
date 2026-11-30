@@ -133,7 +133,6 @@ class CaseExportService
                 'story' => $case->story,
                 'map' => $this->addMedia($archive, $case->getRawOriginal('map_url'), 'media/map', 'case.map'),
                 'cover' => $this->addMedia($archive, $case->getRawOriginal('img_url'), 'media/cover', 'case.cover'),
-                'min_player_XP' => (int) $case->min_player_XP,
                 'XP_on_solve' => (int) $case->XP_on_solve,
                 'rating_stars' => (float) $case->rating_stars,
                 'age_rating' => $case->age_rating,
