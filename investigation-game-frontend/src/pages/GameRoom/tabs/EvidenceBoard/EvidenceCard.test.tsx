@@ -1,11 +1,15 @@
+import { useRef, type ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DndContext } from '@dnd-kit/core';
+import { DndContext, useDroppable } from '@dnd-kit/core';
+import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
 import i18n from '@/i18n';
 import type { DocEvidence, Evidence } from '@/types/evidence';
 import type { Template } from '@/features/evidence/model';
 import TemplateRenderer from '@/features/evidence/presentation/TemplateRenderer';
+import { useRoomDragAndDrop } from '../../hooks/useRoomDragAndDrop';
 import EvidenceCard, { EvidenceCardOverlay } from './EvidenceCard';
+import EvidenceBoardTab from './EvidenceBoardTab';
 
 const evidence = {
   id: 7,
@@ -15,6 +19,76 @@ const evidence = {
   is_initial: false,
   metadata: {},
 } as Evidence;
+
+const documentEvidence: DocEvidence = {
+  ...evidence,
+  evidence_type: 'document',
+  title: 'Chain of custody',
+  description: 'Collected at the scene',
+  metadata: { template: { id: 'background_check', version: 3, values: { subject: 'Evidence inventory' } } },
+};
+
+const noop = () => undefined;
+const mouse = { pointerType: 'mouse', isPrimary: true, clientX: 20, clientY: 20 };
+
+function ProceduralTray() {
+  const { setNodeRef } = useDroppable({ id: 'procedural-tray' });
+  return <div ref={setNodeRef} data-testid="procedural-tray" />;
+}
+
+function PlayableBoardDragContext({ children, addEvidenceToTray }: {
+  children: (isDragging: boolean) => ReactNode;
+  addEvidenceToTray: (id: number) => void;
+}) {
+  const sidebarRef = useRef<HTMLElement>(null);
+  const drag = useRoomDragAndDrop({
+    accumulatedEvidences: [documentEvidence], accumulatedCharacters: [], sidebarRef,
+    isTrayVisible: true, areCharacterPoolsVisible: false, showProceduralTray: noop,
+    addEvidenceToTray, addCharacterToTray: noop, handleCharacterDrop: noop,
+  });
+  return (
+    <DndContext {...drag.contextProps}>
+      {children(drag.isDragging)}
+      <ProceduralTray />
+    </DndContext>
+  );
+}
+
+function playableBoard(markEvidenceAsViewed = vi.fn(), {
+  isVisible = true, isDragging = false, addEvidenceToTray = noop,
+} = {}) {
+  return (
+    <PlayableBoardDragContext addEvidenceToTray={addEvidenceToTray}>
+      {roomDragActive => (
+        <RoomDataProvider
+          room={{ id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 }}
+          accumulatedEvidences={[documentEvidence]} accumulatedCharacters={[]} refreshRoomData={async () => {}}
+        >
+          <RoomUIProvider
+            viewedEvidences={new Set()} viewedCharacters={new Set()} globalFeedback={null}
+            markEvidenceAsViewed={markEvidenceAsViewed} markCharacterAsViewed={noop}
+            setGameOverData={noop} addGlobalToast={noop} setGlobalFeedback={noop}
+          >
+            <EvidenceBoardTab isVisible={isVisible} isDragging={isDragging || roomDragActive} />
+          </RoomUIProvider>
+        </RoomDataProvider>
+      )}
+    </PlayableBoardDragContext>
+  );
+}
+
+function mockHitTest(target: HTMLElement) {
+  const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, writable: true, value: () => target });
+  return () => {
+    if (original) Object.defineProperty(document, 'elementFromPoint', original);
+    else Reflect.deleteProperty(document, 'elementFromPoint');
+  };
+}
+
+function advance(ms: number) {
+  act(() => { vi.advanceTimersByTime(ms); });
+}
 
 describe('Evidence cards', () => {
   it('clears the unread marker and description when evidence is read', () => {
@@ -45,15 +119,6 @@ describe('Evidence cards', () => {
 
   it('drags a document folder and opens the viewer with one activation', async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    const documentEvidence: Evidence = {
-      ...evidence,
-      evidence_type: 'document',
-      title: 'Chain of custody',
-      description: 'Collected at the scene',
-      metadata: {
-        template: { id: 'background_check', version: 3, values: { subject: 'Evidence inventory' } },
-      },
-    };
     const onInspect = vi.fn();
     const onDragStart = vi.fn();
     render(
@@ -147,39 +212,168 @@ describe('Evidence cards', () => {
     expect(onInspect).toHaveBeenCalledExactlyOnceWith(documentEvidence);
   });
 
-  it('reveals document papers on hover without tracking later pointer movement', () => {
-    const documentEvidence: Evidence = {
-      ...evidence,
-      evidence_type: 'document',
-      metadata: { template: { id: 'background_check', version: 3, values: { subject: 'Evidence inventory' } } },
-    };
-    vi.useFakeTimers();
+  it('reveals playable document papers after the dwell without tracking later pointer movement', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const requestFrame = vi.spyOn(window, 'requestAnimationFrame');
-    const { container, unmount } = render(
-      <DndContext><EvidenceCard evidence={documentEvidence} isNew onInspect={vi.fn()} /></DndContext>,
-    );
+    const { container, unmount } = render(playableBoard());
     const folder = container.querySelector<HTMLElement>('.folder-root')!;
     const paper = folder.querySelector<HTMLElement>('.folder-item')!;
-    const settle = () => act(() => { vi.advanceTimersByTime(2000); });
+    const restoreHitTest = mockHitTest(folder);
     try {
-      settle();
+      advance(2000);
       const rest = paper.style.transform;
-      fireEvent.pointerMove(folder, { pointerType: 'mouse', clientX: 20, clientY: 20 });
-      settle();
+      requestFrame.mockClear();
+      fireEvent.pointerOver(folder, mouse);
+      advance(119);
+      fireEvent.pointerOut(folder, { ...mouse, relatedTarget: folder.parentElement });
+      fireEvent.pointerLeave(folder, mouse);
+      fireEvent.pointerUp(document, mouse);
+      advance(1);
+      expect(requestFrame).not.toHaveBeenCalled();
+      expect(paper.style.transform).toBe(rest);
+
+      fireEvent.pointerMove(folder, mouse);
+      advance(119);
+      expect(requestFrame).not.toHaveBeenCalled();
+      advance(1);
+      expect(requestFrame).toHaveBeenCalledOnce();
+      advance(2000);
       const revealed = paper.style.transform;
       expect(revealed).not.toBe(rest);
 
       requestFrame.mockClear();
-      fireEvent.pointerMove(paper, { pointerType: 'mouse', clientX: 100, clientY: 40 });
+      fireEvent.pointerMove(paper, { ...mouse, clientX: 100, clientY: 40 });
       expect(requestFrame).not.toHaveBeenCalled();
       expect(paper.style.transform).toBe(revealed);
 
-      fireEvent.pointerLeave(folder, { pointerType: 'mouse' });
-      settle();
+      fireEvent.pointerOut(folder, { ...mouse, relatedTarget: folder.parentElement });
+      advance(2000);
       expect(paper.style.transform).not.toBe(revealed);
     } finally {
       unmount();
+      restoreHitTest();
       requestFrame.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps immediate hover for folders rendered outside the playable board', () => {
+    vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const { container, unmount } = render(<EvidenceCard evidence={documentEvidence} isNew onInspect={noop} />);
+    const folder = container.querySelector<HTMLElement>('.folder-root')!;
+    advance(2000);
+    const requestFrame = vi.spyOn(window, 'requestAnimationFrame');
+    try {
+      fireEvent.pointerMove(folder, mouse);
+      expect(requestFrame).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+      requestFrame.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['click', 'Enter', ' '])('opens the playable document immediately via %j during a dwell', activation => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const markViewed = vi.fn();
+    const { unmount } = render(playableBoard(markViewed));
+    const card = screen.getByRole('button', { name: documentEvidence.title });
+    const folder = card.querySelector<HTMLElement>('.folder-root')!;
+    const restoreHitTest = mockHitTest(folder);
+    const hitTest = vi.spyOn(document, 'elementFromPoint');
+    try {
+      fireEvent.pointerOver(folder, mouse);
+      advance(100);
+      if (activation === 'click') {
+        fireEvent.pointerDown(folder, { ...mouse, buttons: 1 });
+        fireEvent.pointerUp(folder, mouse);
+        fireEvent.click(folder);
+      } else {
+        fireEvent.keyDown(card, { key: activation });
+      }
+      const dialog = screen.getByRole('dialog', { name: documentEvidence.title });
+      expect(markViewed).toHaveBeenCalledExactlyOnceWith(documentEvidence.id);
+      expect(within(dialog).getByText('Evidence inventory')).toBeInTheDocument();
+      advance(120);
+      expect(hitTest).not.toHaveBeenCalled();
+      fireEvent.click(dialog.querySelector('[data-evidence-close]')!);
+      advance(200);
+      expect(dialog).not.toBeInTheDocument();
+      fireEvent.scroll(document);
+      advance(120);
+      expect(hitTest).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      hitTest.mockRestore();
+      restoreHitTest();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('uses the room drag threshold and drops a pending document in the procedural tray without inspecting it', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.testid === 'procedural-tray') return new DOMRect(200, 0, 100, 100);
+      if (this.getAttribute('aria-roledescription') === 'draggable') return new DOMRect(0, 0, 100, 100);
+      return new DOMRect();
+    });
+    const markViewed = vi.fn();
+    const addEvidenceToTray = vi.fn();
+    const { unmount } = render(playableBoard(markViewed, { addEvidenceToTray }));
+    const card = screen.getByRole('button', { name: documentEvidence.title });
+    const folder = card.querySelector<HTMLElement>('.folder-root')!;
+    const restoreHitTest = mockHitTest(folder);
+    const hitTest = vi.spyOn(document, 'elementFromPoint');
+    try {
+      fireEvent.pointerOver(folder, mouse);
+      advance(100);
+      fireEvent.pointerDown(folder, { ...mouse, button: 0, buttons: 1 });
+      fireEvent.pointerMove(document, { ...mouse, buttons: 1, clientX: 24 });
+      expect(card).not.toHaveAttribute('data-dragging');
+      fireEvent.pointerMove(document, { ...mouse, buttons: 1, clientX: 26 });
+      expect(card).toHaveAttribute('data-dragging');
+      fireEvent.pointerMove(document, { ...mouse, buttons: 1, clientX: 220 });
+      fireEvent.pointerUp(document, { ...mouse, clientX: 220 });
+      expect(addEvidenceToTray).toHaveBeenCalledExactlyOnceWith(documentEvidence.id);
+      expect(markViewed).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      advance(120);
+      expect(hitTest).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      hitTest.mockRestore();
+      restoreHitTest();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([{ isVisible: false }, { isDragging: true }])('clears a pending playable dwell when %j', state => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const markViewed = vi.fn();
+    const { container, rerender, unmount } = render(playableBoard(markViewed));
+    const folder = container.querySelector<HTMLElement>('.folder-root')!;
+    const restoreHitTest = mockHitTest(folder);
+    const hitTest = vi.spyOn(document, 'elementFromPoint');
+    try {
+      fireEvent.pointerOver(folder, mouse);
+      advance(119);
+      rerender(playableBoard(markViewed, state));
+      rerender(playableBoard(markViewed));
+      advance(120);
+      expect(hitTest).not.toHaveBeenCalled();
+      fireEvent.pointerMove(folder, mouse);
+      unmount();
+      advance(120);
+      expect(hitTest).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      hitTest.mockRestore();
+      restoreHitTest();
       vi.useRealTimers();
     }
   });

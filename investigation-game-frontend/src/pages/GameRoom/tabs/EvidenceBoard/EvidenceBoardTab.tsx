@@ -1,9 +1,10 @@
-import { memo, useState, useCallback } from 'react';
+import { memo, useState, useCallback, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
 import type { Evidence } from '@/types';
 import EvidenceCard from './EvidenceCard';
 import EvidenceModal from './EvidenceModal';
+import { createDocumentPeekController, DocumentPeekContext } from './documentPeek';
 import styles from './EvidenceBoardTab.module.css';
 
 const EvidenceGrid = memo(function EvidenceGrid({
@@ -29,30 +30,43 @@ const EvidenceGrid = memo(function EvidenceGrid({
   );
 });
 
-export default function EvidenceBoardTab({ isVisible = true }: { isVisible?: boolean }) {
+export default function EvidenceBoardTab({ isVisible = true, isDragging = false }: {
+  isVisible?: boolean;
+  isDragging?: boolean;
+}) {
   const { t } = useTranslation();
   const { accumulatedEvidences } = useRoomData();
   const { viewedEvidences, markEvidenceAsViewed } = useRoomUI();
   const [inspectedEvidence, setInspectedEvidence] = useState<Evidence | null>(null);
+  const [peek] = useState(createDocumentPeekController);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const peekEnabled = isVisible && inspectedEvidence === null && !isDragging;
+
+  useLayoutEffect(() => {
+    if (peekEnabled && boardRef.current) return peek.connect(boardRef.current);
+  }, [peek, peekEnabled]);
 
   const handleInspect = useCallback((evidence: Evidence) => {
+    peek.reset();
     setInspectedEvidence(evidence);
     markEvidenceAsViewed(evidence.id);
-  }, [markEvidenceAsViewed]);
+  }, [markEvidenceAsViewed, peek]);
 
   return (
-    <div className={styles.evidenceBoardContainer}>
+    <div ref={boardRef} className={styles.evidenceBoardContainer}>
       <div className={styles.evidenceWorkspace}>
         {accumulatedEvidences.length === 0 ? (
           <div className={"terminal-text " + styles.emptyState}>
             {t('pages.gameRoom.evidence.board.noEvidence')}
           </div>
         ) : (
-          <EvidenceGrid
-            evidences={accumulatedEvidences}
-            viewedEvidences={viewedEvidences}
-            onInspect={handleInspect}
-          />
+          <DocumentPeekContext.Provider value={peek.register}>
+            <EvidenceGrid
+              evidences={accumulatedEvidences}
+              viewedEvidences={viewedEvidences}
+              onInspect={handleInspect}
+            />
+          </DocumentPeekContext.Provider>
         )}
       </div>
 

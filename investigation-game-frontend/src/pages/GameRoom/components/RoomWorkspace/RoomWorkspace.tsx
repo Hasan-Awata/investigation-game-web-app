@@ -23,6 +23,7 @@ function WorkspaceLoad({ children }: { children: ReactNode }) {
 }
 
 interface RoomWorkspaceProps {
+  isDragging: boolean;
   onOpenRequiredRequest: (requestId: number) => void;
   roomId: GameRoom['id'];
   visitedTabs: ReadonlySet<WorkspaceTab>;
@@ -31,7 +32,7 @@ interface RoomWorkspaceProps {
   verdict: ComponentProps<typeof PersonsOfInterestTab>;
 }
 
-export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, navigation, verdict, onOpenRequiredRequest }: RoomWorkspaceProps) {
+export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, navigation, verdict, onOpenRequiredRequest, isDragging }: RoomWorkspaceProps) {
   const { activeTab } = navigation;
 
   return (
@@ -44,7 +45,7 @@ export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, na
         </Activity>
         {visitedTabs.has('evidences') && (
           <Activity key={`evidences:${roomId}`} mode={activeTab === 'evidences' ? 'visible' : 'hidden'}>
-            <WorkspaceLoad><EvidenceBoardTab isVisible={activeTab === 'evidences'} /></WorkspaceLoad>
+            <WorkspaceLoad><EvidenceBoardTab isVisible={activeTab === 'evidences'} isDragging={isDragging} /></WorkspaceLoad>
           </Activity>
         )}
         {visitedTabs.has('characters') && (

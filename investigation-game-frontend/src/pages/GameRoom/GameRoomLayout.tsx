@@ -192,6 +192,7 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
         </div>
 
         <RoomWorkspace
+          isDragging={drag.isDragging}
           onOpenRequiredRequest={requestId => {
             setSidebarCollapsed(false);
             setSidebarTab('procedural');

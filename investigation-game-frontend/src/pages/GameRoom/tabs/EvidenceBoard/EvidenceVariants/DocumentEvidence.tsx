@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Folder from '@/components/react-bits/Folder';
 import type { DocEvidence } from '@/types/evidence';
 import TemplateRenderer, { PAPER_HEIGHT, PAPER_WIDTH } from '@/features/evidence/presentation/TemplateRenderer';
 import { readTemplate } from '@/features/evidence/presentation/catalog';
+import { DocumentPeekContext } from '../documentPeek';
 import styles from './DocumentEvidence.module.css';
 
 const MAX_PREVIEW_PAGES = 3;
@@ -12,6 +13,7 @@ export default function DocumentEvidence({ evidence }: { evidence: DocEvidence }
 }
 
 function PreviewFolder({ evidence, pages }: { evidence: DocEvidence; pages: ReactNode[] }) {
+  const registerPeek = useContext(DocumentPeekContext);
   const firstPreview = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
 
@@ -37,6 +39,7 @@ function PreviewFolder({ evidence, pages }: { evidence: DocEvidence; pages: Reac
       variant="matte"
       paperAspectRatio={PAPER_WIDTH / PAPER_HEIGHT}
       peekLift={14}
+      registerPeek={registerPeek}
       followPointer={false}
       decorative
       open={false}

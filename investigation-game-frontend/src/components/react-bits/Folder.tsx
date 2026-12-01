@@ -25,6 +25,7 @@ export interface FolderItem {
 }
 
 export type FolderEntry = FolderItem | string | number | ReactElement;
+export type RegisterFolderPeek = (root: HTMLElement, setPeek: (active: boolean) => void) => () => void;
 
 export interface FolderProps {
   items?: FolderEntry[];
@@ -49,6 +50,7 @@ export interface FolderProps {
   zoomOnClick?: boolean;
   peek?: boolean;
   peekLift?: number;
+  registerPeek?: RegisterFolderPeek;
   followPointer?: boolean;
   intro?: boolean;
   tilt?: number;
@@ -242,6 +244,7 @@ interface Settings {
   openOn: string;
   peek: boolean;
   peekLift: number;
+  managedPeek: boolean;
   followPointer: boolean;
   intro: boolean;
   draggable: boolean;
@@ -269,6 +272,7 @@ interface Settings {
 
 interface Engine {
   wake: () => void;
+  setPeek: (active: boolean) => void;
   invalidate: () => void;
   consumeClick: () => boolean;
   interactive: (index: number) => boolean;
@@ -1096,6 +1100,7 @@ const Folder = ({
   zoomOnClick = true,
   peek = true,
   peekLift = 0,
+  registerPeek,
   followPointer = true,
   intro = true,
   tilt = 0.5,
@@ -1181,6 +1186,7 @@ const Folder = ({
     openOn,
     peek,
     peekLift,
+    managedPeek: Boolean(registerPeek),
     followPointer,
     intro,
     draggable,
@@ -1915,7 +1921,7 @@ const Folder = ({
         if (drag.active) updateReceiving();
         wake();
       }
-      if (event.pointerType === 'touch') return;
+      if (event.pointerType === 'touch' || settingsRef.current.managedPeek) return;
       const { followPointer, openOn } = settingsRef.current;
       if (!followPointer) {
         if (state.hovered) return;
@@ -1947,6 +1953,13 @@ const Folder = ({
 
     const onLeave = (event: PointerEvent) => {
       if (event.pointerType === 'touch' || state.drag?.active) return;
+      if (settingsRef.current.managedPeek) {
+        if (state.pressed) {
+          state.pressed = false;
+          wake();
+        }
+        return;
+      }
       state.hovered = false;
       state.pressed = false;
       state.hoveredItem = -1;
@@ -1988,12 +2001,13 @@ const Folder = ({
     };
 
     const onUp = (event: PointerEvent) => {
+      const wasPressed = state.pressed;
       state.pressed = false;
       const drag = state.drag;
       if (drag && event.pointerId === drag.id) {
         state.drag = null;
         if (drag.active) drop(drag, event.type === 'pointercancel');
-      }
+      } else if (settingsRef.current.managedPeek && !wasPressed) return;
       wake();
     };
 
@@ -2046,8 +2060,15 @@ const Folder = ({
       }
     }
 
+    const setPeek = (active: boolean) => {
+      if (engineRef.current?.setPeek !== setPeek || state.hovered === active) return;
+      state.hovered = active;
+      wake();
+    };
+
     engineRef.current = {
       wake,
+      setPeek,
       invalidate,
       consumeClick: () => {
         if (!state.suppressClick) return false;
@@ -2083,6 +2104,12 @@ const Folder = ({
       engineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const engine = engineRef.current;
+    if (root && engine) return registerPeek?.(root, engine.setPeek);
+  }, [registerPeek]);
 
   useEffect(() => {
     if (!glass) return undefined;
