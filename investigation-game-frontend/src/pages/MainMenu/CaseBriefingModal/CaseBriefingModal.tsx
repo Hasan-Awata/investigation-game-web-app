@@ -11,6 +11,7 @@ import { createRoom, restartRoom } from '../../../services/api';
 import styles from './CaseBriefingModal.module.css';
 import CaseRating from '../CaseMetadataBadge/CaseRating';
 import { openOrder } from '@/services/orders';
+import { PendingIndicator } from '@/components/ChunkPending';
 import CasePrice from '../CaseMetadataBadge/CasePrice';
 import CaseMetadataBadge from '../CaseMetadataBadge/CaseMetadataBadge';
 import type { RewardState } from '../CaseMetadataBadge/CaseMetadataBadge';
@@ -149,6 +150,7 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
     }
     if (gameCase.purchase_action === 'buy') {
       requestPending.current = true;
+      setError(null);
       setIsLoading(true);
       try {
         const order = await openOrder(gameCase.id);
@@ -321,7 +323,11 @@ export default function CaseBriefingModal({ gameCase, userId, onClose }: CaseBri
             </p>
           )}
           {error && <div className={styles.modalErrorMessage} role="alert">{error}</div>}
+          {gameCase.purchase_action === 'buy' && <span className={styles.srOnly} role="status">
+            {isLoading && t('purchase.opening')}
+          </span>}
           <button ref={primaryButtonRef} type="button" className={styles.btnPrimary} onClick={handleStartSession} disabled={isLoading || gameCase.purchase_action === 'unavailable'} aria-busy={isLoading} aria-describedby={confirmingRestart ? confirmationId : undefined}>
+            {isLoading && gameCase.purchase_action === 'buy' && <span className={styles.purchasePending}><PendingIndicator inline /></span>}
             {primaryButtonText}
           </button>
 

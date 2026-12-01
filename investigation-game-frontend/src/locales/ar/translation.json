@@ -1,5 +1,12 @@
 {
   "purchase": {
+    "loadingQr": "جارٍ تحميل رمز المحفظة…",
+    "opening": "جارٍ فتح عرض سعر الدفع…",
+    "paymentDetails": "الدفع عبر شام كاش",
+    "transfers": "إثبات التحويل",
+    "activity": "نشاط الطلب",
+    "noActivity": "لا يوجد نشاط بعد.",
+    "refunds": "المبالغ المستردة",
     "decision_approved": "تم القبول",
     "decision_declined": "تم الرفض",
     "decision_needs_correction": "طُلب التصحيح",

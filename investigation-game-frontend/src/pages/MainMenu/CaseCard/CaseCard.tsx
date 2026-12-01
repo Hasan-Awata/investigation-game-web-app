@@ -63,8 +63,8 @@ export default function CaseCard({ gameCase, imageUrl }: CaseCardProps) {
           <CaseRating rating={gameCase.rating_stars ?? undefined} />
           <CaseMetadataBadge kind="reward">{gameCase.XP_on_solve}</CaseMetadataBadge>
           <CasePrice cents={gameCase.price_usd_cents} />
-          {gameCase.purchase_action === 'buy' && <span>{t('purchase.buy')}</span>}
-          {gameCase.purchase_action === 'view_payment' && <span>{t('purchase.view')}</span>}
+          {gameCase.purchase_action === 'buy' && <span className={caseCardStyles.purchaseState}>{t('purchase.buy')}</span>}
+          {gameCase.purchase_action === 'view_payment' && <span className={caseCardStyles.purchaseState}>{t('purchase.view')}</span>}
         </div>
 
       </div>

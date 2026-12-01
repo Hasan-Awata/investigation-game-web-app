@@ -30,11 +30,13 @@ it('retains proof after an ambiguous response and retries against the original e
   const original = { id: 'A', case_id: 1, amount: '3.50', currency: 'USD', reference: 'Original', state: 'expired',
     expires_at: '2026-01-01T00:30:00Z', owned: false, claims: [], history: [], next_before: null, refunds: [], can_pay: false, can_replace: false };
   let submissions = 0;
+  let failFirstSubmission!: (response: Response) => void;
+  const firstSubmission = new Promise<Response>(resolve => { failFirstSubmission = resolve; });
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
     if (options?.method === 'POST') {
       submissions++;
       expect(JSON.parse(String(options.body))).toEqual({ transaction_number: '001', additional_transfer: false });
-      return submissions === 1 ? Response.json({ message: 'Connection lost' }, { status: 503 }) : Response.json({ saved: true });
+      return submissions === 1 ? firstSubmission : Response.json({ saved: true });
     }
     return Response.json(original);
   });
@@ -42,8 +44,13 @@ it('retains proof after an ambiguous response and retries against the original e
   page('/orders/A');
   const input = await screen.findByLabelText('Transaction number');
   fireEvent.change(input, { target: { value: '001' } });
-  fireEvent.click(screen.getByText('Submit proof'));
+  const submit = screen.getByRole('button', { name: 'Submit proof' });
+  fireEvent.click(submit);
+  expect(submit).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByRole('button', { name: 'Send reply' })).toHaveAttribute('aria-busy', 'false');
+  failFirstSubmission(Response.json({ message: 'Connection lost' }, { status: 503 }));
   await screen.findByText('Connection lost');
+  expect(submit).toBeEnabled();
   expect(input).toHaveValue('001');
   fireEvent.click(screen.getByText('Submit proof'));
   await waitFor(() => expect(input).toHaveValue(''));

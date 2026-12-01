@@ -115,12 +115,28 @@ it('drops financial data and previews when the grant expires, then reloads the s
   fireEvent.change(pass, { target: { value: 'test password' } });
   fireEvent.change(screen.getByLabelText(i18n.t('pages.adminVerification.code')), { target: { value: '123456' } });
   fireEvent.submit(pass.closest('form')!);
-  await screen.findByRole('heading', { name: '000124 · ' + labels('under_review') });
+  await screen.findByRole('heading', { name: '000124' });
+  expect(screen.getByText(labels('under_review'))).toBeVisible();
   expect(screen.getByRole('alert')).toHaveTextContent(labels('staleTelegramLink'));
   expect(screen.queryByRole('group', { name: labels('exactPayment') })).toBeNull();
   expect(screen.queryByRole('button', { name: labels('confirmDecision') })).toBeNull();
   expect(calls().at(-1)?.[1]?.headers).toMatchObject({ 'X-Admin-Grant': 'renewed' });
   expect(posts().map(([url]) => url)).toEqual([expect.stringMatching(/\/admin\/session$/)]);
+});
+
+it('returns keyboard focus to Preview when a decision preview is cancelled', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/preview')
+    ? Response.json(preview) : Response.json({ ...quote, claims: [claim] })));
+  setup();
+  const form = await fillWallet();
+  const previewButton = within(form).getByRole('button', { name: labels('preview') });
+  fireEvent.click(previewButton);
+  const confirm = await screen.findByRole('button', { name: labels('confirmDecision') });
+  expect(confirm).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: labels('cancel') }));
+  expect(previewButton).toHaveFocus();
+  expect(confirm).not.toBeInTheDocument();
+  expect(posts()).toHaveLength(1);
 });
 
 it('records a partial return only after confirmation and uses the observed transfer currency', async () => {
