@@ -13,7 +13,9 @@
 
 Fresh databases can run `php artisan migrate` directly. For an existing database that predates Management Trust, back up the database and media, pause application writes and workers, and run `php artisan migrate --force` on the previous Management Trust release (`cc464c2`). Verify that its migration ran using `php artisan migrate:status` before deploying this release and running migrations again. Existing trust balances and investigation progress carry over.
 
-Character bundles require format v4 and the current character schema. Apply the character migration to a database with an empty `characters` table. Character-free bundles use v2 for standard evidence and v3 for template evidence. V4 supports the same template validation as v3. Character-bearing v2 and v3 manifests return a `format_version` validation error.
+Character bundles require format v4 and the current character schema. An empty `characters` table needs no backfill. For an existing catalog, back up the database, pause application writes and workers, and set `CHARACTER_AUTHORING_BACKFILL` to an absolute path to a private JSON file before running `php artisan migrate`. Supply a JSON array with one object per existing character. Each object contains the integer `character_id`, `case_id`, and `zone_id` from that database and a nonblank authored `statement`. The migration validates all entries against the existing cases and zones before updating characters in place. Keep the mapping with the private backup.
+
+Character-free bundles use v2 for standard evidence and v3 for template evidence. V4 supports the same template validation as v3. Character-bearing v2 and v3 manifests return a `format_version` validation error.
 
 ### V4 character manifest
 
