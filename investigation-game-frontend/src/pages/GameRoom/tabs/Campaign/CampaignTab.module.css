@@ -237,14 +237,6 @@
   border-color: var(--accent-cyan);
 }
 
-.swap-view-btn:disabled {
-  background: var(--bg-panel);
-  color: var(--text-primary);
-  border-color: var(--text-secondary);
-  cursor: wait;
-}
-
-
 .primary-action {
   min-block-size: 44px;
   max-inline-size: 100%;
@@ -262,13 +254,6 @@
 .primary-action:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent-cyan) 90%, var(--bg-dark));
   color: var(--bg-dark);
-}
-
-.primary-action:disabled {
-  background: var(--bg-panel);
-  color: var(--text-primary);
-  border-color: var(--text-secondary);
-  cursor: wait;
 }
 
 :is(.return-map-card, .swap-view-btn, .primary-action):focus-visible {

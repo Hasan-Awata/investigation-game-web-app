@@ -13,13 +13,12 @@ import ZoneForm from './forms/ZoneForm';
 import LevelForm from './forms/LevelForm';
 import EvidenceForm from './forms/EvidenceForm';
 import CharacterForm from './forms/CharacterForm'; 
-import AdminInterrogationBuilder from './forms/QuestionForm/AdminInterrogationBuilder';
 import AdminLocationBuilder from './forms/QuestionForm/AdminLocationBuilder';
 import InvestigationRequestForm from './forms/InvestigationRequestForm';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import adminDashboardStyles from './AdminDashboard.module.css';
 
-type AdminTab = 'cases' | 'zones' | 'levels' | 'interrogation' | 'location' | 'evidences' | 'characters' | 'requests';
+type AdminTab = 'cases' | 'zones' | 'levels' | 'location' | 'evidences' | 'characters' | 'requests';
 
 function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTab; setActiveTab: (tab: AdminTab) => void }) {
   const catalog = useAdminCases();
@@ -125,7 +124,6 @@ function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTa
         <div className={adminDashboardStyles['admin-nav-group']}>
           <h4 className={adminDashboardStyles['admin-nav-group-title']}>{t.nodeBuildersGroup}</h4>
           <nav className={adminDashboardStyles['admin-nav-menu']}>
-            <button className={`${adminDashboardStyles['admin-tab-btn']} ${activeTab === 'interrogation' ? adminDashboardStyles['active'] : ''}`} onClick={() => handleTabChange('interrogation')}>{t.interrogationTab}</button>
             <button className={`${adminDashboardStyles['admin-tab-btn']} ${activeTab === 'location' ? adminDashboardStyles['active'] : ''}`} onClick={() => handleTabChange('location')}>{t.locationTab}</button>
           </nav>
         </div>
@@ -145,7 +143,6 @@ function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTa
         {activeTab === 'cases' && <CaseForm />}
         {activeTab === 'zones' && <ZoneForm />}
         {activeTab === 'levels' && <LevelForm />}
-        {activeTab === 'interrogation' && <AdminInterrogationBuilder />}
         {activeTab === 'location' && <AdminLocationBuilder />}
         {activeTab === 'evidences' && <EvidenceForm />}
         {activeTab === 'characters' && <CharacterForm key={caseId} />}

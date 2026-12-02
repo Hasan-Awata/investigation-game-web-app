@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { useAdminContext } from '@/pages/Admin/context/AdminContext.shared';
+import { AdminSelect } from '@/pages/Admin/components/AdminUI';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import { getChoiceCoordinate, type ChoiceCoordinate } from '@/pages/Admin/utils/coordinates';
 import type { Evidence, Level, AdminChoice as Choice } from '@/types';
@@ -16,37 +17,44 @@ export interface DraftChoice {
 }
 
 interface ChoiceEditorCardProps {
+  currentAreaId: number | null;
   index: number;
   choice: DraftChoice;
   updateChoice: (updated: DraftChoice) => void;
   removeChoice: () => void;
   isTargeting?: boolean;
-  isLocationPoint?: boolean;
   onToggleTarget?: () => void;
 }
 
 export default function ChoiceEditorCard({
+  currentAreaId,
   index,
   choice,
   updateChoice,
   removeChoice,
   isTargeting: propIsTargeting,
   onToggleTarget,
-  isLocationPoint = false,
 }: ChoiceEditorCardProps) {
   const [isExpanded, setIsExpanded] = useState<boolean>(
     typeof choice.id === 'string' || choice.id === undefined
   );
 
-  const { selectedCase, locationChoices } = useAdminContext();
+  const { selectedCase, selectedLevel, locationChoices } = useAdminContext();
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.choiceEditorCard;
+  const nextAreaId = useId();
   const revealId = useId();
   const deceasedId = useId();
   const revealHintId = useId();
 
   if (!selectedCase) return null;
 
+  const linkedAreaOptions = [
+    { value: '', label: t.noLinkedArea },
+    ...(selectedLevel?.questions ?? [])
+      .filter(area => area.id !== currentAreaId)
+      .map(area => ({ value: String(area.id), label: area.text })),
+  ];
   const availableEvidence = selectedCase.evidences || [];
   const availableLevels = selectedCase.zones?.flatMap(z => z.levels || []) || [];
   const availableLocationPoints = (locationChoices ?? []).filter(point => !!getChoiceCoordinate(point));
@@ -107,10 +115,6 @@ export default function ChoiceEditorCard({
           {coordPreview && (
             <span className={choiceEditorCardStyles['badge-coord']}>📍 {coordPreview}%</span>
           )}
-
-          {!isLocationPoint && !!choice.outcomes?.trust_loss && (
-            <span className={choiceEditorCardStyles['badge-penalty']}>{t.trustLossLabel} {choice.outcomes.trust_loss}</span>
-          )}
         </div>
 
         <div className={choiceEditorCardStyles['header-actions-group']} onClick={(e) => e.stopPropagation()}>
@@ -152,21 +156,6 @@ export default function ChoiceEditorCard({
           <div className={choiceEditorCardStyles['outcomes-panel']}>
             <h6>{t.narrativeOutcomesTitle}</h6>
 
-            {!isLocationPoint && (
-              <label className={adminDashboard['form-group']}>
-                <span>{t.trustLossLabel}</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={1}
-                  className={adminDashboard['admin-input']}
-                  value={choice.outcomes?.trust_loss ?? 0}
-                  onChange={event => updateOutcomes('trust_loss', Number(event.target.value))}
-                />
-              </label>
-            )}
-
             <div className={adminDashboard['form-group']}>
               <label>{t.feedbackLabel}</label>
               <textarea
@@ -176,6 +165,14 @@ export default function ChoiceEditorCard({
                 placeholder={t.feedbackPlaceholder}
               />
             </div>
+
+            <AdminSelect
+              id={nextAreaId}
+              label={t.nextAreaLabel}
+              value={String(choice.outcomes?.next_question_id ?? '')}
+              onChange={event => updateOutcomes('next_question_id', Number(event.target.value) || null)}
+              options={linkedAreaOptions}
+            />
 
             <div className={adminDashboard['admin-form-row']}>
               <div className={adminDashboard['form-group']}>

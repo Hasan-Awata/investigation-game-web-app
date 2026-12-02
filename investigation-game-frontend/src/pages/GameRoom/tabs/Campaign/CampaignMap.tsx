@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import type { ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch';
-import type { Character, LevelPresentationType, Zone } from '@/types';
+import type { Character, Zone } from '@/types';
 import { useCaseMedia } from '@/hooks/useCaseMedia';
 import ZoneCard from './ZoneCard';
 import { assetUrl } from '@/utils/assetUrl';
@@ -17,25 +17,12 @@ interface CampaignMapProps {
   isVisible?: boolean;
 }
 
-type ZonePinType = LevelPresentationType | 'mixed';
-
 const MAP_SCALE = 1.03;
-const pinDetails = {
-  location: <>
-    <circle cx="18" cy="16" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
-    <line x1="21" y1="19" x2="24.5" y2="22.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-  </>,
-  interrogation: <path d="M 25 12 H 15 C 13.3 12 12 13.3 12 15 V 20 C 12 21.7 13.3 23 15 23 H 17 L 17 26 L 21 23 H 25 C 26.7 23 28 21.7 28 20 V 15 C 28 13.3 26.7 12 25 12 Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />,
-  mixed: <>
-    <path d="M12 13 H17 L19 15 H28 V23 H12 Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-    <path d="M12 16 H28" stroke="currentColor" strokeWidth="1.5" />
-  </>,
-};
-
-const ZonePin = ({ type }: { type: ZonePinType }) => (
+const ZonePin = () => (
   <svg width="40" height="48" viewBox="0 0 40 48" fill="none" className={campaignMap['tactical-svg-pin']} aria-hidden="true">
     <path d="M 20 44 L 11 30 A 15 15 0 1 1 29 30 Z" fill="#141518" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
-    {pinDetails[type]}
+    <circle cx="18" cy="16" r="4.5" stroke="currentColor" strokeWidth="2" />
+    <line x1="21" y1="19" x2="24.5" y2="22.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
   </svg>
 );
 
@@ -62,15 +49,10 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
   }, [isVisible, returnPinId]);
 
   const visibleZones = zones.flatMap(zone => {
-    const discoveredLevels = zone.levels?.filter(level => level.is_initial || unlockedLevelIds.has(level.id));
-    if (!discoveredLevels?.length) return [];
+    const hasDiscoveredLevel = zone.levels?.some(level => level.is_initial || unlockedLevelIds.has(level.id));
+    if (!hasDiscoveredLevel) return [];
 
-    const firstType = discoveredLevels[0].presentation_type;
-    const hasKnownType = firstType === 'location' || firstType === 'interrogation';
-    const pinType: ZonePinType = hasKnownType && discoveredLevels.every(level => level.presentation_type === firstType)
-      ? firstType
-      : 'mixed';
-    return [{ zone, pinType, pinId: `zone-pin-${zone.id}` }];
+    return [{ zone, pinId: `zone-pin-${zone.id}` }];
   });
   const targetPinId = visibleZones.at(-1)?.pinId;
   const selectedZone = visibleZones.find(({ zone }) => zone.id === selectedZoneId)?.zone;
@@ -116,7 +98,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
                 onLoad={() => centerLoadedMap(controls)}
               />
 
-              {visibleZones.map(({ zone, pinType, pinId }, index) => {
+              {visibleZones.map(({ zone, pinId }, index) => {
                 const coords = zone.coord_x && zone.coord_y
                   ? { left: `${zone.coord_x}%`, top: `${zone.coord_y}%` }
                   : getFallbackCoordinates(index);
@@ -132,7 +114,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
                     style={coords}
                     onClick={() => setSelectedZoneId(zone.id)}
                   >
-                    <ZonePin type={pinType} />
+                    <ZonePin />
                     <span className={campaignMap['pin-tooltip']} aria-hidden="true" dir="auto">
                       {zone.title}
                     </span>

@@ -12,7 +12,7 @@ import { validateLevelForm } from '../utils/validators';
 import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
-const initialFormState = { zone_id: '', title: '', details: '', order_index: '1', store_locally: false, is_initial: true, presentation_type: 'interrogation', required_request_id: '' };
+const initialFormState = { zone_id: '', title: '', details: '', order_index: '1', store_locally: false, is_initial: true, presentation_type: 'location', required_request_id: '' };
 
 export default function LevelForm() {
   const { zoneId, selectedCase, availableZones } = useAdminContext();
@@ -44,7 +44,7 @@ export default function LevelForm() {
   const onEdit = (level: Level, parentZoneId: number) => {
     handleEditInit(level, (l) => ({
       zone_id: parentZoneId.toString(),
-      title: l.title, details: l.details || '', order_index: l.order_index.toString(), is_initial: !!l.is_initial, presentation_type: l.presentation_type || 'interrogation', required_request_id: l.required_request_id?.toString() || '', store_locally: false
+      title: l.title, details: l.details || '', order_index: l.order_index.toString(), is_initial: !!l.is_initial, presentation_type: l.presentation_type ?? initialFormState.presentation_type, required_request_id: l.required_request_id?.toString() || '', store_locally: false
     }));
     setImage(null);
   };
@@ -88,7 +88,6 @@ export default function LevelForm() {
         </AdminRow>
 
         <AdminRow>
-          <AdminSelect label={t.presentationFormatLabel} value={formData.presentation_type} onChange={(e) => updateField('presentation_type', e.target.value)} options={[{ value: 'interrogation', label: t.interrogationOption }, { value: 'location', label: t.locationOption }]} />
           <AdminSelect label={t.gatekeeperLabel} value={formData.required_request_id} onChange={(e) => updateField('required_request_id', e.target.value)} options={requestOptions} />
         </AdminRow>
         

@@ -32,7 +32,7 @@ export function AdminProvider({ children, tab }: { children: ReactNode; tab: str
   const { data: cases = [] } = catalog;
   const caseRow = cases.find(row => String(row.id) === caseId);
   const activeCase = caseRow ? caseId : '';
-  const building = tab === 'interrogation' || tab === 'location';
+  const building = tab === 'location';
   const zones = useAdminRows('zones', activeCase, api.fetchAdminZones(activeCase));
   const activeZone = zones.data?.some(zone => String(zone.id) === zoneId) ? zoneId : '';
   const needsLevels = tab === 'levels' || tab === 'requests' || building;
@@ -46,7 +46,7 @@ export function AdminProvider({ children, tab }: { children: ReactNode; tab: str
     tab === 'requests' || tab === 'levels');
   const levelRows = needsLevels ? levels.data : zoneLevels.data;
   const levelRow = levelRows?.find(row => String(row.id) === levelId && String(row.zone_id) === activeZone);
-  const builderLevel = building && levelRow?.presentation_type === tab ? levelId : '';
+  const builderLevel = building && levelRow?.presentation_type === 'location' ? levelId : '';
   const locationChoices = useAdminRows('locationChoices', builderLevel ? activeCase : '', api.fetchAdminLocationChoices(activeCase));
   const questions = useAdminRows('questions', builderLevel, api.fetchAdminQuestions(builderLevel));
   const choices = useAdminRows('choices', builderLevel, api.fetchAdminChoices(builderLevel));

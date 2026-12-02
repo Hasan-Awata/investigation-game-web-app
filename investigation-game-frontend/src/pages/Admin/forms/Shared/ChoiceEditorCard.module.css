@@ -48,16 +48,6 @@
   border-radius: var(--radius-md);
 }
 
-.badge-penalty {
-  font-size: 0.7rem;
-  padding: 0.1rem 0.4rem;
-  background: rgba(var(--accent-crimson-rgb), 0.2);
-  color: var(--accent-crimson);
-  border: 1px solid var(--accent-crimson);
-  border-radius: var(--radius-md);
-  font-family: var(--font-terminal);
-}
-
 .header-actions-group {
   display: flex;
   gap: 0.75rem;

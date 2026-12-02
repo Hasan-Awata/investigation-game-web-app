@@ -42,7 +42,7 @@ export default function AdminLocationBuilder() {
   };
 
   return (
-    <NodeBuilderCanvas requiredType="location" title={t.canvasTitle}>
+    <NodeBuilderCanvas title={t.canvasTitle}>
       {({ savedNodes }) => {
         const activeNode = savedNodes.find((q: Question) => q.id === state.editingId);
         const previewUrl = imageObjectUrl ?? (activeNode?.img_url || null);

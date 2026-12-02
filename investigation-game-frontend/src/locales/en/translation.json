@@ -300,13 +300,7 @@
         "gatedDesc": "A required request has not been completed.",
         "showLevelInfo": "Show details",
         "showGameplay": "Show workspace",
-        "joiningEncounter": "Joining…",
-        "joinEncounter": "Join encounter",
-        "lockingCoordinator": "Starting…",
-        "commenceInvestigation": "Start interrogation",
-        "activeEncounterLocked": "Finish your active interrogation before entering another level.",
         "types": {
-          "interrogation": "Interrogation",
           "location": "Location survey",
           "character": "Character"
         },
@@ -321,26 +315,6 @@
           "backToMap": "Back to map"
         },
         "levels": {
-          "interrogation": {
-            "awaitingConfirmation": "Submitted votes are saved. Waiting for the server to confirm the outcome.",
-            "confirmationDelayed": "Confirmation is taking longer than expected. Submitted votes are saved; we will keep checking automatically.",
-            "conversation": "Conversation",
-            "interviewee": "Interviewee",
-            "investigator": "Investigator",
-            "chooseResponse": "Choose your response",
-            "evidenceRequired": "Evidence required",
-            "requirementsMissing": "Missing required evidence or an earlier response.",
-            "weightedVotes": "Weighted vote total: {{count}}",
-            "votesSubmitted": "{{votes}} of {{total}} required votes submitted",
-            "waitingForGroup": "Start or join this interrogation to play.",
-            "tieDetected": "The vote is tied. Change a vote to break the tie.",
-            "groupRoster": "Group roster",
-            "voteSubmitted": "Submitted: {{answer}}",
-            "voteWaiting": "Waiting for vote",
-            "voteNextQuestion": "You will vote starting with the next question.",
-            "clearVote": "Clear my vote",
-            "finalizingIn": "Finalizing in {{seconds}} seconds"
-          },
           "location": {
             "foundUseful": "Found something useful here. I’ll record it on the board.",
             "nothingFound": "Nothing useful found here. Keep searching.",

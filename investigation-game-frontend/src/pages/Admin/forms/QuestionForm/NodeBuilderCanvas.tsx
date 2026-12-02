@@ -15,12 +15,11 @@ interface CanvasContext {
 }
 
 interface NodeBuilderCanvasProps {
-  requiredType: 'interrogation' | 'location';
   title: string;
   children: (context: CanvasContext) => ReactNode;
 }
 
-export default function NodeBuilderCanvas({ requiredType, title, children }: NodeBuilderCanvasProps) {
+export default function NodeBuilderCanvas({ title, children }: NodeBuilderCanvasProps) {
   const { levelId, selectedCase, selectedZone, selectedLevel } = useAdminContext();
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.nodeBuilderCanvas;
@@ -28,8 +27,8 @@ export default function NodeBuilderCanvas({ requiredType, title, children }: Nod
   const savedNodes: Question[] = selectedLevel?.questions || [];
 
   return (
-    <LevelBuilderGuard requiredType={requiredType}>
-      <div className={`${requiredType}-builder-container`}>
+    <LevelBuilderGuard>
+      <div className="location-builder-container">
         <div className={`${adminDashboard['admin-form-container']} glass-panel`} style={{ padding: '1.5rem', marginBottom: '1rem' }}>
           <h3 style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)', margin: '0 0 0.5rem 0' }}>
             {title}

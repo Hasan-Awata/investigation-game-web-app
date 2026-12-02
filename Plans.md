@@ -78,12 +78,12 @@ The pre-change audit ran 52 focused Laravel tests with 638 assertions and 74 foc
 | Sprint | Status | Exit evidence |
 | --- | --- | --- |
 | 1 · Verdict gate | Complete | The API and UI block an empty released board and allow an empty Guilty list after discovery. Request replay and the no-foul-play outcome passed. |
-| 2 · Screens | Pending | Admin can build locations, and the location campaign and shared cards work with the existing backend. |
+| 2 · Screens | Incomplete | Frontend changes and isolated API smoke passed automated verification. The browser could not reach the disposable preview, so rendered acceptance checks are pending. |
 | 3A · Backend runtime and authoring | Pending | Runtime, routes, and default updated. Focused backend and Sprint 2 frontend compatibility checks pass. Bundle and contract fixture work is recorded for 3B. |
 | 3B · Contracts and fixtures | Pending | Retired fields are gone from both ends of the wire. Bundles and fixtures are aligned, and full suites pass. |
 | 4 · Schema and verification | Pending | Fresh and upgraded schemas, orphan-column audit, suite results, benchmark comparison, browser smoke test, and reference audit recorded. |
 
-**Next session** After the user commits Sprint 1 and approves Sprint 2, inspect the graph and trace the admin and campaign entry points. Start with `AdminDashboard.tsx` and `CampaignTab.tsx`. Keep the current server wire contract through Sprint 2.
+**Next session** Resume Sprint 2 browser verification with a reachable disposable Vite and Laravel preview. Start with `npm run dev` in the frontend and a location-only case that has linked areas, an undiscovered lead, and a request-gated lead. Finish the rendered checks before marking Sprint 2 complete.
 
 ### Session log
 
@@ -95,3 +95,14 @@ The pre-change audit ran 52 focused Laravel tests with 638 assertions and 74 foc
 - Frontend `npm test -- characterVerdict useSuspectVerdict CharactersTab` passed 19 tests. `npm test` passed 459 tests. `npm run lint`, `npm run build`, and `git diff --check` passed.
 - The in-app browser rendered the production character tab with a synthetic room snapshot and verified the disabled notice before discovery and keyboard filing with an empty Guilty list after discovery. Checked English and Arabic, including Arabic right-to-left layout at 390 px. The isolated Laravel API tests exercised actual verdict submission. Temporary preview files and servers were removed.
 - Next action is to obtain Sprint 2 approval and follow the entry points listed above. No Sprint 1 checks are pending.
+
+#### 2026-12-03 · Sprint 2 implementation and verification
+
+- Base and graph commit `b19208bd6f3cc07a0467727e54f32aac80409abb`. The branch started clean with Sprint 1 committed. Sprint 2 and this handoff are uncommitted.
+- Removed `AdminInterrogationBuilder.tsx` and its CSS, `AdminInterrogationForm.tsx`, `InterrogationPhase.tsx` and its CSS and test, and `useInvestigationPhase.ts`. Updated `AdminDashboard.tsx`, `AdminContext.tsx`, `LevelForm.tsx`, `NodeBuilderCanvas.tsx`, `LevelBuilderGuard.tsx`, `useAdminForm.ts`, `questionUtils.ts`, `ChoiceEditorCard.tsx` and its CSS, `AdminLocationBuilder.tsx`, and `AdminLocationForm.tsx` and its test. The next-area selector uses saved areas in the current level and the existing `next_question_id` outcome. New levels send `presentation_type: location`.
+- Updated `CampaignTab.tsx`, its CSS and test, `CampaignMap.tsx`, `LevelCard.tsx` and its test, `ZoneCard.tsx`, and English and Arabic `translation.json` and `translationAdmin.ts`. Kept existing request gates, location inspections and completion, and the server wire contract.
+- Baseline `npm test -- AdminLocationForm questionUtils CampaignTab LevelCard ZoneCard LocationPhase` passed 43 tests across 6 files. The Sprint 2 run passed 37 tests across the same 6 files after seven interrogation-only campaign cases were removed and one location-link authoring case was added. The surviving card assertions cover selection, disabled undiscovered leads, gated actions and locks, and completion.
+- `npm run build` and `npm run lint` exited 0. Vite emitted a plugin timings notice. `npm test` passed 437 tests across 62 files, with a jsdom `Window.scrollTo()` diagnostic. `git -c core.safecrlf=false diff --check` exited 0. `.agents/skills/impeccable/scripts/impeccable.cmd detect --json` over the modified frontend page files returned an empty findings array.
+- The temporary Laravel integration command `php artisan test .sprint2-smoke/Sprint2SmokeTest.php` passed 1 test with 18 assertions using in-memory SQLite, a synchronous queue, and fake media storage. It created a location through the admin API, created and linked two areas, checked the hidden and request-gated leads and the four retained room keys in the room snapshot, and verified a successful inspection released the linked area.
+- Earlier automated runs caught optional presentation-type values and incomplete test fixture fields in TypeScript, an unused import and temporary-preview lint violations, and a missing `store_locally` field in the API smoke fixture. The default sandbox could not open PHPUnit's bootstrap path. The corrected checks passed and the API smoke ran with the approved sandbox escalation.
+- Browser verification remains pending. The disposable Vite and Laravel listeners started on loopback ports 4179 and 8189, but the in-app browser returned `net::ERR_CONNECTION_TIMED_OUT` and local HTTP probes returned curl errors 7 and 28. Map navigation and focus in the browser, English and Arabic rendering at narrow widths, and rendered comparison of the shared card states remain unverified. Stopped the temporary servers and removed the preview, credentials, test fixture, and disposable database and storage.

@@ -69,8 +69,8 @@ export default function AdminLocationForm({
         <div className="qf-choices-list" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.5rem' }}>
           {state.choices.map((choice, index) => (
             <ChoiceEditorCard
-              isLocationPoint
               key={choice.id || index} 
+              currentAreaId={state.editingId}
               index={index} 
               choice={choice} 
               updateChoice={(updated) => setters.setChoices(state.choices.map(c => c.id === choice.id ? updated : c))} 

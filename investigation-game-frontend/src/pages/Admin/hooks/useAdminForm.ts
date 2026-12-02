@@ -113,12 +113,6 @@ type NodeFormState = {
   choices: DraftChoice[];
 };
 
-/**
- * Question-node state on top of {@link useAdminForm}: the location and
- * interrogation builders all edit a node (text + choices) inside the currently
- * selected level, and share the same dirty-tracking / file-refs / edit+submit+
- * delete plumbing as every other admin form.
- */
 export function useNodeForm(defaultChoices: DraftChoice[] = []) {
   const {
     setCaseId, setZoneId, setLevelId, selectedCase, selectedZone, selectedLevel, levelId
@@ -140,7 +134,7 @@ export function useNodeForm(defaultChoices: DraftChoice[] = []) {
     validator: (data) => {
       if (!data.text.trim()) return 'Node text cannot be empty.';
       if (data.choices.length > 0 && data.choices.some(c => !c.text.trim())) {
-        return 'All response branches/choices must have text.';
+        return adminT.forms.locationBuilder.mappingError;
       }
       return null;
     },
@@ -186,7 +180,7 @@ export function useNodeForm(defaultChoices: DraftChoice[] = []) {
     actions: {
       clearForm,
       handleEdit,
-      handleDelete: (node: Question) => form.handleDelete(node.id, adminT.forms.interrogationForm.deleteConfirm),
+      handleDelete: (node: Question) => form.handleDelete(node.id, adminT.forms.locationBuilder.deleteConfirm),
       handleSubmit: form.handleSubmit,
       registerFileRef: form.registerFileRef,
     },

@@ -2,16 +2,6 @@ import type { DraftChoice } from '@/pages/Admin/forms/Shared/ChoiceEditorCard';
 import { formatCoordinateText } from '@/pages/Admin/utils/coordinates';
 import { serializeFormData } from '@/pages/Admin/utils/serializeFormData';
 
-export type ChoiceOutcomes = Required<NonNullable<DraftChoice['outcomes']>>;
-export type ChoiceRequirements = Required<NonNullable<DraftChoice['requirements']>>;
-
-export const defaultRequirements = (): ChoiceRequirements => ({ required_evidence: [], required_choices: [] });
-
-export const defaultOutcomes = (): ChoiceOutcomes => ({
-  feedback: '', next_question_id: null, trust_loss: 0,
-  unlock_evidence: [], unlock_levels: [], unlock_location_points: [], character_updates: [],
-});
-
 type ChoiceRequirementsDraft = NonNullable<DraftChoice['requirements']>;
 type ChoiceOutcomesDraft = NonNullable<DraftChoice['outcomes']>;
 
@@ -56,7 +46,7 @@ export const normalizeChoices = (choices: DraftChoice[]): DraftChoice[] =>
   choices.map((choice) => {
     // The wire has no coordinate field: it travels inside `text`. When the
     // author plotted a point we encode the structured metadata; otherwise the
-    // text is left untouched (an interrogation line may contain a comma/pipe).
+    // preserve the authored point text.
     const normalized: DraftChoice = {
       text: choice.coordinate ? formatCoordinateText(choice.coordinate) : String(choice.text ?? ''),
     };

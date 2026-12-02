@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Character, Level, Zone } from '@/types';
+import type { Character, Zone } from '@/types';
 import { PersonIcon } from '../Characters/CharacterArtwork';
 import UndiscoveredLevelIcon from './UndiscoveredLevelIcon';
 import styles from './ZoneCard.module.css';
@@ -16,25 +16,16 @@ interface ZoneCardProps {
 type LeadState = 'available' | 'warrant' | 'restricted';
 
 interface LeadIconProps {
-  type?: Level['presentation_type'] | 'restricted';
+  restricted?: boolean;
   label?: string;
 }
 
-function LeadIcon({ type, label }: LeadIconProps) {
-  let shape;
-  if (type === 'restricted') {
-    shape = <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 1 1 8 0v4" /></>;
-  } else if (type === 'interrogation') {
-    shape = <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />;
-  } else if (type === 'location') {
-    shape = <><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>;
-  } else {
-    shape = <><circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" /></>;
-  }
-
+function LeadIcon({ restricted, label }: LeadIconProps) {
   return (
     <svg role={label ? 'img' : undefined} aria-label={label} aria-hidden={!label} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      {shape}
+      {restricted
+        ? <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 1 1 8 0v4" /></>
+        : <><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>}
     </svg>
   );
 }
@@ -120,7 +111,7 @@ export default function ZoneCard({ zone, unlockedLevelIds, characters = [], onCl
 
                 return (
                   <li key={level.id} className={styles.lead} data-state={state}>
-                    {discovered ? <LeadIcon type={level.presentation_type} /> : (
+                    {discovered ? <LeadIcon /> : (
                       <UndiscoveredLevelIcon label={restrictedLabel} />
                     )}
                     {discovered ? (
@@ -131,7 +122,7 @@ export default function ZoneCard({ zone, unlockedLevelIds, characters = [], onCl
                       </bdi>
                     )}
                     {warrantHint && <span className={styles.warrantHint}>
-                      <LeadIcon type="restricted" label={warrantHint} />
+                      <LeadIcon restricted label={warrantHint} />
                     </span>}
                   </li>
                 );
