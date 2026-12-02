@@ -147,6 +147,7 @@ class DocumentBundleImagesTest extends TestCase
                 $zip = new ZipArchive;
                 $this->assertTrue($zip->open($export));
                 $exported = json_decode($zip->getFromName('case.json'), true);
+                $this->assertSame(3, $exported['format_version']);
                 $this->assertSame(3, $zip->numFiles);
                 foreach ([self::DOCUMENT_URL, self::PORTRAIT] as $path) {
                     $entry = Arr::get($exported['evidences'][0]['metadata'], $path);

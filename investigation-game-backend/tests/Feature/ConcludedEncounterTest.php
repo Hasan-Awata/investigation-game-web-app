@@ -48,7 +48,9 @@ class ConcludedEncounterTest extends TestCase
     {
         $host = User::factory()->create(['username' => 'verdict-host']);
         $case = GameCase::create(['title' => 'Verdict replay', 'story' => 'Story', 'XP_on_solve' => 100]);
-        $innocent = Character::create(['case_id' => $case->id, 'name' => 'Innocent', 'is_initial' => true]);
+        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'is_initial' => true]);
+        $innocent = $this->character($zone, 'Innocent');
         $room = app(GameRoomService::class)->createRoom($case, $host)->value;
         $payload = [
             'attempt_id' => '86cbcdcc-11c2-4dfa-92ce-ce9e618b39d8',
@@ -70,9 +72,9 @@ class ConcludedEncounterTest extends TestCase
         Queue::fake();
         $host = User::factory()->create(['username' => 'host']);
         $case = GameCase::create(['title' => 'Repair', 'story' => 'Story', 'XP_on_solve' => 100]);
-        $guilty = Character::create(['case_id' => $case->id, 'name' => 'Guilty', 'is_initial' => true, 'is_guilty' => true]);
+        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $guilty = $this->character($zone, 'Guilty', true);
         $room = app(GameRoomService::class)->createRoom($case, $host)->value;
-        $zone = Zone::create(['case_id' => $case->id, 'title' => 'Zone', 'order_index' => 1]);
         $level = $zone->levels()->create(['title' => 'Interview', 'details' => 'Details', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'interrogation']);
         $question = $level->questions()->create(['text' => 'Question', 'order_index' => 1]);
         $choice = $question->choices()->create(['text' => 'Answer']);
@@ -86,7 +88,7 @@ class ConcludedEncounterTest extends TestCase
         $vital = Evidence::create(['case_id' => $case->id, 'title' => 'Proof', 'evidence_type' => 'document', 'is_vital_for_conviction' => true]);
         $room->unlockedEvidences()->attach($vital->id);
         $this->assertTrue($assessment->evaluateFinalVerdict($room, [$guilty->id], [])->isFailure());
-        $hidden = Character::create(['case_id' => $case->id, 'name' => 'Hidden', 'is_guilty' => false]);
+        $hidden = $this->character($zone, 'Hidden');
         $this->assertTrue($assessment->evaluateFinalVerdict($room, [$hidden->id])->isFailure());
         $this->assertSame($before, $group->fresh()->getAttributes());
         $this->assertSame(0, $service->closeForConcludedRoom($room));
@@ -138,14 +140,15 @@ class ConcludedEncounterTest extends TestCase
         $host = User::factory()->create(['username' => 'host']);
         $other = User::factory()->create(['username' => 'other']);
         $case = GameCase::create(['title' => 'Verdict', 'story' => 'Story', 'XP_on_solve' => 100, 'is_published' => true]);
-        $guilty = Character::create(['case_id' => $case->id, 'name' => 'Guilty', 'is_initial' => $outcome !== 'incomplete', 'is_guilty' => !in_array($outcome, ['no_crime', 'no_crime_trust_depleted'])]);
-        $innocent = Character::create(['case_id' => $case->id, 'name' => 'Innocent', 'is_initial' => true, 'is_guilty' => false]);
-        Character::create(['case_id' => $case->id, 'name' => 'Second innocent', 'is_guilty' => false]);
+        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $closedZone = $case->zones()->create(['title' => 'Closed', 'order_index' => 2]);
+        $guilty = $this->character($outcome === 'incomplete' ? $closedZone : $zone, 'Guilty', ! in_array($outcome, ['no_crime', 'no_crime_trust_depleted'], true));
+        $innocent = $this->character($zone, 'Innocent');
+        $this->character($closedZone, 'Second innocent');
         if ($outcome === 'no_proof') Evidence::create(['case_id' => $case->id, 'title' => 'Missing proof', 'evidence_type' => 'document', 'is_vital_for_conviction' => true]);
         $rooms = app(GameRoomService::class);
         $room = $rooms->createRoom($case, $host)->value;
         $rooms->joinRoom($room->invite_code, $other);
-        $zone = Zone::create(['case_id' => $case->id, 'title' => 'Zone', 'order_index' => 1]);
         $service = app(EncounterGroupService::class);
         $groups = [];
         $jobs = [];
@@ -211,5 +214,15 @@ class ConcludedEncounterTest extends TestCase
         $this->assertFalse($service->join($newRoom, $newGroup->value, $other)->isFailure());
         $this->artisan('encounters:release-concluded')->expectsOutput('Closed 0 encounter groups.')->assertSuccessful();
         $this->assertSame(2, $newGroup->value->members()->whereNull('left_at')->count());
+    }
+
+    private function character(Zone $zone, string $name, bool $isGuilty = false): Character
+    {
+        return $zone->characters()->create([
+            'case_id' => $zone->case_id,
+            'name' => $name,
+            'statement' => 'I waited by the station.',
+            'is_guilty' => $isGuilty,
+        ]);
     }
 }

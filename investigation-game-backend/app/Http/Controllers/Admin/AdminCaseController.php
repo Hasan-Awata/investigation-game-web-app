@@ -138,12 +138,14 @@ class AdminCaseController extends Controller
             $characterMedia[] = $character->getRawOriginal('img_url');
         }
 
-        // Database cascadeOnDelete handles the actual row removals.
         $deleted = DB::transaction(function () use ($case): bool {
             $locked = GameCase::query()->lockForUpdate()->findOrFail($case->id);
             if (DB::table('purchase_orders')->where('case_id', $locked->id)->exists()) {
                 return false;
             }
+
+            // Clear characters before the case cascades to their zones.
+            $locked->characters()->delete();
 
             return (bool) $locked->delete();
         });

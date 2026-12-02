@@ -26,4 +26,9 @@ class Zone extends Model
     {
         return $this->hasMany(Level::class, 'zone_id');
     }
+
+    public function characters(): HasMany
+    {
+        return $this->hasMany(Character::class);
+    }
 }

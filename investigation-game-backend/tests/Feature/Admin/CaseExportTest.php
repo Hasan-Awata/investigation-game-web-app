@@ -83,7 +83,7 @@ class CaseExportTest extends TestCase
         $this->assertSame(3, $zip->numFiles);
 
         $manifest = json_decode((string) $zip->getFromName('case.json'), true);
-        $this->assertSame(3, $manifest['format_version']);
+        $this->assertSame(4, $manifest['format_version']);
 
         $mediaRefs = [];
         $collect = function ($value) use (&$collect, &$mediaRefs) {
@@ -133,7 +133,7 @@ class CaseExportTest extends TestCase
         $response = $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'case.map', 'case.cover', 'evidences.0.img', 'evidences.0.audio',
-                'evidences.1.img', 'evidences.1.audio', 'characters.0.img',
+                'evidences.1.img', 'evidences.1.audio', 'characters.0.img', 'characters.1.img',
                 'zones.0.levels.0.img', 'zones.0.levels.0.nodes.0.img',
             ]);
         $this->assertStringNotContainsString($missing, $response->getContent());

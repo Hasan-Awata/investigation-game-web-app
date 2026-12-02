@@ -61,12 +61,34 @@ class CaseImportValidationTest extends TestCase
         Storage::fake('local');
     }
 
+    #[DataProvider('legacyCharacterVersions')]
+    public function test_character_bearing_legacy_bundle_stops_before_persistence(int $version): void
+    {
+        $manifest = CaseBundleFactory::minimalManifest([
+            'format_version' => $version,
+            'characters' => [['name' => 'Witness', 'is_initial' => true]],
+        ]);
+        $path = CaseBundleFactory::build($manifest);
+
+        try {
+            $this->importBundle($path)->assertUnprocessable()->assertJsonValidationErrors('format_version');
+            $this->assertDatabaseCount('cases', 0);
+            $this->assertSame([], Storage::disk('local')->allFiles());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public static function legacyCharacterVersions(): array
+    {
+        return [[2], [3]];
+    }
+
     #[DataProvider('malformedFields')]
     public function test_malformed_fields_are_rejected_before_persistence(string $field, mixed $value, ?string $errorField = null): void
     {
-        $manifest = CaseBundleFactory::minimalManifest([
+        $manifest = CaseBundleFactory::characterManifest([
             'evidences' => [['title' => 'Photo', 'evidence_type' => 'image']],
-            'characters' => [['name' => 'Witness']],
             'investigation_requests' => [['request_type' => 'dna_test']],
         ]);
         data_set($manifest, $field, $value);
@@ -106,7 +128,7 @@ class CaseImportValidationTest extends TestCase
             yield $field => [$field, 'invalid object'];
         }
         foreach (['evidences.0.description', 'characters.0.background', 'zones.0.description',
-            'characters.0.is_initial', 'characters.0.is_guilty', 'evidences.0.evidence_type',
+            'characters.0.is_guilty', 'evidences.0.evidence_type',
             "{$choice}.text", "{$choice}.outcomes.feedback", "{$choice}.outcomes.trust_loss",
             "{$choice}.outcomes.character_updates.0.ref_id", "{$choice}.outcomes.character_updates.0.is_unlocked",
             "{$choice}.outcomes.character_updates.0.status", 'investigation_requests.0.required_evidence_refs.0',
@@ -115,6 +137,16 @@ class CaseImportValidationTest extends TestCase
         }
         yield 'missing update reference' => ["{$choice}.outcomes.character_updates.0.ref_id", null];
         yield 'invalid update status' => ["{$choice}.outcomes.character_updates.0.status", 'bogus'];
+        foreach ([false, 0, '0', null, ''] as $value) {
+            yield 'invalid reveal '.json_encode($value) => ["{$choice}.outcomes.character_updates.0.is_unlocked", $value];
+        }
+        yield 'missing zone ref id' => ['zones.0.ref_id', null];
+        yield 'missing character zone ref' => ['characters.0.zone_ref', null];
+        yield 'unresolved character zone ref' => ['characters.0.zone_ref', 'zone_missing'];
+        yield 'missing statement' => ['characters.0.statement', null];
+        yield 'blank statement' => ['characters.0.statement', " \t\n"];
+        yield 'Unicode whitespace statement' => ['characters.0.statement', "\u{00A0}\u{2003}"];
+        yield 'nontext statement' => ['characters.0.statement', ['invalid value']];
         yield 'unknown case field' => ['case.unrecognized', true, 'case'];
         yield 'unknown outcome field' => ["{$choice}.outcomes.unrecognized", true, "{$choice}.outcomes"];
         foreach ([-1, 101, 2.5, '5', true, null] as $value) {
@@ -195,10 +227,9 @@ class CaseImportValidationTest extends TestCase
     #[DataProvider('invalidPaperMetadata')]
     public function test_invalid_paper_metadata_returns_422_before_persistence(int $format, array $metadata, string $field): void
     {
-        $manifest = CaseBundleFactory::minimalManifest([
-            'format_version' => $format,
-            'evidences' => [['title' => 'Document', 'evidence_type' => 'document', 'metadata' => $metadata]],
-        ]);
+        $manifest = $format === 4 ? CaseBundleFactory::characterManifest() : CaseBundleFactory::minimalManifest();
+        $manifest['format_version'] = $format;
+        $manifest['evidences'] = [['title' => 'Document', 'evidence_type' => 'document', 'metadata' => $metadata]];
         GameCase::creating(fn () => $this->fail('Malformed metadata must not reach persistence.'));
         $path = CaseBundleFactory::build($manifest);
         try {
@@ -219,6 +250,9 @@ class CaseImportValidationTest extends TestCase
             'template in format 2' => [2, ['template' => $valid], 'template'],
             'unknown version' => [3, ['template' => [...$valid, 'version' => 999]], 'template.version'],
             'missing subject' => [3, ['template' => [...$valid, 'values' => []]], 'template.values.subject'],
+            'v4 missing template' => [4, [], 'template'],
+            'v4 both payloads' => [4, ['template' => $valid, 'doc' => ['blocks' => []]], 'template'],
+            'v4 unknown version' => [4, ['template' => [...$valid, 'version' => 999]], 'template.version'],
         ];
     }
 
@@ -375,10 +409,10 @@ class CaseImportValidationTest extends TestCase
 
     public function test_duplicate_character_ref_id_is_reported_at_the_second_declaration(): void
     {
-        $manifest = CaseBundleFactory::minimalManifest([
+        $manifest = CaseBundleFactory::characterManifest([
             'characters' => [
                 ['ref_id' => 'ch_dana', 'name' => 'Dana'],
-                ['ref_id' => 'ch_dana', 'name' => 'Dana Double'],
+                ['ref_id' => 'ch_dana', 'zone_ref' => 'zone_one', 'name' => 'Dana Double', 'statement' => 'I saw Dana.'],
             ],
         ]);
 
@@ -387,6 +421,20 @@ class CaseImportValidationTest extends TestCase
             ->assertJsonValidationErrors('characters.1.ref_id');
 
         $this->assertDatabaseMissing('cases', ['title' => 'Factory Case']);
+    }
+
+    public function test_duplicate_zone_ref_is_reported_at_the_second_declaration(): void
+    {
+        $manifest = CaseBundleFactory::characterManifest();
+        $manifest['zones'][] = ['ref_id' => 'zone_one', 'title' => 'Second zone', 'order_index' => 2];
+        $bundle = CaseBundleFactory::build($manifest);
+
+        try {
+            $this->importBundle($bundle)->assertUnprocessable()->assertJsonValidationErrors('zones.1.ref_id');
+            $this->assertDatabaseCount('cases', 0);
+        } finally {
+            unlink($bundle);
+        }
     }
 
     public function test_unresolved_choice_outcome_reference_returns_422(): void
@@ -443,14 +491,13 @@ class CaseImportValidationTest extends TestCase
 
     public function test_all_errors_across_entities_report_together_in_a_single_422(): void
     {
-        $manifest = CaseBundleFactory::minimalManifest([
-            'format_version' => 3,
+        $manifest = CaseBundleFactory::characterManifest([
             'evidences' => [
                 ['ref_id' => 'ev_bad', 'title' => 'Bogus', 'evidence_type' => 'document', 'metadata' => []],
             ],
             'characters' => [
                 ['ref_id' => 'ch_twin', 'name' => 'Twin'],
-                ['ref_id' => 'ch_twin', 'name' => 'Twin Two'],
+                ['ref_id' => 'ch_twin', 'zone_ref' => 'zone_one', 'name' => 'Twin Two', 'statement' => 'I saw my twin.'],
             ],
             'investigation_requests' => [
                 ['ref_id' => 'req_x', 'request_type' => 'dna_test', 'unlocks_evidence_ref' => 'ev_unknown'],
@@ -479,12 +526,13 @@ class CaseImportValidationTest extends TestCase
 
     public function test_resolved_refs_import_successfully(): void
     {
-        $manifest = CaseBundleFactory::minimalManifest([
+        $statement = "The crate read <sample>.\n\nI left it closed.";
+        $manifest = CaseBundleFactory::characterManifest([
             'evidences' => [
                 ['ref_id' => 'ev_note', 'title' => 'Note', 'evidence_type' => 'image'],
             ],
             'characters' => [
-                ['ref_id' => 'ch_ana', 'name' => 'Ana'],
+                ['ref_id' => 'ch_ana', 'name' => 'Ana', 'statement' => "\n {$statement} \n"],
             ],
             'investigation_requests' => [
                 [
@@ -505,7 +553,11 @@ class CaseImportValidationTest extends TestCase
             'required_evidence_refs' => ['ev_note'],
         ];
 
-        $this->importBundle(CaseBundleFactory::build($manifest))->assertStatus(201);
+        $case = GameCase::findOrFail($this->importBundle(CaseBundleFactory::build($manifest))->assertCreated()->json('case_id'));
+        $character = $case->characters()->sole();
+        $this->assertSame($case->zones()->sole()->id, $character->zone_id);
+        $this->assertSame($statement, $character->statement);
+        $this->assertSame([$character->id], $case->investigationRequests()->sole()->requiredCharacters()->get()->modelKeys());
     }
 
     public function test_missing_case_json_returns_422(): void
@@ -793,9 +845,8 @@ class CaseImportValidationTest extends TestCase
     #[DataProvider('rejectedMedia')]
     public function test_unsafe_media_is_rejected_before_storage(string $field, string $filename, string $bytes): void
     {
-        $manifest = CaseBundleFactory::minimalManifest([
+        $manifest = CaseBundleFactory::characterManifest([
             'evidences' => [['title' => 'Recording', 'evidence_type' => 'audio']],
-            'characters' => [['name' => 'Witness']],
         ]);
         data_set($manifest, $field, 'media/'.$filename);
         $path = CaseBundleFactory::build($manifest, ['media/'.$filename => $bytes]);

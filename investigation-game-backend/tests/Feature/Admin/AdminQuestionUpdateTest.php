@@ -113,6 +113,44 @@ class AdminQuestionUpdateTest extends TestCase
         $this->assertSame(100, $no->outcomes['trust_loss']);
     }
 
+    public function test_character_reveal_and_deceased_outcomes_are_independent(): void
+    {
+        $character = $this->level->zone->gameCase->characters()->create([
+            'zone_id' => $this->level->zone_id,
+            'name' => 'Witness',
+            'statement' => 'I heard the bell.',
+        ]);
+        $id = $character->id;
+        $payload = [
+            'level_id' => $this->level->id,
+            'text' => 'Ask about the witness',
+            'store_locally' => false,
+        ];
+        $choice = fn (string $text, array $update) => [
+            'text' => $text,
+            'outcomes' => ['character_updates' => [['id' => $id, ...$update]]],
+        ];
+
+        foreach ([false, 0, '0'] as $hidden) {
+            $this->postJson('/api/admin/questions', [
+                ...$payload, 'choices' => [$choice('Hide', ['is_unlocked' => $hidden])],
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors('choices.0.outcomes.character_updates.0.is_unlocked');
+        }
+
+        $this->postJson('/api/admin/questions', [
+            ...$payload,
+            'choices' => [
+                $choice('Report', ['status' => 'deceased']),
+                $choice('Reveal', ['is_unlocked' => '1']),
+                $choice('Reveal and report', ['is_unlocked' => 1, 'status' => 'deceased']),
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('question.choices.0.outcomes.character_updates.0', ['id' => $id, 'status' => 'deceased'])
+            ->assertJsonPath('question.choices.1.outcomes.character_updates.0.is_unlocked', true)
+            ->assertJsonPath('question.choices.2.outcomes.character_updates.0', ['id' => $id, 'is_unlocked' => true, 'status' => 'deceased']);
+    }
+
     public function test_location_point_unlocks_survive_question_creation_and_unrelated_edits(): void
     {
         $location = Level::create([

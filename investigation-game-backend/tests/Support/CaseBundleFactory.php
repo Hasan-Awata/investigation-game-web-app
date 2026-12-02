@@ -82,4 +82,23 @@ class CaseBundleFactory
 
         return array_replace_recursive($manifest, $overrides);
     }
+
+    /**
+     * A v4 fixture with one ordinary character in the first zone.
+     *
+     * @return array<string, mixed>
+     */
+    public static function characterManifest(array $overrides = []): array
+    {
+        return array_replace_recursive(self::minimalManifest([
+            'format_version' => 4,
+            'zones' => [['ref_id' => 'zone_one']],
+            'characters' => [[
+                'ref_id' => 'witness',
+                'zone_ref' => 'zone_one',
+                'name' => 'Witness',
+                'statement' => "I was at the desk.\n\nI left at midnight.",
+            ]],
+        ]), $overrides);
+    }
 }

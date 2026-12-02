@@ -171,12 +171,16 @@ class CasePlayabilityTest extends TestCase
 
     private function fixtureManifest(): array
     {
-        $manifest = CaseBundleFactory::minimalManifest();
+        $manifest = CaseBundleFactory::characterManifest([
+            'characters' => [
+                ['is_guilty' => true, 'background' => 'Works at the records desk.'],
+                ['ref_id' => 'suspect', 'zone_ref' => 'zone_interview', 'name' => 'Suspect', 'statement' => 'I took the envelope.', 'is_guilty' => true],
+            ],
+        ]);
         $manifest['evidences'] = [
             ['ref_id' => 'clue', 'title' => 'Clue', 'evidence_type' => 'image'],
             ['ref_id' => 'proof', 'title' => 'Proof', 'evidence_type' => 'image', 'is_vital_for_conviction' => true],
         ];
-        $manifest['characters'] = [['ref_id' => 'suspect', 'name' => 'Suspect', 'is_guilty' => true]];
         $manifest['investigation_requests'] = [[
             'ref_id' => 'request', 'request_type' => 'search_warrant',
             'required_evidence_refs' => ['clue'], 'required_character_refs' => ['suspect'],
@@ -187,16 +191,23 @@ class CasePlayabilityTest extends TestCase
                 'ref_id' => 'scene', 'title' => 'Scene', 'details' => 'Search the scene.',
                 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location',
                 'nodes' => [['text' => 'Search', 'choices' => [[
-                    'text' => '10,10|Search', 'outcomes' => ['unlock_evidence_refs' => ['clue'], 'unlock_levels_refs' => ['interview']],
+                    'text' => '10,10|Search', 'outcomes' => [
+                        'unlock_evidence_refs' => ['clue'],
+                        'unlock_levels_refs' => ['interview'],
+                        'character_updates' => [['ref_id' => 'witness', 'status' => 'deceased']],
+                    ],
                 ]]]],
             ],
-            [
+        ];
+        $manifest['zones'][] = [
+            'ref_id' => 'zone_interview', 'title' => 'Interview Office', 'order_index' => 2,
+            'levels' => [[
                 'ref_id' => 'interview', 'title' => 'Interview', 'details' => 'Question the witness.',
-                'order_index' => 2, 'presentation_type' => 'interrogation',
+                'order_index' => 1, 'presentation_type' => 'interrogation',
                 'nodes' => [['text' => 'What happened?', 'choices' => [[
                     'text' => 'Identify the suspect', 'outcomes' => ['character_updates' => [['ref_id' => 'suspect', 'is_unlocked' => true]]],
                 ]]]],
-            ],
+            ]],
         ];
 
         return $manifest;

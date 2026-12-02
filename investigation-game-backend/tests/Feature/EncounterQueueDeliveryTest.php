@@ -41,7 +41,7 @@ class EncounterQueueDeliveryTest extends TestCase
         $answer = $first->choices()->create(['text' => 'Answer', 'outcomes' => ['next_question_id' => $next->id]]);
         $unlockedLevel = $zone->levels()->create(['title' => 'New lead', 'details' => 'Details', 'is_initial' => false, 'order_index' => 2, 'presentation_type' => 'location']);
         $evidence = Evidence::create(['case_id' => $case->id, 'title' => 'Proof', 'evidence_type' => 'document', 'is_initial' => false]);
-        $character = Character::create(['case_id' => $case->id, 'name' => 'Witness', 'is_initial' => false]);
+        $character = Character::create(['case_id' => $case->id, 'zone_id' => $zone->id, 'name' => 'Witness', 'statement' => 'I found a note.']);
         $point = $unlockedLevel->questions()->create(['text' => 'Desk', 'order_index' => 1])->choices()->create(['text' => 'Open drawer']);
         $outcomes = array_intersect_key([
             'unlock_levels' => [$unlockedLevel->id],
@@ -50,6 +50,9 @@ class EncounterQueueDeliveryTest extends TestCase
             'unlock_location_points' => [$point->id],
         ], array_flip($unlockKeys));
         $nextAnswer = $next->choices()->create(['text' => 'Reveal the lead', 'outcomes' => $outcomes]);
+        $next->choices()->create(['text' => 'Alternate reveal', 'outcomes' => [
+            'character_updates' => [['id' => $character->id, 'is_unlocked' => true]],
+        ]]);
         $room = app(GameRoomService::class)->createRoom($case, $player)->value;
         $service = app(EncounterGroupService::class);
         $group = $service->start($room, $level, $player)->value;

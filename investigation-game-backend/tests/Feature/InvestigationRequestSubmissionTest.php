@@ -63,6 +63,7 @@ class InvestigationRequestSubmissionTest extends TestCase
         ]);
 
         $zone = Zone::create(['case_id' => $this->case->id, 'title' => 'Zone', 'order_index' => 1]);
+        $discoveredLevel = $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'is_initial' => true]);
         $this->rewardLevel = Level::create([
             'zone_id' => $zone->id,
             'title' => 'Next Lead',
@@ -78,13 +79,15 @@ class InvestigationRequestSubmissionTest extends TestCase
 
         $this->initialCharacter = Character::create([
             'case_id' => $this->case->id,
+            'zone_id' => $zone->id,
             'name' => 'Initial Witness',
-            'is_initial' => true,
+            'statement' => 'I spoke with the guard.',
         ]);
         $this->lockedCharacter = Character::create([
             'case_id' => $this->case->id,
+            'zone_id' => $zone->id,
             'name' => 'Locked Suspect',
-            'is_initial' => false,
+            'statement' => 'I stayed home.',
         ]);
 
         // Requires evidence + character, unlocks an evidence.
@@ -103,6 +106,7 @@ class InvestigationRequestSubmissionTest extends TestCase
             'status' => 'active',
         ]);
         $this->room->users()->create(['user_id' => $this->user->id, 'role' => 'host', 'joined_at' => now()]);
+        $this->room->unlockedLevels()->attach($discoveredLevel->id);
 
         // Possession is runtime pivot state, seeded on room creation. Mirror
         // that contract here so the room "possesses" its initial items.

@@ -66,12 +66,12 @@ class GameRoomService
                 'joined_at' => now(),
             ]);
 
-            // Seed-on-create: snapshot every blueprint is_initial flag into runtime pivot state.
+            $revealTargets = RoomCharacterOutcomes::revealTargetIds($gameCase);
             $room->characters()->sync(
-                $gameCase->characters()->get(['id', 'default_status', 'is_initial'])->mapWithKeys(fn (Character $character) => [
+                $gameCase->characters()->get(['id', 'default_status'])->mapWithKeys(fn (Character $character) => [
                     $character->id => [
                         'status' => $character->default_status->value,
-                        'is_unlocked' => (bool) $character->is_initial,
+                        'is_unlocked' => ! isset($revealTargets[$character->id]),
                     ],
                 ])->all()
             );

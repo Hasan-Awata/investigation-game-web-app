@@ -199,7 +199,7 @@ class GameRoomController extends Controller
             'users:id,room_id,user_id,role',
             'users.user:id,username,name,XP',
             'unlockedEvidences' => fn ($query) => $query->where('evidences.case_id', $room->case_id),
-            'unlockedCharacters' => fn ($query) => $query->where('characters.case_id', $room->case_id),
+            'unlockedCharacters',
             'unlockedLevels' => fn ($query) => $query->select('levels.id')
                 ->whereHas('zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
             'completedLevels' => fn ($query) => $query->select('levels.id')
@@ -267,7 +267,7 @@ class GameRoomController extends Controller
                 $character->setAttribute('current_status', $status);
                 $character->setAttribute('is_unlocked', (bool) $character->pivot->is_unlocked);
 
-                return $character->makeHidden(['is_guilty', 'charge', 'pivot']);
+                return $character->makeHidden(['is_guilty', 'charge', 'pivot', 'zone_id', 'statement']);
             })->values()
         );
 

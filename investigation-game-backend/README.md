@@ -13,7 +13,52 @@
 
 Fresh databases can run `php artisan migrate` directly. For an existing database that predates Management Trust, back up the database and media, pause application writes and workers, and run `php artisan migrate --force` on the previous Management Trust release (`cc464c2`). Verify that its migration ran using `php artisan migrate:status` before deploying this release and running migrations again. Existing trust balances and investigation progress carry over.
 
-Case imports and exports use bundle format v2. To update a v1 ZIP, import it into an isolated database on the previous Management Trust release and export the resulting case. Keep the original ZIP and upload the new export to this release.
+Character bundles require format v4 and the current character schema. Apply the character migration to a database with an empty `characters` table. Character-free bundles use v2 for standard evidence and v3 for template evidence. V4 supports the same template validation as v3. Character-bearing v2 and v3 manifests return a `format_version` validation error.
+
+### V4 character manifest
+
+Put each zone's unique `ref_id` in the same manifest as the characters. Each character has its own `ref_id`, a `zone_ref` that names one declared zone, and a required nonblank plain-text `statement`. Import trims outer whitespace and preserves paragraphs. `background` is separate and optional. A portrait path names an image packaged inside the ZIP.
+
+```json
+{
+  "format_version": 4,
+  "case": {
+    "title": "After Hours",
+    "story": "A package disappears during the night shift.",
+    "XP_on_solve": 100
+  },
+  "characters": [
+    {
+      "ref_id": "clerk",
+      "zone_ref": "depot",
+      "name": "Night Clerk",
+      "background": "Works at the dispatch desk.",
+      "statement": "I signed in at ten.\n\nThe freight lift was already running.",
+      "default_status": "available",
+      "img": "media/characters/clerk.png"
+    }
+  ],
+  "zones": [
+    {
+      "ref_id": "depot",
+      "title": "Depot",
+      "order_index": 1,
+      "levels": [
+        {
+          "ref_id": "dispatch",
+          "title": "Dispatch Desk",
+          "details": "Inspect the dispatch desk.",
+          "order_index": 1,
+          "is_initial": true,
+          "presentation_type": "location"
+        }
+      ]
+    }
+  ]
+}
+```
+
+In choice outcomes, `"character_updates": [{"ref_id":"clerk","is_unlocked":true}]` delays the clerk's first appearance until a reveal resolves and the zone is discovered. A status-only update such as `{"ref_id":"clerk","status":"deceased"}` leaves discovery unchanged. Procedural requests use the same character reference in `required_character_refs`. The order of the top-level `characters` list becomes creation order on import.
 
 ### Verify case playability
 

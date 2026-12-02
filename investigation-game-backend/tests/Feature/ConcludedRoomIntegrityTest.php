@@ -52,13 +52,16 @@ class ConcludedRoomIntegrityTest extends TestCase
         $question = $location->questions()->create(['text' => 'Desk', 'order_index' => 1]);
         $point = $question->choices()->create(['text' => 'Hidden point']);
         $evidence = Evidence::create(['case_id' => $case->id, 'title' => 'Proof', 'evidence_type' => 'document']);
-        $character = Character::create(['case_id' => $case->id, 'name' => 'Witness']);
+        $character = Character::create(['case_id' => $case->id, 'zone_id' => $zone->id, 'name' => 'Witness', 'statement' => 'I found a note.']);
         $outcomes = array_intersect_key([
             'unlock_evidence' => [$evidence->id], 'unlock_levels' => [$lead->id],
             'character_updates' => [['id' => $character->id, 'is_unlocked' => true]],
             'unlock_location_points' => [$point->id],
         ], array_flip($keys));
         $choice = $question->choices()->create(['text' => 'Inspect', 'outcomes' => $outcomes]);
+        $question->choices()->create(['text' => '30,40 | Alternate reveal', 'outcomes' => [
+            'character_updates' => [['id' => $character->id, 'is_unlocked' => true]],
+        ]]);
         $room = app(GameRoomService::class)->createRoom($case, $user)->value;
 
         return compact('user', 'case', 'room', 'location', 'lead', 'choice', 'point', 'evidence', 'character');

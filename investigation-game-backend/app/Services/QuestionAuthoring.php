@@ -88,6 +88,9 @@ final class QuestionAuthoring
                 if (! $characters->has($update['id'])) {
                     $errors["$path.outcomes.character_updates.$offset.id"][] = 'Choose a character in this case.';
                 }
+                if (array_key_exists('is_unlocked', $update) && ! in_array($update['is_unlocked'], [true, 1, '1'], true)) {
+                    $errors["$path.outcomes.character_updates.$offset.is_unlocked"][] = 'A choice can reveal a character but cannot hide one.';
+                }
             }
         }
 

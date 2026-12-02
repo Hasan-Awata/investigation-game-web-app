@@ -79,7 +79,11 @@ class GameplaySecurityTest extends TestCase
             'evidence_type' => 'document',
             'is_vital_for_conviction' => true,
         ]);
-        $undiscoveredCharacter = $case->characters()->create(['name' => 'Undiscovered witness']);
+        $location = $this->createLocation($case);
+        $undiscoveredCharacter = $case->characters()->create([
+            'zone_id' => $location->zone_id, 'name' => 'Undiscovered witness', 'statement' => 'I heard a car.',
+        ]);
+        $room->characters()->attach($undiscoveredCharacter->id, ['status' => 'available', 'is_unlocked' => true]);
         $assessment = app(AssessmentService::class);
 
         $this->assertTrue($assessment->evaluateFinalVerdict($room, [$undiscoveredCharacter->id])->isFailure());
@@ -98,9 +102,12 @@ class GameplaySecurityTest extends TestCase
     public function test_verdict_counts_and_awards_treat_suspects_as_a_set(): void
     {
         [$room, $host, $case] = $this->createRoom();
-        $guilty = $case->characters()->create(['name' => 'Guilty suspect', 'is_guilty' => true]);
-        $innocent = $case->characters()->create(['name' => 'Accused witness']);
-        $case->characters()->create(['name' => 'Other witness']);
+        $location = $this->createLocation($case);
+        $room->unlockedLevels()->attach($location->id);
+        $dossier = ['zone_id' => $location->zone_id, 'statement' => 'I was at the station.'];
+        $guilty = $case->characters()->create([...$dossier, 'name' => 'Guilty suspect', 'is_guilty' => true]);
+        $innocent = $case->characters()->create([...$dossier, 'name' => 'Accused witness']);
+        $case->characters()->create([...$dossier, 'name' => 'Other witness']);
         $room->characters()->attach([
             $guilty->id => ['status' => 'available', 'is_unlocked' => true],
             $innocent->id => ['status' => 'available', 'is_unlocked' => true],

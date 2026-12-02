@@ -50,7 +50,7 @@ class CaseExportService
         $case->load([
             'zones.levels.questions.choices',
             'evidences',
-            'characters',
+            'characters' => fn ($query) => $query->orderBy('id'),
             'investigationRequests.requiredEvidences',
             'investigationRequests.requiredCharacters',
         ]);
@@ -126,8 +126,17 @@ class CaseExportService
 
     private function buildManifest(GameCase $case, ZipArchive $archive): array
     {
+        $version = $this->formatVersion($case);
+        $zones = $version === 4 ? $case->zones->sortBy('id')->values() : $case->zones;
+        $zoneRefs = [];
+        if ($version === 4) {
+            foreach ($zones as $index => $zone) {
+                $zoneRefs[$zone->id] = 'zone_'.($index + 1);
+            }
+        }
+
         $manifest = [
-            'format_version' => $this->evidenceFormatVersion($case),
+            'format_version' => $version,
             'case' => [
                 'title' => $case->title,
                 'story' => $case->story,
@@ -174,9 +183,10 @@ class CaseExportService
 
             $manifest['characters'][] = [
                 'ref_id' => $ref,
+                'zone_ref' => $zoneRefs[$character->zone_id],
                 'name' => $character->name,
                 'background' => $character->background,
-                'is_initial' => (bool) $character->is_initial,
+                'statement' => $character->statement,
                 'is_guilty' => (bool) $character->is_guilty,
                 'charge' => $character->charge?->value,
                 'default_status' => $character->default_status?->value,
@@ -195,7 +205,7 @@ class CaseExportService
             ];
         }
 
-        foreach ($case->zones as $zoneIndex => $zone) {
+        foreach ($zones as $zoneIndex => $zone) {
             $zoneManifest = [
                 'title' => $zone->title,
                 'description' => $zone->description,
@@ -204,6 +214,9 @@ class CaseExportService
                 'coord_y' => $zone->coord_y !== null ? (float) $zone->coord_y : null,
                 'levels' => [],
             ];
+            if ($version === 4) {
+                $zoneManifest['ref_id'] = $zoneRefs[$zone->id];
+            }
 
             foreach ($zone->levels as $levelIndex => $level) {
                 $zoneManifest['levels'][] = $this->buildLevel($archive, $level, "zones.{$zoneIndex}.levels.{$levelIndex}");
@@ -215,7 +228,7 @@ class CaseExportService
         return $manifest;
     }
 
-    private function evidenceFormatVersion(GameCase $case): int
+    private function formatVersion(GameCase $case): int
     {
         $version = 2;
         $errors = [];
@@ -242,7 +255,7 @@ class CaseExportService
             throw ValidationException::withMessages($errors);
         }
 
-        return $version;
+        return $case->characters->isNotEmpty() ? 4 : $version;
     }
 
     private function buildLevel(ZipArchive $archive, Level $level, string $field): array

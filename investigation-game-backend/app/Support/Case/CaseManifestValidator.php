@@ -10,7 +10,9 @@ use App\Services\Case\CaseBundleMediaResolver;
 use App\Services\MediaService;
 use App\Support\EvidenceTemplateCatalog;
 use App\Support\MetadataImageReferences;
+use Closure;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\ValidationException;
@@ -39,8 +41,14 @@ class CaseManifestValidator
      */
     public function validate(array $manifest, string $extractDir): void
     {
-        Validator::make($manifest, $this->rules(), [
-            'format_version.in' => 'Case bundles must use format version 2 or 3. Export the case again from a release that can open your bundle.',
+        $version = $manifest['format_version'] ?? null;
+        $version = is_scalar($version) ? (string) $version : '';
+        if (in_array($version, ['2', '3'], true) && is_array($manifest['characters'] ?? null) && $manifest['characters'] !== []) {
+            throw ValidationException::withMessages(['format_version' => 'Cases with characters require bundle format version 4.']);
+        }
+
+        Validator::make($manifest, $this->rules($version === '4'), [
+            'format_version.in' => 'Case bundles must use format version 2, 3 or 4.',
             'zones.*.levels.*.nodes.*.audio.prohibited' => 'Node audio is not supported. Use audio evidence instead.',
         ])->validate();
 
@@ -91,10 +99,10 @@ class CaseManifestValidator
         return $errors;
     }
 
-    private function rules(): array
+    private function rules(bool $usesZoneRefs): array
     {
         return [
-            'format_version' => ['required', 'integer', 'in:2,3'],
+            'format_version' => ['required', 'integer', 'in:2,3,4'],
 
             'case' => ['required', 'array:title,story,map,map_url,cover,min_player_XP,XP_on_solve,rating_stars,age_rating,estimated_playtime,difficulty,tags,author_name,is_published'],
             'case.title' => ['required', 'string', 'max:255'],
@@ -125,10 +133,15 @@ class CaseManifestValidator
 
             'characters' => ['nullable', 'array', 'list'],
             'characters.*' => ['array'],
-            'characters.*.ref_id' => ['nullable', 'string'],
+            'characters.*.ref_id' => ['required', 'string'],
+            'characters.*.zone_ref' => ['required', 'string'],
             'characters.*.name' => ['required', 'string', 'max:255'],
             'characters.*.background' => ['nullable', 'string'],
-            'characters.*.is_initial' => ['nullable', 'boolean'],
+            'characters.*.statement' => ['bail', 'required', 'string', function (string $attribute, string $value, Closure $fail): void {
+                if (Str::trim($value) === '') {
+                    $fail('The statement must contain text.');
+                }
+            }],
             'characters.*.is_guilty' => ['nullable', 'boolean'],
             'characters.*.default_status' => ['nullable', new Enum(CharacterStatus::class)],
             'characters.*.charge' => ['nullable', new Enum(CharacterCharge::class)],
@@ -147,6 +160,7 @@ class CaseManifestValidator
 
             'zones' => ['nullable', 'array', 'list'],
             'zones.*' => ['array'],
+            ...($usesZoneRefs ? ['zones.*.ref_id' => ['required', 'string']] : []),
             'zones.*.title' => ['required', 'string', 'max:255'],
             'zones.*.description' => ['nullable', 'string'],
             'zones.*.order_index' => ['required', 'integer', 'min:1'],
@@ -185,7 +199,11 @@ class CaseManifestValidator
             'zones.*.levels.*.nodes.*.choices.*.outcomes.character_updates' => ['nullable', 'array', 'list'],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.character_updates.*' => ['array'],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.character_updates.*.ref_id' => ['required', 'string'],
-            'zones.*.levels.*.nodes.*.choices.*.outcomes.character_updates.*.is_unlocked' => ['nullable', 'boolean'],
+            'zones.*.levels.*.nodes.*.choices.*.outcomes.character_updates.*.is_unlocked' => ['sometimes', 'bail', 'required', 'boolean', function (string $attribute, mixed $value, Closure $fail): void {
+                if (! in_array($value, [true, 1, '1'], true)) {
+                    $fail('A choice can reveal a character but cannot hide one.');
+                }
+            }],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.character_updates.*.status' => ['nullable', new Enum(CharacterStatus::class)],
             'zones.*.levels.*.nodes.*.choices.*.requirements' => ['nullable', 'array'],
             'zones.*.levels.*.nodes.*.choices.*.requirements.required_evidence_refs' => ['nullable', 'array', 'list'],
@@ -254,8 +272,8 @@ class CaseManifestValidator
             $metadata ??= [];
             $version = (int) $manifest['format_version'];
             if (array_key_exists('template', $metadata)) {
-                if ($version !== 3 || array_key_exists('doc', $metadata)) {
-                    $errors["evidences.{$i}.metadata.template"][] = 'Template evidence requires a version 3 bundle and a single template payload.';
+                if ($version < 3 || array_key_exists('doc', $metadata)) {
+                    $errors["evidences.{$i}.metadata.template"][] = 'Template evidence requires bundle format version 3 or 4 and a single template payload.';
                 }
                 foreach (EvidenceTemplateCatalog::errors($metadata['template'], $type->value) as $path => $messages) {
                     foreach ($messages as $message) {
@@ -400,6 +418,7 @@ class CaseManifestValidator
         $refs = [
             'evidence' => [],
             'character' => [],
+            'zone' => [],
             'level' => [],
             'request' => [],
             'choice' => [],
@@ -437,6 +456,10 @@ class CaseManifestValidator
         foreach ($manifest['zones'] ?? [] as $z => $zone) {
             if (! is_array($zone)) {
                 continue;
+            }
+
+            if ((int) $manifest['format_version'] === 4) {
+                $register($zone, "zones.{$z}", 'zone');
             }
 
             foreach ($zone['levels'] ?? [] as $l => $level) {
@@ -494,6 +517,10 @@ class CaseManifestValidator
                 $errors[$path][] = "Unresolved {$type} reference '{$ref}'.";
             }
         };
+
+        foreach ($manifest['characters'] ?? [] as $i => $character) {
+            $check($character['zone_ref'], 'zone', "characters.{$i}.zone_ref");
+        }
 
         foreach ($manifest['investigation_requests'] ?? [] as $i => $request) {
             if (! is_array($request)) {

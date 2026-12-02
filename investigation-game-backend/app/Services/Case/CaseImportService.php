@@ -124,8 +124,8 @@ class CaseImportService
             $extractDir = $disk->path($directory);
             $this->extract(new UploadedFile($source, basename($source), null, null, true), $extractDir);
             $manifest = $this->readManifest($extractDir);
-            if (!in_array($manifest['format_version'] ?? null, [2, 3, '2', '3'], true)) {
-                throw ValidationException::withMessages(['format_version' => 'Paper conversion requires a version 2 or 3 bundle.']);
+            if (! in_array($manifest['format_version'] ?? null, [2, 3, 4, '2', '3', '4'], true)) {
+                throw ValidationException::withMessages(['format_version' => 'Paper conversion requires a version 2, 3 or 4 bundle.']);
             }
             $inventory = [];
             foreach ($manifest['evidences'] ?? [] as $index => $evidence) {
@@ -147,7 +147,7 @@ class CaseImportService
                 }
             }
             if ($reviews !== null) {
-                $manifest['format_version'] = 3;
+                $manifest['format_version'] = max(3, (int) $manifest['format_version']);
                 $this->validator->validate($manifest, $extractDir);
                 if ($destination !== null) {
                     unset($manifest['case']['min_player_XP']);
@@ -427,12 +427,13 @@ class CaseImportService
         $maps = [
             'evidence' => [],
             'character' => [],
+            'zone' => [],
             'level' => [],
             'request' => [],
             'choice' => [],
         ];
 
-        // PASS 1: evidences + characters (the base entities other passes point at).
+        // PASS 1: evidences (the base entities other passes point at).
         foreach ($manifest['evidences'] ?? [] as $evidenceData) {
             $metadata = $evidenceData['metadata'] ?? null;
             if (is_string($metadata)) {
@@ -457,22 +458,7 @@ class CaseImportService
             $this->mapRef($maps, 'evidence', $evidenceData['ref_id'] ?? null, $evidence->id);
         }
 
-        foreach ($manifest['characters'] ?? [] as $characterData) {
-            $character = Character::create([
-                'case_id' => $case->id,
-                'name' => $characterData['name'],
-                'background' => $characterData['background'] ?? null,
-                'is_initial' => (bool) ($characterData['is_initial'] ?? false),
-                'is_guilty' => (bool) ($characterData['is_guilty'] ?? false),
-                'charge' => $characterData['charge'] ?? null,
-                'default_status' => $characterData['default_status'] ?? 'available',
-                'img_url' => $this->resolve($extractDir, $characterData['img'] ?? null, $caseData['title'], 'Characters', $storeLocally, $case->id),
-            ]);
-
-            $this->mapRef($maps, 'character', $characterData['ref_id'] ?? null, $character->id);
-        }
-
-        // PASS 2: zones + levels (required_request_id is patched in PASS 4).
+        // PASS 2: zones, levels and characters (required_request_id is patched in PASS 4).
         $levelRequiredRefs = [];
         $levelNodes = [];
 
@@ -485,6 +471,9 @@ class CaseImportService
                 'coord_x' => $zoneData['coord_x'] ?? null,
                 'coord_y' => $zoneData['coord_y'] ?? null,
             ]);
+            if ((int) $manifest['format_version'] === 4) {
+                $this->mapRef($maps, 'zone', $zoneData['ref_id'], $zone->id);
+            }
 
             foreach ($zoneData['levels'] ?? [] as $levelData) {
                 $level = Level::create([
@@ -502,6 +491,22 @@ class CaseImportService
                 $levelRequiredRefs[$level->id] = $levelData['required_request_ref'] ?? null;
                 $levelNodes[$level->id] = $levelData;
             }
+        }
+
+        foreach ($manifest['characters'] ?? [] as $characterData) {
+            $character = Character::create([
+                'case_id' => $case->id,
+                'zone_id' => $this->lookup($maps['zone'], $characterData['zone_ref']),
+                'name' => $characterData['name'],
+                'background' => $characterData['background'] ?? null,
+                'statement' => Str::trim($characterData['statement']),
+                'is_guilty' => (bool) ($characterData['is_guilty'] ?? false),
+                'charge' => $characterData['charge'] ?? null,
+                'default_status' => $characterData['default_status'] ?? 'available',
+                'img_url' => $this->resolve($extractDir, $characterData['img'] ?? null, $caseData['title'], 'Characters', $storeLocally, $case->id),
+            ]);
+
+            $this->mapRef($maps, 'character', $characterData['ref_id'], $character->id);
         }
 
         // PASS 3: investigation requests (unlocks point at evidences/levels above).

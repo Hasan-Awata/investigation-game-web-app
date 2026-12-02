@@ -3,10 +3,13 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\GameCase;
+use App\Services\Case\CaseImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
 use Tests\TestCase;
+use ZipArchive;
 
 class CaseBundleRoundTripTest extends TestCase
 {
@@ -15,12 +18,27 @@ class CaseBundleRoundTripTest extends TestCase
 
     private const FIXTURES = __DIR__.'/../../Fixtures/case-bundles';
 
+    public function test_expired_admin_grant_cannot_import_or_export_character_bundles(): void
+    {
+        $this->actingAsAdmin();
+        $bundle = CaseBundleFactory::build(CaseBundleFactory::characterManifest());
+        try {
+            $caseId = $this->importBundle($bundle)->assertCreated()->json('case_id');
+            $this->travel(16)->minutes();
+
+            $this->getJson("/api/admin/cases/{$caseId}/export")->assertStatus(428)
+                ->assertJsonPath('error', 'ADMIN_GRANT_REQUIRED');
+            $this->importBundle($bundle)->assertStatus(428)->assertJsonPath('error', 'ADMIN_GRANT_REQUIRED');
+            $this->assertDatabaseCount('cases', 1);
+        } finally {
+            unlink($bundle);
+        }
+    }
+
     public function test_navigation_preserves_absent_null_zero_forward_and_backward_indexes(): void
     {
         $this->actingAsAdmin();
-        $manifest = CaseBundleFactory::minimalManifest([
-            'characters' => [['ref_id' => 'witness', 'name' => 'Witness']],
-        ]);
+        $manifest = CaseBundleFactory::characterManifest();
         $manifest['zones'][0]['levels'][0]['nodes'] = [
             ['text' => 'First', 'choices' => [
                 ['text' => 'Absent', 'outcomes' => []],
@@ -51,7 +69,7 @@ class CaseBundleRoundTripTest extends TestCase
                     $export = $this->get("/api/admin/cases/{$case->id}/export")->assertOk();
                     unlink($bundle);
                     $bundle = $export->baseResponse->getFile()->getPathname();
-                    $case->delete();
+                    $this->deleteJson("/api/admin/cases/{$case->id}")->assertOk();
                 }
             }
         } finally {
@@ -71,7 +89,8 @@ class CaseBundleRoundTripTest extends TestCase
 
         // Sanity-check the graph actually landed before we round-trip it.
         $this->assertSame(2, $case->evidences()->count());
-        $this->assertSame(1, $case->characters()->count());
+        $this->assertSame(2, $case->characters()->count());
+        $this->assertSame(2, $case->zones()->count());
         $this->assertSame(1, $case->investigationRequests()->count());
         $this->assertSame(2, $case->levels()->count());
         $this->assertTrue($case->levels()->with('questions.choices')->get()
@@ -81,25 +100,68 @@ class CaseBundleRoundTripTest extends TestCase
         $export->assertOk();
         $export->assertDownload();
 
-        $exportPath = tempnam(sys_get_temp_dir(), 'round_trip_').'.zip';
-        copy($export->baseResponse->getFile()->getPathname(), $exportPath);
-        $this->assertBundleOmitsMinimumXp($exportPath);
+        $exportPath = $export->baseResponse->getFile()->getPathname();
+        try {
+            $this->assertBundleOmitsMinimumXp($exportPath);
+            $exportedCharacters = $this->exportedCharacters($exportPath);
+            $this->assertSame(['Night Clerk', 'Vault Guard'], array_column($exportedCharacters, 'name'));
+            $this->assertSame(['Precinct', 'Evidence Annex'], array_column($exportedCharacters, 'zone'));
+            $this->assertSame("I signed in at ten.\n\nThe freight lift was already running.", $exportedCharacters[0]['statement']);
 
-        // Free the title so the add-only import accepts the round-tripped bundle.
-        $case->delete();
+            // Free the title so the add-only import accepts the round-tripped bundle.
+            $this->deleteJson("/api/admin/cases/{$case->id}")->assertOk();
+            $second = $this->importBundle($exportPath)->assertCreated();
+            $reimported = GameCase::findOrFail($second->json('case_id'));
 
-        $second = $this->importBundle($exportPath);
-        $second->assertStatus(201);
+            $this->assertNotSame($case->id, $reimported->id);
+            $this->assertSame($original, $this->graphSnapshot($reimported));
+            $this->assertSame([], array_intersect($case->zones->modelKeys(), $reimported->zones->modelKeys()));
+            $this->assertSame([], array_intersect($case->characters->modelKeys(), $reimported->characters->modelKeys()));
 
-        $reimported = GameCase::findOrFail($second->json('case_id'));
-
-        $this->assertSame($original, $this->graphSnapshot($reimported));
+            $secondExport = $this->get("/api/admin/cases/{$reimported->id}/export")->assertOk();
+            $secondPath = $secondExport->baseResponse->getFile()->getPathname();
+            try {
+                $this->assertSame($exportedCharacters, $this->exportedCharacters($secondPath));
+            } finally {
+                unlink($secondPath);
+            }
+        } finally {
+            unlink($exportPath);
+        }
     }
 
-    public function test_reviewed_legacy_bundle_conversion_preserves_the_source_and_imports(): void
+    private function exportedCharacters(string $path): array
+    {
+        $archive = new ZipArchive;
+        $this->assertTrue($archive->open($path));
+        try {
+            $manifest = json_decode((string) $archive->getFromName('case.json'), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame(4, $manifest['format_version']);
+            $zones = array_column($manifest['zones'], 'title', 'ref_id');
+
+            return array_map(function (array $character) use ($archive, $zones): array {
+                $this->assertArrayNotHasKey('is_initial', $character);
+                $portrait = $archive->getFromName($character['img']);
+                $this->assertIsString($portrait);
+
+                return [
+                    'name' => $character['name'],
+                    'zone_ref' => $character['zone_ref'],
+                    'zone' => $zones[$character['zone_ref']],
+                    'statement' => $character['statement'],
+                    'portrait' => hash('sha256', $portrait),
+                ];
+            }, $manifest['characters']);
+        } finally {
+            $archive->close();
+        }
+    }
+
+    #[DataProvider('paperConversionFormats')]
+    public function test_reviewed_paper_conversion_preserves_the_source_and_imports(int $sourceVersion, int $outputVersion): void
     {
         $this->actingAsAdmin();
-        $manifest = CaseBundleFactory::minimalManifest();
+        $manifest = $sourceVersion === 4 ? CaseBundleFactory::characterManifest() : CaseBundleFactory::minimalManifest();
         $manifest['case']['min_player_XP'] = 500;
         $manifest['evidences'] = [[
             'ref_id' => 'ev_report', 'title' => 'Legacy report', 'evidence_type' => 'document',
@@ -110,7 +172,7 @@ class CaseBundleRoundTripTest extends TestCase
         try {
             $this->importBundle($original)->assertUnprocessable()->assertJsonValidationErrors('evidences.0.metadata.template');
             $before = hash_file('sha256', $original);
-            $converter = app(\App\Services\Case\CaseImportService::class);
+            $converter = app(CaseImportService::class);
             $inventory = $converter->convertPaperBundle($original, null, null);
             $reviews = ['ev_report' => [
                 'expected_sha256' => $inventory['ev_report']['expected_sha256'],
@@ -118,7 +180,7 @@ class CaseBundleRoundTripTest extends TestCase
             ]];
             $converter->convertPaperBundle($original, $reviews, $converted);
             $this->assertSame($before, hash_file('sha256', $original));
-            $this->assertBundleOmitsMinimumXp($converted);
+            $this->assertBundleOmitsMinimumXp($converted, $outputVersion);
             $response = $this->importBundle($converted)->assertCreated();
             $case = GameCase::findOrFail($response->json('case_id'));
             $this->assertSame('Clue 41-S', $case->evidences()->sole()->metadata['template']['values']['notes']);
@@ -128,13 +190,22 @@ class CaseBundleRoundTripTest extends TestCase
         }
     }
 
-    private function assertBundleOmitsMinimumXp(string $path): void
+    public static function paperConversionFormats(): array
     {
-        $archive = new \ZipArchive;
+        return [
+            'character-free v2' => [2, 3],
+            'character bundle v4' => [4, 4],
+        ];
+    }
+
+    private function assertBundleOmitsMinimumXp(string $path, int $version = 4): void
+    {
+        $archive = new ZipArchive;
         $this->assertTrue($archive->open($path));
         try {
             $manifest = json_decode((string) $archive->getFromName('case.json'), true, flags: JSON_THROW_ON_ERROR);
             $this->assertArrayNotHasKey('min_player_XP', $manifest['case']);
+            $this->assertSame($version, $manifest['format_version']);
         } finally {
             $archive->close();
         }
@@ -173,7 +244,7 @@ class CaseBundleRoundTripTest extends TestCase
         $export->assertOk();
         $zipPath = tempnam(sys_get_temp_dir(), 'map_round_trip_').'.zip';
         copy($export->baseResponse->getFile()->getPathname(), $zipPath);
-        $zip = new \ZipArchive;
+        $zip = new ZipArchive;
         $this->assertTrue($zip->open($zipPath) === true);
         $manifest = json_decode((string) $zip->getFromName('case.json'), true);
         $this->assertSame('media/map.png', $manifest['case']['map']);
@@ -256,7 +327,9 @@ class CaseBundleRoundTripTest extends TestCase
             'characters' => $case->characters->sortBy('name')->map(fn ($c) => [
                 'name' => $c->name,
                 'img' => $normalizeMediaPath($c->getRawOriginal('img_url')),
-                'is_initial' => (bool) $c->is_initial,
+                'zone' => $case->zones->firstWhere('id', $c->zone_id)?->title,
+                'background' => $c->background,
+                'statement' => $c->statement,
                 'is_guilty' => (bool) $c->is_guilty,
                 'charge' => $c->charge?->value,
                 'status' => $c->default_status?->value,

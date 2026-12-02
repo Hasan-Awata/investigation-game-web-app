@@ -148,7 +148,7 @@ function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTa
         {activeTab === 'interrogation' && <AdminInterrogationBuilder />}
         {activeTab === 'location' && <AdminLocationBuilder />}
         {activeTab === 'evidences' && <EvidenceForm />}
-        {activeTab === 'characters' && <CharacterForm />}
+        {activeTab === 'characters' && <CharacterForm key={caseId} />}
         {activeTab === 'requests' && <InvestigationRequestForm />}
       </main>
     </div>

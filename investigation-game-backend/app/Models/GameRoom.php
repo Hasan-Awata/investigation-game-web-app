@@ -60,7 +60,15 @@ class GameRoom extends Model
 
     public function unlockedCharacters(): BelongsToMany
     {
-        return $this->characters()->wherePivot('is_unlocked', true);
+        return $this->characters()->wherePivot('is_unlocked', true)
+            ->whereExists(function ($levels) {
+                $levels->selectRaw('1')->from('room_unlocked_levels')
+                    ->join('levels', 'levels.id', '=', 'room_unlocked_levels.level_id')
+                    ->join('game_rooms', 'game_rooms.id', '=', 'room_unlocked_levels.room_id')
+                    ->whereColumn('room_unlocked_levels.room_id', 'room_characters.room_id')
+                    ->whereColumn('levels.zone_id', 'characters.zone_id')
+                    ->whereColumn('game_rooms.case_id', 'characters.case_id');
+            });
     }
 
     public function getPossessedEvidenceIds(): array
@@ -75,7 +83,6 @@ class GameRoom extends Model
     public function getUnlockedCharacterIds(): array
     {
         return $this->unlockedCharacters()
-            ->where('characters.case_id', $this->case_id)
             ->pluck('characters.id')
             ->map(fn ($id) => (int) $id)
             ->all();

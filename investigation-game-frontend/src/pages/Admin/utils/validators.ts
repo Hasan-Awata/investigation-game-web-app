@@ -26,8 +26,14 @@ export const validateLevelForm = (data: { order_index: string | number; zone_id?
   return null;
 };
 
-export const validateCharacterForm = (data: { name: string }) => {
-  if (!data.name.trim()) return 'Character name cannot be empty.';
+export const validateCharacterForm = (
+  data: { name: string; zone_id: string; statement: string },
+  zoneIds: readonly number[],
+  messages: { nameRequired: string; zoneRequired: string; statementRequired: string },
+) => {
+  if (!zoneIds.some(id => String(id) === data.zone_id)) return messages.zoneRequired;
+  if (!data.name.trim()) return messages.nameRequired;
+  if (!data.statement.trim()) return messages.statementRequired;
   return null;
 };
 

@@ -33,7 +33,6 @@ class ItemsUnlocked implements ShouldBroadcastNow
     {
         $updates = $this->characterUpdates ?? [];
         $visible = $updates === [] ? [] : $this->room->unlockedCharacters()
-            ->where('characters.case_id', $this->room->case_id)
             ->whereIn('characters.id', array_column($updates, 'id'))
             ->pluck('characters.id')->flip()->all();
         $releasedUpdates = array_values(array_filter($updates, fn ($update) => isset($visible[$update['id']])));

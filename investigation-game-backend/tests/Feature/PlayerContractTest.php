@@ -57,16 +57,12 @@ final class PlayerContractTest extends TestCase
         $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
         $location = $zone->levels()->create(['title' => 'Scene', 'details' => 'Fixture', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location']);
         $encounter = $zone->levels()->create(['title' => 'Interview', 'details' => 'Fixture', 'order_index' => 2, 'is_initial' => true, 'presentation_type' => 'interrogation']);
-        $room = app(GameRoomService::class)->createRoom($case, $player)->value;
-        $hidden = $case->characters()->create(['name' => 'Hidden', 'default_status' => 'available', 'is_initial' => false]);
+        $hidden = $case->characters()->create(['zone_id' => $zone->id, 'name' => 'Hidden', 'statement' => 'I heard the bell.', 'default_status' => 'available']);
         $evidence = $case->evidences()->create(['title' => 'Photo', 'evidence_type' => 'image', 'is_vital_for_conviction' => true]);
         $scene = $location->questions()->create(['text' => 'Scene']);
         $mark = $scene->choices()->create(['text' => '10,20 | Mark', 'outcomes' => [
             'character_updates' => [['id' => $hidden->id, 'status' => 'deceased']],
             'unlock_evidence' => [$evidence->id],
-        ]]);
-        $hide = $scene->choices()->create(['text' => '30,40 | Hide', 'outcomes' => [
-            'character_updates' => [['id' => $hidden->id, 'is_unlocked' => false]],
         ]]);
         $change = $scene->choices()->create(['text' => '50,60 | Change', 'outcomes' => [
             'character_updates' => [['id' => $hidden->id, 'status' => 'fled']],
@@ -75,6 +71,7 @@ final class PlayerContractTest extends TestCase
         $answer = $question->choices()->create(['text' => 'Reveal', 'outcomes' => [
             'character_updates' => [['id' => $hidden->id, 'is_unlocked' => true]],
         ]]);
+        $room = app(GameRoomService::class)->createRoom($case, $player)->value;
         $this->withToken($player->createToken('fixture')->plainTextToken);
         $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $mark->id])->assertOk();
         Event::assertDispatched(ItemsUnlocked::class, function (ItemsUnlocked $event) use ($evidence) {
@@ -101,13 +98,7 @@ final class PlayerContractTest extends TestCase
         $this->assertSame([['id' => $hidden->id, 'status' => 'fled']], $visibleEvent['character_updates']);
         $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonPath('room.accumulated_characters.0.current_status', 'fled');
 
-        $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $hide->id])->assertOk();
-        $hiddenEvent = Event::dispatched(ItemsUnlocked::class)->last()[0]->broadcastWith();
-        $this->assertSame([], $hiddenEvent['character_updates']);
-        $this->assertTrue($hiddenEvent['refresh_characters']);
-        $this->assertSame([], $reveal->broadcastWith()['character_updates']);
-        $this->assertTrue($reveal->broadcastWith()['refresh_characters']);
-        $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonPath('room.accumulated_characters', []);
+        $this->assertDatabaseHas('room_characters', ['room_id' => $room->id, 'character_id' => $hidden->id, 'is_unlocked' => true]);
     }
 
     public function test_player_http_and_event_payloads_match_the_frontend_fixture(): void
@@ -121,7 +112,7 @@ final class PlayerContractTest extends TestCase
         $question = $level->questions()->create(['text' => 'Fixture question', 'order_index' => 1]);
         $choice = $question->choices()->create(['text' => 'Fixture choice', 'outcomes' => ['trust_loss' => 10]]);
         $evidence = $case->evidences()->create(['title' => 'Fixture photo', 'evidence_type' => 'image', 'is_initial' => true, 'is_vital_for_conviction' => true])->refresh();
-        $case->characters()->create(['name' => 'Fixture suspect', 'is_initial' => true, 'is_guilty' => true, 'charge' => 'murder', 'default_status' => 'available']);
+        $case->characters()->create(['zone_id' => $zone->id, 'name' => 'Fixture suspect', 'statement' => 'I arrived at nine.', 'is_guilty' => true, 'charge' => 'murder', 'default_status' => 'available']);
 
         $this->getJson('/api/cases')->assertUnauthorized();
         $this->withToken($host->createToken('contract-test')->plainTextToken);
@@ -180,7 +171,10 @@ final class PlayerContractTest extends TestCase
         $level = $zone->levels()->create(['title' => 'Interview', 'details' => 'Synthetic level', 'order_index' => 1, 'presentation_type' => 'interrogation']);
         $question = $level->questions()->create(['text' => 'Next question', 'order_index' => 2]);
         $evidence = $case->evidences()->create(['title' => 'Photo', 'evidence_type' => 'image', 'is_vital_for_conviction' => true]);
-        $character = $case->characters()->create(['name' => 'Fixture suspect', 'default_status' => 'fled', 'is_guilty' => true, 'charge' => 'murder']);
+        $character = $case->characters()->create([
+            'zone_id' => $zone->id, 'name' => 'Fixture suspect', 'statement' => "I arrived at nine.\n\nكان الباب مفتوحًا.",
+            'default_status' => 'fled', 'is_guilty' => true, 'charge' => 'murder',
+        ]);
 
         $this->getJson('/api/admin/cases')->assertUnauthorized();
         $this->actingAsAdmin();
@@ -194,7 +188,7 @@ final class PlayerContractTest extends TestCase
                 'outcomes' => [
                     'next_question_id' => (string) $question->id,
                     'trust_loss' => '5',
-                    'character_updates' => [['id' => (string) $character->id, 'is_unlocked' => '0']],
+                    'character_updates' => [['id' => (string) $character->id, 'is_unlocked' => '1']],
                 ],
             ]],
         ], ['Accept' => 'application/json'])->assertCreated()->json();

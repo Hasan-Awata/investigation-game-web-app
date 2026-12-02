@@ -31,7 +31,7 @@ class CaseImportCleanupTest extends TestCase
 
     public function test_one_image_can_be_shared_across_all_entities_locally(): void
     {
-        $manifest = CaseBundleFactory::minimalManifest([
+        $manifest = CaseBundleFactory::characterManifest([
             'case' => ['cover' => 'media/shared.png', 'map' => 'media/shared.png'],
             'evidences' => [['title' => 'Image', 'evidence_type' => 'image', 'img' => 'media/shared.png']],
             'characters' => [['name' => 'Witness', 'img' => 'media/shared.png']],
@@ -87,12 +87,11 @@ class CaseImportCleanupTest extends TestCase
                 throw new \RuntimeException('Injected graph failure');
             }
         });
-        $manifest = CaseBundleFactory::minimalManifest([
-            'case' => ['cover' => 'media/image.png'],
-            'evidences' => [['title' => 'Image', 'evidence_type' => 'image', 'img' => 'media/image.png']],
-            'characters' => [['name' => 'Witness', 'img' => 'media/image.png']],
+        $manifest = CaseBundleFactory::characterManifest([
+            'evidences' => [['title' => 'Image', 'evidence_type' => 'image']],
+            'characters' => [['img' => 'media/portrait.png']],
         ]);
-        $bundle = CaseBundleFactory::build($manifest, ['media/image.png' => base64_decode(self::IMAGE)]);
+        $bundle = CaseBundleFactory::build($manifest, ['media/portrait.png' => base64_decode(self::IMAGE)]);
 
         $this->importBundle($bundle)->assertStatus(500);
         $this->assertDatabaseCount('cases', 1);
@@ -103,11 +102,13 @@ class CaseImportCleanupTest extends TestCase
         $this->assertSame('keep', file_get_contents(public_path($existing)));
         $this->assertCount(1, File::allFiles(public_path('assets/cases')));
         $this->assertSame([], Storage::disk('local')->allDirectories('tmp'));
+        $this->assertSame([], Storage::disk('local')->allFiles('case-media'));
 
         $fail = false;
         $response = $this->importBundle($bundle)->assertCreated();
         $case = GameCase::findOrFail($response->json('case_id'));
-        $this->assertFileExists(app(MediaService::class)->localPath($case->getRawOriginal('img_url')));
+        $portrait = $case->characters()->sole()->getRawOriginal('img_url');
+        $this->assertFileExists(app(MediaService::class)->localPath($portrait));
     }
 
     public function test_existing_destination_is_rejected_without_changing_its_files(): void

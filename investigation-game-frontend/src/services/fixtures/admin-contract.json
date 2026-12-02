@@ -22,7 +22,7 @@
                         "character_updates": [
                             {
                                 "id": 1,
-                                "is_unlocked": false
+                                "is_unlocked": true
                             }
                         ]
                     },
@@ -80,8 +80,9 @@
                 "case_id": 1,
                 "name": "Fixture suspect",
                 "background": null,
+                "zone_id": 1,
+                "statement": "I arrived at nine.\n\nكان الباب مفتوحًا.",
                 "img_url": null,
-                "is_initial": false,
                 "is_guilty": true,
                 "charge": "murder",
                 "default_status": "fled"
@@ -120,7 +121,7 @@
                     "character_updates": [
                         {
                             "id": 1,
-                            "is_unlocked": false
+                            "is_unlocked": true
                         }
                     ]
                 },

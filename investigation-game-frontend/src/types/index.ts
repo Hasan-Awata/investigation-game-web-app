@@ -46,12 +46,17 @@ export interface Character {
   name: string;
   background?: string | null;
   img_url?: string | null;
-  is_initial: boolean;
   default_status: CharacterStatus | string;
   current_status?: string;
 }
 
-export type AdminCharacter = Character & { is_guilty: boolean; charge?: CharacterCharge | null; default_status: CharacterStatus };
+export interface AdminCharacter extends Omit<Character, 'current_status'> {
+  zone_id: number;
+  statement: string;
+  is_guilty: boolean;
+  charge?: CharacterCharge | null;
+  default_status: CharacterStatus;
+}
 
 export const CaseUserStatus = {
   SolvedPerfect: 'solved_perfect',

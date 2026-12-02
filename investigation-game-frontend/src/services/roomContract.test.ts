@@ -3,7 +3,7 @@ import { createRoom, fetchRoomState, submitInvestigationRequest } from './api';
 import { login } from './auth';
 import { createAdminQuestion, exportAdminCase, fetchAdminCases, fetchAdminEvidences, fetchAdminCharacters, fetchAdminChoices, fetchAdminQuestions } from './adminApi';
 import { caseDiscovery, evidence, groupResponse, investigationResponse, roomEvents, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
-import { authorEvidence } from './roomContract';
+import { authorCharacter, authorEvidence } from './roomContract';
 import fixture from './fixtures/player-contract.json';
 import adminFixture from './fixtures/admin-contract.json';
 import nullableEvidence from './fixtures/nullable-evidence.json';
@@ -138,17 +138,24 @@ it('preserves private authoring fields and normalizes values round-tripped throu
     level_id: '1', text: 'Fixture question', store_locally: false,
     choices: [{
       text: 'Continue', requirements: { required_evidence: [1] },
-      outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: false }] },
+      outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: true }] },
     }],
   });
-  expect(form.get('choices[0][outcomes][character_updates][0][is_unlocked]')).toBe('0');
+  expect(form.get('choices[0][outcomes][character_updates][0][is_unlocked]')).toBe('1');
+  const choicesFixture = structuredClone(adminFixture.choices);
+  const reveal = choicesFixture.choices[0].outcomes.character_updates[0];
+  const wireUpdate = { ...reveal, is_unlocked: '1' };
   vi.stubGlobal('fetch', vi.fn()
     .mockResolvedValueOnce(Response.json(adminFixture.authored, { status: 201 }))
     .mockResolvedValueOnce(Response.json(adminFixture.catalog))
     .mockResolvedValueOnce(Response.json(adminFixture.evidences))
     .mockResolvedValueOnce(Response.json(adminFixture.characters))
     .mockResolvedValueOnce(Response.json(adminFixture.questions))
-    .mockResolvedValueOnce(Response.json(adminFixture.choices)));
+    .mockResolvedValueOnce(Response.json({
+      ...choicesFixture, choices: choicesFixture.choices.map(choice => ({
+        ...choice, outcomes: { ...choice.outcomes, character_updates: [wireUpdate] },
+      })),
+    })));
   expect(await createAdminQuestion(form)).toMatchObject({ isSuccess: true });
   const signal = new AbortController().signal;
   expect(await fetchAdminCases(null, signal)).toMatchObject({ rows: [{ is_published: false }], next_cursor: null });
@@ -157,13 +164,20 @@ it('preserves private authoring fields and normalizes values round-tripped throu
   const questions = await fetchAdminQuestions('1')(null, signal);
   const choices = await fetchAdminChoices('1')(null, signal);
   expect(evidence.rows[0].is_vital_for_conviction).toBe(true);
-  expect(characters.rows[0]).toMatchObject({ is_guilty: true, default_status: 'fled' });
+  expect(characters.rows[0]).toMatchObject({
+    zone_id: 1, statement: 'I arrived at nine.\n\nكان الباب مفتوحًا.', is_guilty: true, default_status: 'fled',
+  });
   expect(questions.rows[0]).toMatchObject({ id: choices.rows[0].question_id });
   expect(choices.rows[0]).toMatchObject({
     requirements: { required_evidence: [1] },
-    outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: false }] },
+    outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: true }] },
   });
 });
+
+it.each([{ zone_id: undefined }, { zone_id: 0 }, { statement: undefined }, { statement: '\u00a0\n' }])(
+  'rejects malformed authored character fields %o',
+  fields => expect(() => authorCharacter({ ...adminFixture.characters.characters[0], ...fields })).toThrow(),
+);
 
 it.each([-1, 0.5, '350', undefined])('rejects malformed catalog cents %s', price => {
   const cases = [{ ...fixture.discovery.cases[0], price_usd_cents: price }];

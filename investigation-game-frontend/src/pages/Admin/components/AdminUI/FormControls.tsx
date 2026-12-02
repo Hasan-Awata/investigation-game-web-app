@@ -11,7 +11,7 @@ export const AdminRow = ({ children }: { children: React.ReactNode }) => (
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> { label?: string; }
 export const AdminInput = ({ label, ...props }: InputProps) => (
   <div className={adminDashboard['form-group']}>
-    {label && <label>{label}</label>}
+    {label && <label htmlFor={props.id}>{label}</label>}
     <input className={adminDashboard['admin-input']} {...props} />
   </div>
 );
@@ -19,7 +19,7 @@ export const AdminInput = ({ label, ...props }: InputProps) => (
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> { label?: string; minHeight?: string; }
 export const AdminTextarea = ({ label, minHeight = '120px', style, ...props }: TextareaProps) => (
   <div className={adminDashboard['form-group']}>
-    {label && <label>{label}</label>}
+    {label && <label htmlFor={props.id}>{label}</label>}
     <textarea className={adminDashboard['admin-textarea']} style={{ minHeight, ...style }} {...props} />
   </div>
 );
@@ -27,7 +27,7 @@ export const AdminTextarea = ({ label, minHeight = '120px', style, ...props }: T
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> { label?: string; options: { label: string; value: string }[]; placeholder?: string; }
 export const AdminSelect = ({ label, options, placeholder, ...props }: SelectProps) => (
   <div className={adminDashboard['form-group']}>
-    {label && <label>{label}</label>}
+    {label && <label htmlFor={props.id}>{label}</label>}
     <select className={adminDashboard['admin-input']} {...props}>
       {placeholder && <option value="" disabled>{placeholder}</option>}
       {options.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
@@ -49,7 +49,7 @@ export const AdminCheckbox = ({ labelTitle, description, accentColor, bgColor, c
     style={{ background: bgColor, ...(accentColor ? { borderColor: accentColor } : {}) }}
   >
     <input type="checkbox" style={accentColor ? { accentColor } : undefined} {...props} />
-    <label style={accentColor ? { color: accentColor } : undefined}>
+    <label htmlFor={props.id} style={accentColor ? { color: accentColor } : undefined}>
       <strong>{labelTitle}</strong> {description ? `: ${description}` : ''}
     </label>
   </div>

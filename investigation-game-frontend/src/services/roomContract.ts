@@ -65,11 +65,11 @@ const roomUser = object({ id, room_id: id, user_id: id, role: oneOf('host', 'par
 
 const characterFields = {
   id, case_id: id, name: string, background: optionalText, img_url: optionalText,
-  is_initial: boolean, default_status: characterStatus,
+  default_status: characterStatus,
 };
 const playerCharacter = object({ ...characterFields, current_status: characterStatus, is_unlocked: boolean });
 export const authorCharacter = object({
-  ...characterFields, is_guilty: boolean,
+  ...characterFields, zone_id: id, statement: nonempty, is_guilty: boolean,
   charge: optional(nullable(oneOf(...Object.values(CharacterCharge)))),
 });
 

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useAdminContext } from '@/pages/Admin/context/AdminContext.shared';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import { getChoiceCoordinate, type ChoiceCoordinate } from '@/pages/Admin/utils/coordinates';
-import type { Evidence, Level, Character, AdminChoice as Choice } from '@/types';
+import type { Evidence, Level, AdminChoice as Choice } from '@/types';
 import choiceEditorCardStyles from './ChoiceEditorCard.module.css';
 import adminDashboard from '../../AdminDashboard.module.css';
+import adminForms from './AdminForms.module.css';
 
 export interface DraftChoice {
   id?: number | string;
@@ -40,6 +41,9 @@ export default function ChoiceEditorCard({
   const { selectedCase, locationChoices } = useAdminContext();
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.choiceEditorCard;
+  const revealId = useId();
+  const deceasedId = useId();
+  const revealHintId = useId();
 
   if (!selectedCase) return null;
 
@@ -67,16 +71,19 @@ export default function ChoiceEditorCard({
   const unlockedPoints = choice.outcomes?.unlock_location_points?.map(String) || [];
   const reqEv = choice.requirements?.required_evidence?.map(String) || [];
 
-  const unlockedCh = choice.outcomes?.character_updates?.filter(u => u.is_unlocked).map(u => String(u.id)) || [];
-  const deceasedCh = choice.outcomes?.character_updates?.filter(u => u.status === 'deceased').map(u => String(u.id)) || [];
+  const characterUpdates = choice.outcomes?.character_updates ?? [];
+  const unlockedCh = characterUpdates.filter(u => u.is_unlocked).map(u => String(u.id));
+  const deceasedCh = characterUpdates.filter(u => u.status === 'deceased').map(u => String(u.id));
 
   const handleCharacterUpdate = (newUnlockedIds: number[], newDeceasedIds: number[]) => {
-    const updatesMap = new Map();
-    newUnlockedIds.forEach(id => updatesMap.set(id, { id, is_unlocked: true }));
+    type CharacterUpdate = typeof characterUpdates[number];
+    const updatesMap = new Map<number, CharacterUpdate>();
+    for (const { id, status } of characterUpdates) {
+      if (status && status !== 'deceased') updatesMap.set(id, { id, status });
+    }
+    newUnlockedIds.forEach(id => updatesMap.set(id, { ...updatesMap.get(id), id, is_unlocked: true }));
     newDeceasedIds.forEach(id => {
-        const existing = updatesMap.get(id) || { id };
-        existing.status = 'deceased';
-        updatesMap.set(id, existing);
+      updatesMap.set(id, { ...updatesMap.get(id), id, status: 'deceased' });
     });
     updateOutcomes('character_updates', Array.from(updatesMap.values()));
   };
@@ -200,15 +207,16 @@ export default function ChoiceEditorCard({
 
             <div className={adminDashboard['admin-form-row']}>
               <div className={adminDashboard['form-group']}>
-                <label>{t.unlockCharactersLabel}</label>
-                <select multiple className={adminDashboard['admin-input']} value={unlockedCh} onChange={(e) => handleCharacterUpdate(Array.from(e.target.selectedOptions, opt => Number(opt.value)), deceasedCh.map(Number))}>
-                  {availableCharacters.map((c: Character) => <option key={c.id} value={c.id.toString()}>{c.name}</option>)}
+                <label htmlFor={revealId}>{t.unlockCharactersLabel}</label>
+                <select id={revealId} aria-describedby={revealHintId} multiple className={adminDashboard['admin-input']} value={unlockedCh} onChange={(e) => handleCharacterUpdate(Array.from(e.target.selectedOptions, opt => Number(opt.value)), deceasedCh.map(Number))}>
+                  {availableCharacters.map(c => <option key={c.id} value={c.id.toString()}>{c.name}</option>)}
                 </select>
+                <p id={revealHintId} className={adminForms['admin-field-hint']}>{t.revealCharactersHint}</p>
               </div>
               <div className={adminDashboard['form-group']}>
-                <label style={{ color: 'var(--accent-crimson)' }}>{t.markDeceasedLabel}</label>
-                <select multiple className={adminDashboard['admin-input']} value={deceasedCh} onChange={(e) => handleCharacterUpdate(unlockedCh.map(Number), Array.from(e.target.selectedOptions, opt => Number(opt.value)))}>
-                  {availableCharacters.map((c: Character) => <option key={c.id} value={c.id.toString()}>{c.name}</option>)}
+                <label htmlFor={deceasedId} style={{ color: 'var(--accent-crimson)' }}>{t.markDeceasedLabel}</label>
+                <select id={deceasedId} multiple className={adminDashboard['admin-input']} value={deceasedCh} onChange={(e) => handleCharacterUpdate(unlockedCh.map(Number), Array.from(e.target.selectedOptions, opt => Number(opt.value)))}>
+                  {availableCharacters.map(c => <option key={c.id} value={c.id.toString()}>{c.name}</option>)}
                 </select>
               </div>
             </div>
