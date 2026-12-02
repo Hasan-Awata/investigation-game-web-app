@@ -3,7 +3,7 @@ import type { GameRoom } from '../types';
 import { request, getToken } from './request';
 import { ENV } from '@/config/env';
 import { messageResponse } from './accountContract';
-import { caseDiscovery, playerCase, groupResponse, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
+import { caseDiscovery, playerCase, groupResponse, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomPageRegistration, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
 import { invalid, object, type Decoder } from './decode';
 
 export type SubmitSuspectVerdictResponse = ReturnType<typeof verdictResponse>;
@@ -39,6 +39,14 @@ export const joinRoom = async (inviteCode: string, signal?: AbortSignal) => {
   });
   return result.isSuccess ? success(result.value.room) : result;
 };
+
+export const registerRoomPage = (inviteCode: string, signal: AbortSignal) =>
+  request('/rooms/join', roomPageRegistration, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invite_code: inviteCode, register_page: true }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+  });
 
 export const restartRoom = async (caseId: number, inviteCode: string) => {
   const result = await request('/rooms/restart', roomAcknowledgement, {
@@ -141,16 +149,16 @@ export const removeRoomParticipant = (roomId: number, membershipId: number): Pro
  * Fire-and-forget: failures are intentionally swallowed (the caller is being
  * torn down, there is nobody to show an error to).
  */
-export const leaveRoomBeacon = async (roomId: number): Promise<void> => {
+export const leaveRoomBeacon = async (roomId: number, departureGeneration: string, token: string): Promise<void> => {
   try {
     await fetch(`${ENV.API_URL}/rooms/${roomId}/leave`, {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
-        'Authorization': `Bearer ${getToken()}`,
+        'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ reason: 'pagehide' }),
+      body: JSON.stringify({ reason: 'pagehide', departure_generation: departureGeneration }),
       keepalive: true,
     });
   } catch {

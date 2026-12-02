@@ -6,7 +6,6 @@ import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 import type { ToastNotification } from '@/context/RoomContext.shared';
 import { useInvestigationRequest } from '@/hooks/useInvestigationRequest';
 import { useLeaveRoom } from '@/hooks/useLeaveRoom';
-import { useRoomPageHide } from '@/hooks/useRoomPageHide';
 import { useSuspectVerdict } from '@/hooks/useSuspectVerdict';
 import { usePersonalBoard } from '@/hooks/usePersonalBoard';
 import type { FinalStats } from '@/types';
@@ -74,7 +73,6 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
     return () => observer.disconnect();
   }, []);
 
-  useRoomPageHide(room.id, room.invite_code);
 
   const selectSidebarTab = (tab: SidebarTab) => {
     setSidebarTab(tab);

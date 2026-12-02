@@ -103,7 +103,7 @@ class EncounterGroupService
             $group = $this->loadActiveMembers($group);
             $this->broadcastAfterCommit(new EncounterGroupUpdated($group));
             return Result::success($group);
-        });
+        }, 3);
     }
 
     public function join(GameRoom $room, EncounterGroup $group, User $user): Result
@@ -203,7 +203,7 @@ class EncounterGroupService
                 DB::afterCommit(fn () => FinalizeEncounterQuestion::dispatch($group->id, $question->id, $deadline)->delay($group->finalizes_at));
             }
             return Result::success(['group' => $group, 'vote' => $existing?->fresh()]);
-        });
+        }, 3);
     }
 
     public function membershipDeparted(EncounterGroup $group): void
@@ -252,7 +252,7 @@ class EncounterGroupService
                 'resolved_at' => now(),
             ]);
             $this->applyChoiceOutcome($room, $group, $choice);
-        });
+        }, 3);
     }
 
     private function currentQuestionInCase(GameRoom $room, EncounterGroup $group, int $questionId): ?Question

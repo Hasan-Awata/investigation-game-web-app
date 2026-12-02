@@ -7,13 +7,17 @@ use App\Http\Requests\Admin\StoreLevelRequest;
 use App\Http\Requests\Admin\UpdateLevelRequest;
 use App\Models\Level;
 use App\Models\Zone;
+use App\Services\LevelAuthoring;
 use App\Services\MediaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 class AdminLevelController extends Controller
 {
-    public function __construct(private readonly MediaService $mediaService) {}
+    public function __construct(
+        private readonly MediaService $mediaService,
+        private readonly LevelAuthoring $authoring,
+    ) {}
 
     public function store(StoreLevelRequest $request): JsonResponse
     {
@@ -41,15 +45,6 @@ class AdminLevelController extends Controller
     public function update(UpdateLevelRequest $request, Level $level): JsonResponse
     {
         $validated = $request->validated();
-        $storeLocally = $request->boolean('store_locally');
-        $gameCase = Zone::with('gameCase')->find($validated['zone_id'])?->gameCase;
-        $caseTitle = $gameCase?->title ?? 'General';
-
-        $oldImage = $level->getRawOriginal('img_url');
-        $newImage = $request->hasFile('image')
-            ? $this->mediaService->store($request->file('image'), $caseTitle, 'Levels', $storeLocally, $gameCase?->id)
-            : null;
-
         $updateData = [
             'zone_id' => $validated['zone_id'],
             'title' => $validated['title'],
@@ -60,26 +55,14 @@ class AdminLevelController extends Controller
             'required_request_id' => $validated['required_request_id'] ?? null,
         ];
 
-        if ($newImage !== null) {
-            $updateData['img_url'] = $newImage;
-        }
-
-        DB::transaction(fn () => $level->update($updateData));
-
-        if ($newImage !== null && $newImage !== $oldImage) {
-            $this->mediaService->delete($oldImage);
-        }
+        $level = $this->authoring->update($level, $updateData, $request->file('image'), $request->boolean('store_locally'));
 
         return response()->json(['message' => 'Level updated successfully.', 'level' => $level], 200);
     }
 
     public function destroy(Level $level): JsonResponse
     {
-        $image = $level->getRawOriginal('img_url');
-
-        DB::transaction(fn () => $level->delete());
-
-        $this->mediaService->delete($image);
+        $this->authoring->deleteLevel($level);
 
         return response()->json(['message' => 'Level deleted.'], 200);
     }

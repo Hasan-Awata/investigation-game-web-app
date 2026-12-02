@@ -6,6 +6,7 @@ import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
 import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
 import type { GlobalFeedback } from '@/context/RoomContext.shared';
 import { useGameRoom } from '@/hooks/useGameRoom';
+import { useRoomPageHide } from '@/hooks/useRoomPageHide';
 import { useViewedItems } from '@/hooks/useViewedItems';
 import { getToken, subscribeSession } from '@/services/request';
 import type { FinalStats } from '@/types';
@@ -31,13 +32,15 @@ export default function GameRoom({ accountId, verifiedToken }: { accountId?: num
   }, [inviteCode, queryClient]);
   const token = useSyncExternalStore(subscribe, getToken);
 
-  return <RoomSession key={token} inviteCode={inviteCode} token={token}
-    accountId={token && token === verifiedToken ? accountId : undefined} />;
+  const verifiedAccount = token && token === verifiedToken ? accountId : undefined;
+  return <RoomSession key={`${token}:${verifiedAccount}`} inviteCode={inviteCode} token={verifiedAccount ? token : null}
+    accountId={verifiedAccount} />;
 }
 
 function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | undefined; token: string | null; accountId?: number }) {
   const {
     room,
+    pageRegistration,
     isLoading,
     error,
     syncError,
@@ -49,7 +52,8 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
     accumulatedCharacters,
     refreshRoomData,
     patchRoomData
-  } = useGameRoom(inviteCode);
+  } = useGameRoom(inviteCode, token);
+  useRoomPageHide(pageRegistration?.room.id, inviteCode, pageRegistration?.departure_generation, token);
 
   const { viewedItems: viewedEvidences, markItemAsViewed: markEvidenceAsViewed } = useViewedItems(room?.invite_code, 'evidence');
   const { viewedItems: viewedCharacters, markItemAsViewed: markCharacterAsViewed } =

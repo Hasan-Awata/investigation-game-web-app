@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateQuestionRequest;
 use App\Models\GameCase;
 use App\Models\Level;
 use App\Models\Question;
+use App\Services\ActiveInvestigationAuthoring;
 use App\Services\MediaService;
 use App\Services\QuestionAuthoring;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ class AdminQuestionController extends Controller
     public function __construct(
         private readonly MediaService $mediaService,
         private readonly QuestionAuthoring $authoring,
+        private readonly ActiveInvestigationAuthoring $activeInvestigations,
     ) {}
 
     public function store(StoreQuestionRequest $request): JsonResponse
@@ -45,9 +47,10 @@ class AdminQuestionController extends Controller
     {
         $caseId = $question->level->zone->case_id;
         DB::transaction(function () use ($caseId, $question) {
-            GameCase::query()->lockForUpdate()->findOrFail($caseId);
+            $case = GameCase::query()->lockForUpdate()->findOrFail($caseId);
+            $rooms = $this->activeInvestigations->lockActiveRooms($case);
             $question->refresh();
-            $this->authoring->validate($question->level, $question, null);
+            $this->authoring->validate($question->level, $question, null, $rooms);
             $image = $question->getRawOriginal('img_url');
             $question->delete();
             DB::afterCommit(fn () => $this->cleanupMedia($caseId, [$image]));
@@ -66,14 +69,15 @@ class AdminQuestionController extends Controller
         $created = [];
         try {
             return DB::transaction(function () use ($case, $level, $question, $data, $choices, $request, &$created) {
-                GameCase::query()->lockForUpdate()->findOrFail($case->id);
+                $lockedCase = GameCase::query()->lockForUpdate()->findOrFail($case->id);
+                $rooms = $question ? $this->activeInvestigations->lockActiveRooms($lockedCase) : null;
                 $destination = $level->fresh('zone.gameCase');
                 $current = $question?->fresh('level.zone');
                 if (! $destination || (int) $destination->zone->case_id !== (int) $case->id
                     || ($question && (int) $current?->level->zone->case_id !== (int) $case->id)) {
                     throw ValidationException::withMessages(['level_id' => 'Choose an available level in this case.']);
                 }
-                $this->authoring->validate($destination, $current, $choices);
+                $this->authoring->validate($destination, $current, $choices, $rooms);
                 $image = $this->mediaService->store(
                     $request->file('image'), $destination->zone->gameCase->title, 'Levels/'.Str::slug($destination->title),
                     $request->boolean('store_locally'), $case->id, $created,

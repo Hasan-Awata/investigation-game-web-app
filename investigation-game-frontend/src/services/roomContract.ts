@@ -59,7 +59,13 @@ export const resumableRooms = object({
   next_before_id: nullable(id),
 });
 
-export const roomAcknowledgement = object({ room: object({ id, invite_code: nonempty }) });
+const roomReference = object({ id, invite_code: nonempty });
+export const roomAcknowledgement = object({ room: roomReference });
+export const roomPageRegistration = object({
+  room: roomReference,
+  departure_generation: value => typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value) ? value : invalid(),
+});
 const playerIdentity = object({ id, name: string, username: optional(string), XP: optional(integer) });
 const roomUser = object({ id, room_id: id, user_id: id, role: oneOf('host', 'participant'), user: playerIdentity });
 

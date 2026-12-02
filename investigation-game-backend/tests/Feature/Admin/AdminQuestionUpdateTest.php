@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Jobs\FinalizeEncounterQuestion;
 use App\Models\Choice;
 use App\Models\GameCase;
 use App\Models\Level;
@@ -10,6 +11,8 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
+use App\Services\LocationInspectionService;
+use App\Services\MediaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -111,6 +114,198 @@ class AdminQuestionUpdateTest extends TestCase
         $no = Choice::where('question_id', $questionId)->where('text', 'No')->firstOrFail();
         $this->assertSame('Denied', $no->outcomes['feedback']);
         $this->assertSame(100, $no->outcomes['trust_loss']);
+    }
+
+    public function test_a_pending_culprit_keeps_a_usable_reveal_when_choices_are_updated(): void
+    {
+        $case = $this->level->zone->gameCase;
+        $culprit = $case->characters()->create([
+            'zone_id' => $this->level->zone_id, 'name' => 'Culprit', 'statement' => 'Statement', 'is_guilty' => true,
+        ]);
+        $reveal = ['character_updates' => [['id' => $culprit->id, 'is_unlocked' => true]]];
+        $choice = $this->question->choices()->create(['text' => 'Reveal', 'outcomes' => $reveal]);
+        $room = app(GameRoomService::class)->createRoom($case, User::factory()->create())->value;
+        $url = "/api/admin/questions/{$this->question->id}";
+        $payload = ['level_id' => $this->level->id, 'text' => 'Updated', 'store_locally' => false, 'choices' => [
+            ['id' => $choice->id, 'text' => $choice->text],
+        ]];
+
+        $this->putJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $this->assertSame($reveal, $choice->fresh()->outcomes);
+        $this->assertDatabaseHas('room_characters', ['room_id' => $room->id, 'character_id' => $culprit->id, 'is_unlocked' => false]);
+
+        Queue::fake();
+        $encounters = app(EncounterGroupService::class);
+        $group = $encounters->start($room, $this->level, $room->host)->value;
+        $this->assertTrue($encounters->vote($room, $this->question, $choice->id, $room->host)->isSuccess);
+        $this->travel(6)->seconds();
+        (new FinalizeEncounterQuestion($group->id, $this->question->id, $group->fresh()->finalizes_at->toISOString()))->handle($encounters);
+        $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
+
+        $room = app(GameRoomService::class)->createRoom($case, User::factory()->create())->value;
+        $this->putJson($url, [...$payload, 'choices' => [
+            ...$payload['choices'], ['text' => 'Replacement', 'outcomes' => $reveal],
+        ]])->assertOk();
+        $replacement = $this->question->choices()->where('text', 'Replacement')->firstOrFail();
+        $group = $encounters->start($room, $this->level, $room->host)->value;
+        $this->assertTrue($encounters->vote($room, $this->question, $replacement->id, $room->host)->isSuccess);
+        $this->travel(6)->seconds();
+        (new FinalizeEncounterQuestion($group->id, $this->question->id, $group->fresh()->finalizes_at->toISOString()))->handle($encounters);
+        $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
+    }
+
+    public function test_the_only_discovered_level_cannot_be_moved_or_deleted(): void
+    {
+        Storage::fake('local');
+        $case = $this->level->zone->gameCase;
+        $image = UploadedFile::fake()->createWithContent('portrait.png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ));
+        $portrait = app(MediaService::class)->store($image, $case->title, 'Characters', true, $case->id);
+        $culprit = $case->characters()->create([
+            'zone_id' => $this->level->zone_id, 'name' => 'Culprit', 'statement' => 'Statement', 'is_guilty' => true, 'img_url' => $portrait,
+        ]);
+        $otherZone = $case->zones()->create(['title' => 'Other zone', 'order_index' => 2]);
+        $host = User::factory()->create();
+        $rooms = app(GameRoomService::class);
+        $room = $rooms->createRoom($case, $host)->value;
+        $secondRoom = $rooms->createRoom($case, $host)->value;
+        $url = "/api/admin/levels/{$this->level->id}";
+        $payload = [
+            'zone_id' => $otherZone->id, 'title' => 'Moved', 'details' => 'Details', 'order_index' => 1,
+            'is_initial' => true, 'presentation_type' => 'interrogation', 'store_locally' => true,
+        ];
+
+        $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
+        $files = Storage::disk('local')->allFiles();
+        $replacement = UploadedFile::fake()->createWithContent('replacement.png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+        ));
+        $this->post($url, [...$payload, '_method' => 'PUT', 'image' => $replacement], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('zone_id');
+        $this->deleteJson($url)->assertUnprocessable()->assertJsonValidationErrors('level_id');
+        $this->assertSame($this->level->zone_id, $this->level->fresh()->zone_id);
+        $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
+        $this->assertSame($files, Storage::disk('local')->allFiles());
+
+        $alternative = $this->level->zone->levels()->create([
+            'title' => 'Alternative', 'details' => 'Details', 'order_index' => 2, 'presentation_type' => 'location', 'is_initial' => false,
+        ]);
+        $this->putJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('zone_id');
+        $room->unlockedLevels()->attach($alternative->id);
+        $this->putJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('zone_id');
+        $secondRoom->unlockedLevels()->attach($alternative->id);
+        $this->putJson($url, $payload)->assertOk();
+        $this->deleteJson($url)->assertOk();
+        $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($host->createToken('player')->plainTextToken);
+        $roomUrl = "/api/rooms/{$room->id}";
+        $this->getJson($roomUrl)->assertOk()->assertJsonPath('room.accumulated_characters.0.id', $culprit->id);
+        $this->get("{$portrait}?room={$room->id}")->assertOk();
+        $this->postJson("$roomUrl/suspects/submit", ['guilty_character_ids' => [$culprit->id]])
+            ->assertOk()->assertJsonPath('status', 'success');
+    }
+
+    public function test_deleting_a_zone_cannot_remove_all_alternatives_together(): void
+    {
+        $case = $this->level->zone->gameCase;
+        $culprit = $case->characters()->create([
+            'zone_id' => $this->level->zone_id, 'name' => 'Culprit', 'statement' => 'Statement', 'is_guilty' => true,
+        ]);
+        $reveal = ['character_updates' => [['id' => $culprit->id, 'is_unlocked' => 1]]];
+        $zone = $case->zones()->create(['title' => 'Source zone', 'order_index' => 2]);
+        $sources = [];
+        foreach ([1, 2] as $index) {
+            $level = $zone->levels()->create([
+                'title' => "Location $index", 'details' => 'Details', 'order_index' => $index, 'presentation_type' => 'location', 'is_initial' => false,
+            ]);
+            $question = $level->questions()->create(['text' => 'Investigate']);
+            $sources[] = $question->choices()->create(['text' => '10,10|Check the records', 'outcomes' => $reveal]);
+        }
+        $room = app(GameRoomService::class)->createRoom($case, User::factory()->create())->value;
+        $levelUrl = "/api/admin/levels/{$sources[0]->question->level_id}";
+        $zoneUrl = "/api/admin/zones/{$zone->id}";
+        $this->deleteJson($zoneUrl)->assertUnprocessable()->assertJsonValidationErrors('zone_id');
+        $this->deleteJson($levelUrl)->assertOk();
+        $this->deleteJson("/api/admin/levels/{$sources[1]->question->level_id}")->assertUnprocessable()->assertJsonValidationErrors('level_id');
+        $this->assertDatabaseHas('choices', ['id' => $sources[1]->id]);
+
+        $room->unlockedLevels()->attach($sources[1]->question->level_id);
+        $inspection = app(LocationInspectionService::class)->inspect($room, $sources[1]->id, $room->host);
+        $this->assertTrue($inspection->isSuccess);
+        $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
+        $this->deleteJson($zoneUrl)->assertOk();
+    }
+
+    public function test_an_inspected_location_is_not_a_usable_alternative_for_that_room(): void
+    {
+        $case = $this->level->zone->gameCase;
+        $culprit = $case->characters()->create([
+            'zone_id' => $this->level->zone_id, 'name' => 'Culprit', 'statement' => 'Statement', 'is_guilty' => true,
+        ]);
+        $reveal = ['character_updates' => [['id' => $culprit->id, 'is_unlocked' => '1']]];
+        $this->question->choices()->create(['text' => 'Reveal', 'outcomes' => $reveal]);
+        $location = $this->level->zone->levels()->create([
+            'title' => 'Location', 'details' => 'Details', 'order_index' => 2, 'is_initial' => true, 'presentation_type' => 'location',
+        ]);
+        $question = $location->questions()->create(['text' => 'Search']);
+        $point = $question->choices()->create(['text' => '20,20|Look at the records']);
+        $service = app(GameRoomService::class);
+        $room = $service->createRoom($case, User::factory()->create())->value;
+        $otherRoom = $service->createRoom($case, User::factory()->create())->value;
+        $inspections = app(LocationInspectionService::class);
+        $this->assertTrue($inspections->inspect($room, $point->id, $room->host)->isSuccess);
+        $this->putJson("/api/admin/questions/{$question->id}", [
+            'level_id' => $location->id, 'text' => $question->text, 'store_locally' => false,
+            'choices' => [['id' => $point->id, 'text' => $point->text, 'outcomes' => $reveal]],
+        ])->assertOk();
+        $this->assertTrue($inspections->inspect($otherRoom, $point->id, $otherRoom->host)->isSuccess);
+        $this->assertSame([$culprit->id], $otherRoom->getUnlockedCharacterIds());
+
+        $url = "/api/admin/questions/{$this->question->id}";
+        $this->deleteJson($url)->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $room->update(['status' => 'failed']);
+        $this->deleteJson($url)->assertOk();
+    }
+
+    public function test_a_resolved_question_is_not_a_usable_reveal_in_an_ongoing_interview(): void
+    {
+        Queue::fake();
+        $case = $this->level->zone->gameCase;
+        $culprit = $case->characters()->create([
+            'zone_id' => $this->level->zone_id, 'name' => 'Culprit', 'statement' => 'Statement', 'is_guilty' => true,
+        ]);
+        $reveal = ['character_updates' => [['id' => $culprit->id, 'is_unlocked' => true]]];
+        $source = $this->question->choices()->create(['text' => 'Reveal', 'outcomes' => $reveal]);
+        $interview = $this->level->zone->levels()->create([
+            'title' => 'Other interview', 'details' => 'Details', 'order_index' => 2, 'is_initial' => true, 'presentation_type' => 'interrogation',
+        ]);
+        $first = $interview->questions()->create(['text' => 'First', 'order_index' => 1]);
+        $next = $interview->questions()->create(['text' => 'Follow-up', 'order_index' => 2]);
+        $next->choices()->create(['text' => 'Finish']);
+        $answer = $first->choices()->create(['text' => 'Continue', 'outcomes' => ['next_question_id' => $next->id]]);
+        $room = app(GameRoomService::class)->createRoom($case, User::factory()->create())->value;
+        $encounters = app(EncounterGroupService::class);
+        $group = $encounters->start($room, $interview, $room->host)->value;
+        $this->assertTrue($encounters->vote($room, $first, $answer->id, $room->host)->isSuccess);
+        $this->travel(6)->seconds();
+        (new FinalizeEncounterQuestion($group->id, $first->id, $group->fresh()->finalizes_at->toISOString()))->handle($encounters);
+        $this->assertSame($next->id, $group->fresh()->current_question_id);
+        $this->assertFalse($room->completedLevels()->whereKey($interview->id)->exists());
+
+        $this->putJson("/api/admin/questions/{$first->id}", [
+            'level_id' => $interview->id, 'text' => $first->text, 'store_locally' => false,
+            'choices' => [['id' => $answer->id, 'text' => $answer->text, 'outcomes' => [...$answer->outcomes, ...$reveal]]],
+        ])->assertOk();
+        $this->putJson("/api/admin/questions/{$this->question->id}", [
+            'level_id' => $this->level->id, 'text' => $this->question->text, 'store_locally' => false,
+            'choices' => [['id' => $source->id, 'text' => 'Report', 'outcomes' => [
+                'character_updates' => [['id' => $culprit->id, 'status' => 'deceased']],
+            ]]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $this->assertSame($reveal, $source->fresh()->outcomes);
     }
 
     public function test_character_reveal_and_deceased_outcomes_are_independent(): void

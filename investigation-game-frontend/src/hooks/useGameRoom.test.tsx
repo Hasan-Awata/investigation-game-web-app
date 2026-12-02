@@ -1,27 +1,31 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGameRoom } from './useGameRoom';
-import { fetchRoomState, joinRoom } from '@/services/api';
+import { fetchRoomState, registerRoomPage } from '@/services/api';
 import { success, failure } from '@/utils/Result';
+import { setToken } from '@/services/request';
 import type { GameRoom } from '@/types';
 
-vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), joinRoom: vi.fn() }));
+vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), registerRoomPage: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const room: GameRoom = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
+const registration = (value: GameRoom) => success({ room: value, departure_generation: 'generation' });
 beforeEach(() => {
+  setToken('verified-token');
   sessionStorage.clear();
-  vi.mocked(joinRoom).mockReset();
+  vi.mocked(registerRoomPage).mockReset();
   vi.mocked(fetchRoomState).mockReset();
-  vi.mocked(joinRoom).mockResolvedValue(success(room));
+  vi.mocked(registerRoomPage).mockImplementation(async code => registration(code === 'SECOND' ? { ...room, id: 2, invite_code: code } : room));
   vi.mocked(fetchRoomState).mockResolvedValue(success(room));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); localStorage.removeItem('auth_token'); });
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return renderHook(({ code }) => useGameRoom(code), { wrapper, initialProps: { code: 'ABC123' } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    <StrictMode><QueryClientProvider client={client}>{children}</QueryClientProvider></StrictMode>;
+  return renderHook(({ code }) => useGameRoom(code, 'verified-token'), { wrapper, initialProps: { code: 'ABC123' } });
 }
 it('hides cached room data and stops recovery after authoritative denial', async () => {
   const hook = setup();
@@ -39,7 +43,7 @@ it('joins and restores authoritative progress without session storage or Echo', 
   vi.mocked(fetchRoomState).mockResolvedValue(success({ ...room, management_trust: 90 }));
   const hook = setup();
   await waitFor(() => expect(hook.result.current.room?.management_trust).toBe(90));
-  expect(joinRoom).toHaveBeenCalledWith('ABC123', expect.any(AbortSignal));
+  expect(registerRoomPage).toHaveBeenCalledWith('ABC123', expect.any(AbortSignal));
 });
 it('retains cached progress after failure and resynchronizes on visible-tab reconnection', async () => {
   const hook = setup();
@@ -55,14 +59,14 @@ it('retains cached progress after failure and resynchronizes on visible-tab reco
   expect(hook.result.current.syncError).toBeNull();
 });
 it('waits for an explicit retry after an initial join failure', async () => {
-  vi.mocked(joinRoom).mockResolvedValueOnce(failure('offline'));
+  vi.mocked(registerRoomPage).mockResolvedValueOnce(failure('offline'));
   const hook = setup();
   await waitFor(() => expect(hook.result.current.error).toBe('offline'));
   act(() => window.dispatchEvent(new Event('online')));
-  expect(joinRoom).toHaveBeenCalledTimes(1);
+  expect(registerRoomPage).toHaveBeenCalledTimes(1);
   act(() => { hook.result.current.retryRoom(); hook.result.current.retryRoom(); });
   await waitFor(() => expect(hook.result.current.room?.id).toBe(1));
-  expect(joinRoom).toHaveBeenCalledTimes(2);
+  expect(registerRoomPage).toHaveBeenCalledTimes(2);
 });
 
 it.each([false, true])('offers an explicit retry after the first read fails (stored ID: %s)', async stored => {
@@ -88,14 +92,15 @@ it.each([false, true])('offers an explicit retry after the first read fails (sto
   expect(hook.result.current.room?.id).toBe(1);
   expect(hook.result.current.error).toBeNull();
   expect(fetchRoomState).toHaveBeenCalledTimes(2);
-  expect(joinRoom).toHaveBeenCalledTimes(stored ? 0 : 1);
+  expect(registerRoomPage).toHaveBeenCalledTimes(1);
   hook.unmount();
 });
 
 it.each([401, 403, 404, 410, 422])('does not offer retries for permanent first-read status %s', async status => {
   vi.mocked(fetchRoomState).mockResolvedValue(failure('Cannot read room', undefined, { status }));
   const hook = setup();
-  await waitFor(() => expect(hook.result.current.error).toBe('Cannot read room'));
+  await waitFor(() => expect(hook.result.current.accessDenied ?? hook.result.current.error).toBe('Cannot read room'));
+  if (status !== 422) expect(hook.result.current.pageRegistration).toBeNull();
   expect(hook.result.current.canRetry).toBe(false);
   await act(async () => {
     hook.result.current.retryRoom();
@@ -106,12 +111,12 @@ it.each([401, 403, 404, 410, 422])('does not offer retries for permanent first-r
 });
 
 it('does not rejoin a permanently denied room on retry or connectivity events', async () => {
-  vi.mocked(joinRoom).mockResolvedValue(failure('Not allowed', undefined, { status: 403 }));
+  vi.mocked(registerRoomPage).mockResolvedValue(failure('Not allowed', undefined, { status: 403 }));
   const hook = setup();
   await waitFor(() => expect(hook.result.current.error).toBe('Not allowed'));
   expect(hook.result.current.canRetry).toBe(false);
   act(() => { hook.result.current.retryRoom(); window.dispatchEvent(new Event('online')); });
-  expect(joinRoom).toHaveBeenCalledTimes(1);
+  expect(registerRoomPage).toHaveBeenCalledTimes(1);
   expect(fetchRoomState).not.toHaveBeenCalled();
 });
 
@@ -135,17 +140,40 @@ it('aborts the old initial snapshot on room change and never displays its late r
 
 it('aborts an in-flight join on departure and ignores its late response', async () => {
   let signal: AbortSignal | undefined;
-  let finish!: (value: ReturnType<typeof success<GameRoom>>) => void;
-  vi.mocked(joinRoom).mockImplementationOnce((_code, requestSignal) => {
+  let finish!: (value: ReturnType<typeof registration>) => void;
+  vi.mocked(registerRoomPage).mockImplementationOnce((_code, requestSignal) => {
     signal = requestSignal;
     return new Promise(resolve => { finish = resolve; });
   });
   const hook = setup();
-  await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(registerRoomPage).toHaveBeenCalledTimes(1));
   hook.unmount();
   expect(signal?.aborted).toBe(true);
-  await act(async () => { finish(success(room)); });
+  await act(async () => { finish(registration(room)); });
   expect(fetchRoomState).not.toHaveBeenCalled();
+});
+
+it('waits for registration despite a stored ID and ignores an acknowledgement from the previous room', async () => {
+  sessionStorage.setItem('active_room_id_for_ABC123', '1');
+  let signal: AbortSignal | undefined;
+  let finish!: (value: ReturnType<typeof registration>) => void;
+  vi.mocked(registerRoomPage).mockImplementationOnce((_code, requestSignal) => {
+    signal = requestSignal;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...room, id: 2, invite_code: 'SECOND' }));
+  const hook = setup();
+  await waitFor(() => expect(registerRoomPage).toHaveBeenCalledTimes(1));
+  expect(hook.result.current.pageRegistration).toBeNull();
+  expect(fetchRoomState).not.toHaveBeenCalled();
+
+  hook.rerender({ code: 'SECOND' });
+  await waitFor(() => expect(hook.result.current.room?.id).toBe(2));
+  expect(signal?.aborted).toBe(true);
+  await act(async () => { finish(registration(room)); });
+  expect(hook.result.current.pageRegistration?.room.id).toBe(2);
+  expect(registerRoomPage).toHaveBeenCalledTimes(2);
+  expect(fetchRoomState).toHaveBeenCalledExactlyOnceWith(2, expect.any(AbortSignal));
 });
 it('converges after a missed completion event without a socket or browser event', async () => {
   const hook = setup();

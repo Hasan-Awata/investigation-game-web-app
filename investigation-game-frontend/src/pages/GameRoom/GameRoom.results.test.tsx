@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import GameRoom from './GameRoom';
-import { fetchRoomState, joinRoom } from '@/services/api';
+import { fetchRoomState, registerRoomPage } from '@/services/api';
 import { handleUnauthorized, setToken } from '@/services/request';
 import { success, failure } from '@/utils/Result';
 import type { FinalStats, GameRoom as Room } from '@/types';
@@ -12,7 +12,7 @@ const createRoomEcho = vi.hoisted(() => vi.fn());
 vi.mock('./hooks/createRoomEcho', () => ({ createRoomEcho }));
 vi.mock('react-router-dom', () => ({ useParams: () => route, useNavigate: () => vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), joinRoom: vi.fn() }));
+vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), registerRoomPage: vi.fn() }));
 vi.mock('@/utils/userState', () => ({ getLocalUser: () => ({ id: 2 }) }));
 vi.mock('./GameRoomLayout', async () => {
   const { useRoomData, useRoomUI } = await import('@/context/RoomContext.shared');
@@ -42,7 +42,10 @@ const stats: FinalStats = {
 beforeEach(() => {
   route.inviteCode = 'ABC123';
   sessionStorage.clear();
-  vi.mocked(joinRoom).mockReset().mockResolvedValue(success(active));
+  setToken('first-session');
+  vi.mocked(registerRoomPage).mockReset().mockImplementation(async code => success({
+    room: { id: code === 'SECOND' ? 2 : 1, invite_code: code }, departure_generation: 'generation',
+  }));
   vi.mocked(fetchRoomState).mockReset().mockResolvedValue(success(active));
   createRoomEcho.mockReturnValue(undefined);
 });
@@ -53,8 +56,8 @@ afterEach(() => {
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><GameRoom verifiedToken={null} /></QueryClientProvider>);
-  return { ...view, client, rerenderRoom: () => view.rerender(<QueryClientProvider client={client}><GameRoom verifiedToken={null} /></QueryClientProvider>) };
+  const view = render(<QueryClientProvider client={client}><GameRoom verifiedToken="first-session" accountId={2} /></QueryClientProvider>);
+  return { ...view, client, rerenderRoom: () => view.rerender(<QueryClientProvider client={client}><GameRoom verifiedToken="first-session" accountId={2} /></QueryClientProvider>) };
 }
 
 function protectedRoom() {
@@ -136,7 +139,7 @@ it('renders a usable first-load Retry control and recovers without rejoining', a
   expect(screen.getByRole('alert')).toHaveTextContent('HTTP unavailable');
   fireEvent.click(screen.getByRole('button', { name: 'pages.gameRoom.retry' }));
   await screen.findByText('Room 1: active');
-  expect(joinRoom).toHaveBeenCalledTimes(1);
+  expect(registerRoomPage).toHaveBeenCalledTimes(1);
   view.unmount();
 });
 
@@ -153,14 +156,14 @@ it.each(['solved', 'failed'] as const)('renders persisted %s statistics after HT
   const revisited = setup();
   expect(await screen.findByText('12 minutes')).toBeInTheDocument();
   expect(screen.getByText('pages.gameRoom.gameEndOverlay.xpGranted').parentElement).toHaveTextContent('0 / 900');
-  // The saved ID resumes with a read; it never repeats the membership mutation.
-  expect(joinRoom).toHaveBeenCalledTimes(1);
+  // Each document registers once, including a resumed terminal room.
+  expect(registerRoomPage).toHaveBeenCalledTimes(2);
   revisited.unmount();
   sessionStorage.clear();
   const reopened = setup();
   expect(await screen.findByText('12 minutes')).toBeInTheDocument();
   expect(screen.getByText('pages.gameRoom.gameEndOverlay.xpGranted').parentElement).toHaveTextContent('0 / 900');
-  expect(joinRoom).toHaveBeenCalledTimes(2);
+  expect(registerRoomPage).toHaveBeenCalledTimes(3);
   reopened.unmount();
 });
 

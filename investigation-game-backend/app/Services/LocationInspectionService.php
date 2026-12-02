@@ -99,7 +99,7 @@ class LocationInspectionService
                 $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $characterUpdates, $unlockedLocationPointIds));
             }
             return Result::success(['inspection' => $inspection, 'duplicate' => false]);
-        });
+        }, 3);
     }
 
     /**

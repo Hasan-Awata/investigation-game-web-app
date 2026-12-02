@@ -9,6 +9,11 @@ use App\Models\GameRoom;
 
 final class RoomCharacterOutcomes
 {
+    public static function isReveal(array $update): bool
+    {
+        return in_array($update['is_unlocked'] ?? null, [true, 1, '1'], true);
+    }
+
     /** @return array<int, true> */
     public static function revealTargetIds(GameCase $case): array
     {
@@ -17,7 +22,7 @@ final class RoomCharacterOutcomes
             ->whereHas('question.level.zone', fn ($zone) => $zone->where('case_id', $case->id));
         foreach ($choices->select(['id', 'outcomes'])->lazyById(500) as $choice) {
             foreach ($choice->outcomes['character_updates'] ?? [] as $update) {
-                if (in_array($update['is_unlocked'] ?? null, [true, 1, '1'], true)) {
+                if (self::isReveal($update)) {
                     $targets[(int) $update['id']] = true;
                 }
             }
@@ -40,7 +45,7 @@ final class RoomCharacterOutcomes
                 continue;
             }
             $fields = array_intersect_key($update, ['status' => true]);
-            if (in_array($update['is_unlocked'] ?? null, [true, 1, '1'], true)) {
+            if (self::isReveal($update)) {
                 $fields['is_unlocked'] = true;
             }
             if ($fields !== []) {

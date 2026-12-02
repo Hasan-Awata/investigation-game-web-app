@@ -1,5 +1,7 @@
 import { expect, it, vi, afterEach } from 'vitest';
-import { createRoom, joinRoom, leaveRoomBeacon, restartRoom } from './api';
+import { createRoom, joinRoom, leaveRoomBeacon, registerRoomPage, restartRoom } from './api';
+
+const generation = 'fae11a71-38d9-4910-860f-454f237c4416';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,12 +26,32 @@ it('labels authenticated keepalive requests as browser departure', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response());
   vi.stubGlobal('fetch', fetch);
   localStorage.setItem('auth_token', 'test-token');
-  await leaveRoomBeacon(1);
+  await leaveRoomBeacon(1, generation, 'test-token');
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/rooms/1/leave'), expect.objectContaining({
-    keepalive: true, body: JSON.stringify({ reason: 'pagehide' }),
+    keepalive: true, body: JSON.stringify({ reason: 'pagehide', departure_generation: generation }),
     headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
   }));
   localStorage.removeItem('auth_token');
+});
+
+it('registers a page through the authorized join and requires its UUID in the acknowledgement', async () => {
+  const room = { id: 1, invite_code: 'ABC123' };
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ room, departure_generation: generation }))
+    .mockResolvedValueOnce(Response.json({ room }));
+  vi.stubGlobal('fetch', fetch);
+  localStorage.setItem('auth_token', 'test-token');
+  try {
+    const signal = new AbortController().signal;
+    expect(await registerRoomPage('ABC123', signal)).toMatchObject({ isSuccess: true, value: { room, departure_generation: generation } });
+    expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining('/rooms/join'), expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ invite_code: 'ABC123', register_page: true }),
+      headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
+    }));
+    expect(await registerRoomPage('ABC123', signal)).toMatchObject({ isSuccess: false, kind: 'invalid-response' });
+  } finally {
+    localStorage.removeItem('auth_token');
+  }
 });
 
 it('restarts using server discovery and a bounded request without tab storage', async () => {

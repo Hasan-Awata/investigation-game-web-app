@@ -5,14 +5,15 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreZoneRequest;
 use App\Http\Requests\Admin\UpdateZoneRequest;
-use App\Models\GameCase;
 use App\Models\Zone;
+use App\Services\LevelAuthoring;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class AdminZoneController extends Controller
 {
+    public function __construct(private readonly LevelAuthoring $authoring) {}
+
     public function store(StoreZoneRequest $request): JsonResponse
     {
         $zone = DB::transaction(fn () => Zone::create($request->validated()));
@@ -32,13 +33,7 @@ class AdminZoneController extends Controller
 
     public function destroy(Zone $zone): JsonResponse
     {
-        DB::transaction(function () use ($zone) {
-            GameCase::query()->lockForUpdate()->findOrFail($zone->case_id);
-            if ($zone->characters()->exists()) {
-                throw ValidationException::withMessages(['zone_id' => 'Reassign the characters in this zone before deleting it.']);
-            }
-            $zone->delete();
-        }, 3);
+        $this->authoring->deleteZone($zone);
 
         return response()->json(['message' => 'Zone deleted.'], 200);
     }

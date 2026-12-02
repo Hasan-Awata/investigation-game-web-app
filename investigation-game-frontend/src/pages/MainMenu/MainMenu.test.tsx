@@ -12,7 +12,7 @@ const session = { id: 30, case_title: 'Unpublished case', created_at: '2026-11-2
 
 function RoomProbe() {
   const { inviteCode } = useParams();
-  const { room } = useGameRoom(inviteCode);
+  const { room } = useGameRoom(inviteCode, 'fixture-token');
   return room ? <p>Resumed room {room.id}</p> : null;
 }
 
@@ -22,7 +22,10 @@ function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse: (ur
     if (url.pathname === '/api/cases' || /^\/api\/cases\/\d+$/.test(url.pathname)) return catalogResponse(url);
     if (url.pathname === '/api/rooms/resumable') return resumeResponse(url);
     if (url.pathname === '/api/rooms/join' || url.pathname === '/api/rooms/30') {
-      return Response.json({ room: { ...fixture.active.room, id: 30, invite_code: 'FIXTURE' } });
+      return Response.json({
+        room: { ...fixture.active.room, id: 30, invite_code: 'FIXTURE' },
+        ...(url.pathname.endsWith('/join') && { departure_generation: 'fae11a71-38d9-4910-860f-454f237c4416' }),
+      });
     }
     throw new Error(`Unexpected route ${url.pathname}`);
   });
@@ -60,7 +63,7 @@ it('resumes the original room through the normal join flow with empty tab storag
 
   expect(await screen.findByText('Resumed room 30')).toBeVisible();
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/rooms\/join$/), expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ invite_code: session.invite_code }),
+    method: 'POST', body: JSON.stringify({ invite_code: session.invite_code, register_page: true }),
   }));
 });
 

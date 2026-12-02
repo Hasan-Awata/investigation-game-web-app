@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\RoomLeaveReason;
 use App\Enums\RoomStatus;
+use App\Events\HostMigrated;
+use App\Events\RoomParticipantRemoved;
 use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\User;
@@ -12,6 +14,7 @@ use App\Services\GameRoomService;
 use App\Services\EncounterGroupService;
 use App\Jobs\FinalizeEncounterQuestion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -28,6 +31,51 @@ class SoloContinuityTest extends TestCase
     {
         $case = GameCase::create(['title' => 'Continuity', 'story' => 'Story', 'is_published' => true, 'XP_on_solve' => 10]);
         return app(GameRoomService::class)->createRoom($case, $host)->value;
+    }
+
+    public function test_delayed_page_departure_cannot_remove_a_registered_guest(): void
+    {
+        $host = $this->player();
+        $guest = $this->player();
+        $room = $this->room($host);
+        $token = $guest->createToken('guest');
+        $this->withToken($token->plainTextToken);
+        Event::fake([HostMigrated::class, RoomParticipantRemoved::class]);
+        $register = fn () => $this->postJson('/api/rooms/join', ['invite_code' => $room->invite_code, 'register_page' => true])
+            ->assertOk()->assertJsonStructure(['departure_generation'])->json('departure_generation');
+        $leave = fn ($generation) => $this->postJson("/api/rooms/{$room->id}/leave", [
+            'reason' => 'pagehide', 'departure_generation' => $generation,
+        ])->assertOk();
+        $first = $register();
+        $membership = $room->users()->where('user_id', $guest->id)->firstOrFail();
+        $zone = $room->gameCase->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $level = $zone->levels()->create(['title' => 'Interview', 'details' => 'Details', 'order_index' => 1, 'presentation_type' => 'interrogation']);
+        $room->unlockedLevels()->attach($level->id);
+        $level->questions()->create(['text' => 'Question']);
+        $group = app(EncounterGroupService::class)->start($room, $level, $guest)->value;
+        $second = $register();
+        $this->assertNotSame($first, $second);
+        $leave($first);
+        $this->postJson("/api/rooms/{$room->id}/leave", ['reason' => 'pagehide'])->assertOk();
+        $this->postJson('/api/rooms/join', ['invite_code' => $room->invite_code])
+            ->assertOk()->assertJsonMissingPath('departure_generation');
+        $snapshot = $this->getJson("/api/rooms/{$room->id}")->assertOk()
+            ->assertJsonPath('room.realtime_channel', "room.{$room->id}.member.{$membership->id}.token.{$token->accessToken->id}");
+        $this->assertStringNotContainsString($second, $snapshot->getContent());
+        $this->assertSame($second, $membership->fresh()->departure_generation);
+        $this->assertSame('participant', $membership->fresh()->role);
+        $this->assertSame(1, $group->members()->whereNull('left_at')->count());
+        Event::assertNotDispatched(RoomParticipantRemoved::class);
+        Event::assertNotDispatched(HostMigrated::class);
+        $leave($second);
+        $this->assertNull($membership->fresh());
+
+        $third = $register();
+        $this->assertNotSame($second, $third);
+        $leave($second);
+        $this->getJson("/api/rooms/{$room->id}")->assertOk();
+        $leave($third);
+        $this->getJson("/api/rooms/{$room->id}")->assertForbidden();
     }
 
     public function test_browser_departure_preserves_progress_and_server_discovery_without_tab_storage(): void

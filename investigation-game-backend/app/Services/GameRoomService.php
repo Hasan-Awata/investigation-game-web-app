@@ -152,7 +152,19 @@ class GameRoomService
      */
     public function joinRoom(string $inviteCode, User $player): Result
     {
-        return DB::transaction(function () use ($inviteCode, $player) {
+        $result = $this->join($inviteCode, $player, false);
+
+        return $result->isFailure() ? $result : Result::success($result->value['room']);
+    }
+
+    public function registerRoomPage(string $inviteCode, User $player): Result
+    {
+        return $this->join($inviteCode, $player, true);
+    }
+
+    private function join(string $inviteCode, User $player, bool $registerPage): Result
+    {
+        return DB::transaction(function () use ($inviteCode, $player, $registerPage) {
             $room = GameRoom::where('invite_code', $inviteCode)
                 ->lockForUpdate()
                 ->first();
@@ -162,23 +174,24 @@ class GameRoomService
             }
 
             // Check if the user is already in the room
-            $existingParticipant = RoomUser::where('room_id', $room->id)
+            $membership = RoomUser::where('room_id', $room->id)
                 ->where('user_id', $player->id)
-                ->exists();
+                ->lockForUpdate()
+                ->first();
 
             // Existing participants can resolve a concluded room after losing tab
             // storage. This lookup must never add membership to a terminal room.
-            if ($room->status !== RoomStatus::Active && !$existingParticipant) {
+            if ($room->status !== RoomStatus::Active && !$membership) {
                 return Result::failure("Invalid or expired invite code.");
             }
 
-            if (!$existingParticipant) {
+            if (!$membership) {
                 $case = GameCase::query()->whereKey($room->case_id)->lockForUpdate()->firstOrFail();
                 if (! $case->is_published || DB::table('room_removals')->where('room_id', $room->id)
                     ->where('user_id', $player->id)->exists()) {
                     return Result::failure('Invalid or expired invite code.');
                 }
-                RoomUser::create([
+                $membership = RoomUser::create([
                     'room_id' => $room->id,
                     'user_id' => $player->id,
                     'role' => 'participant',
@@ -186,21 +199,24 @@ class GameRoomService
                 ]);
             }
 
-            return Result::success($room);
+            $acknowledgement = ['room' => $room];
+            if ($registerPage) {
+                $generation = (string) Str::uuid();
+                $membership->forceFill(['departure_generation' => $generation])->save();
+                $acknowledgement['departure_generation'] = $generation;
+            }
+
+            return Result::success($acknowledgement);
         }, 3);
     }
 
     /**
      * Process a player leaving the session and handle host migration if necessary.
      */
-    public function leaveRoom(GameRoom $room, User $player, RoomLeaveReason $reason = RoomLeaveReason::Explicit): Result
+    public function leaveRoom(GameRoom $room, User $player, RoomLeaveReason $reason = RoomLeaveReason::Explicit, ?string $departureGeneration = null): Result
     {
-        return DB::transaction(function () use ($room, $player, $reason) {
+        return DB::transaction(function () use ($room, $player, $reason, $departureGeneration) {
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
-            $case = $reason === RoomLeaveReason::PageHide
-                ? GameCase::query()->whereKey($room->case_id)->lockForUpdate()->firstOrFail()
-                : null;
-            $player = User::query()->whereKey($player->id)->lockForUpdate()->firstOrFail();
             $roomUser = RoomUser::where('room_id', $room->id)
                 ->where('user_id', $player->id)
                 ->lockForUpdate()
@@ -210,6 +226,14 @@ class GameRoomService
                 return Result::failure("You are not a participant in this room.");
             }
 
+            if ($reason === RoomLeaveReason::PageHide && $roomUser->departure_generation !== $departureGeneration) {
+                return Result::success(['message' => 'Successfully disconnected from the session.']);
+            }
+
+            $case = $reason === RoomLeaveReason::PageHide
+                ? GameCase::query()->whereKey($room->case_id)->lockForUpdate()->firstOrFail()
+                : null;
+            $player = User::query()->whereKey($player->id)->lockForUpdate()->firstOrFail();
             $wasHost = ($room->host_user_id === $player->id);
 
             // Membership is durable for a lone host; browser absence is not abandonment.

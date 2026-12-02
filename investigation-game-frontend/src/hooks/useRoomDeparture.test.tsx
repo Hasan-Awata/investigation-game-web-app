@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { useLeaveRoom } from './useLeaveRoom';
 import { useRoomPageHide } from './useRoomPageHide';
 import { leaveRoom, leaveRoomBeacon } from '@/services/api';
+import { setToken } from '@/services/request';
 import { clearRoomSessionData } from '@/utils/storage';
 import { personalBoardPrefix } from '@/utils/personalBoardStorage';
 import { success, failure } from '@/utils/Result';
@@ -21,17 +22,25 @@ vi.mock('@/context/RoomContext.shared', () => ({ useRoomUI: () => ({ setGlobalFe
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const room: GameRoom = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
 it('sends departure only for real pagehide and removes its listener on teardown', () => {
+  setToken('registered-token');
   sessionStorage.setItem('active_room_id_for_ABC123', '1');
-  const hook = renderHook(() => useRoomPageHide(1, 'ABC123'));
+  const hook = renderHook(({ generation }) => useRoomPageHide(1, 'ABC123', generation, 'registered-token'),
+    { initialProps: { generation: undefined as string | undefined } });
+  act(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  expect(leaveRoomBeacon).not.toHaveBeenCalled();
+  hook.rerender({ generation: 'registered-generation' });
   act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   expect(leaveRoomBeacon).not.toHaveBeenCalled();
   expect(sessionStorage.getItem('active_room_id_for_ABC123')).toBe('1');
   act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
-  expect(leaveRoomBeacon).toHaveBeenCalledExactlyOnceWith(1);
+  expect(leaveRoomBeacon).toHaveBeenCalledExactlyOnceWith(1, 'registered-generation', 'registered-token');
   expect(sessionStorage.getItem('active_room_id_for_ABC123')).toBeNull();
+  setToken('replacement-token');
+  act(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   hook.unmount();
   window.dispatchEvent(new PageTransitionEvent('pagehide'));
   expect(leaveRoomBeacon).toHaveBeenCalledTimes(1);
+  localStorage.removeItem('auth_token');
 });
 it('cleans up and navigates only after successful explicit departure', async () => {
   const boardKey = personalBoardPrefix(1, 1) + '7';

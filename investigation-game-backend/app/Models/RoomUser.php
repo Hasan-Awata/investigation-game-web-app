@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RoomUser extends Model
 {
+    protected $hidden = ['departure_generation'];
+
     protected $fillable = [
         'room_id',
         'user_id',

@@ -120,22 +120,34 @@ class GameRoomController extends Controller
 
     public function join(Request $request): JsonResponse
     {
-        $validated = $request->validate(['invite_code' => 'required|string']);
+        $validated = $request->validate(['invite_code' => 'required|string', 'register_page' => 'sometimes|boolean']);
         $player = $request->user();
-        $result = $this->roomService->joinRoom($validated['invite_code'], $player);
+        $registerPage = $request->boolean('register_page');
+        $result = $registerPage
+            ? $this->roomService->registerRoomPage($validated['invite_code'], $player)
+            : $this->roomService->joinRoom($validated['invite_code'], $player);
 
         if ($result->isFailure()) {
             return response()->json(['error' => 'Join Failed', 'message' => $result->errorMessage], 404);
         }
 
-        return response()->json(['message' => 'Successfully joined the room', 'room' => $result->value], 200);
+        $acknowledgement = $registerPage ? $result->value : ['room' => $result->value];
+
+        $response = response()->json(['message' => 'Successfully joined the room', ...$acknowledgement], 200);
+
+        return $registerPage ? $response->header('Cache-Control', 'private, no-store') : $response;
     }
 
     public function leave(Request $request, GameRoom $room): JsonResponse
     {
-        $validated = $request->validate(['reason' => 'sometimes|string|in:explicit,pagehide']);
+        $validated = $request->validate([
+            'reason' => 'sometimes|string|in:explicit,pagehide',
+            'departure_generation' => 'exclude_unless:reason,pagehide|sometimes|string|uuid',
+        ]);
         $player = $request->user();
-        $result = $this->roomService->leaveRoom($room, $player, RoomLeaveReason::from($validated['reason'] ?? 'explicit'));
+        $result = $this->roomService->leaveRoom(
+            $room, $player, RoomLeaveReason::from($validated['reason'] ?? 'explicit'), $validated['departure_generation'] ?? null,
+        );
 
         if ($result->isFailure()) {
             return response()->json(['error' => 'Disconnect Failed', 'message' => $result->errorMessage], 400);

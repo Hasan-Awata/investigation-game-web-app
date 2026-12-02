@@ -13,7 +13,9 @@ use Illuminate\Validation\ValidationException;
 
 final class QuestionAuthoring
 {
-    public function validate(Level $level, ?Question $question, ?array $submitted): void
+    public function __construct(private readonly ActiveInvestigationAuthoring $activeInvestigations) {}
+
+    public function validate(Level $level, ?Question $question, ?array $submitted, ?Collection $lockedRooms = null): void
     {
         $case = $level->zone->gameCase;
         $levelId = (int) $level->id;
@@ -88,7 +90,7 @@ final class QuestionAuthoring
                 if (! $characters->has($update['id'])) {
                     $errors["$path.outcomes.character_updates.$offset.id"][] = 'Choose a character in this case.';
                 }
-                if (array_key_exists('is_unlocked', $update) && ! in_array($update['is_unlocked'], [true, 1, '1'], true)) {
+                if (array_key_exists('is_unlocked', $update) && ! RoomCharacterOutcomes::isReveal($update)) {
                     $errors["$path.outcomes.character_updates.$offset.is_unlocked"][] = 'A choice can reveal a character but cannot hide one.';
                 }
             }
@@ -128,6 +130,22 @@ final class QuestionAuthoring
         }
         if ($errors !== []) {
             throw ValidationException::withMessages(array_map(array_unique(...), $errors));
+        }
+
+        if ($question && $lockedRooms?->isNotEmpty()) {
+            $levelFor = fn (Choice $choice) => $levels->get($questions[$choice->question_id]);
+            $before = $this->activeInvestigations->revealSources($choices, $levelFor);
+            $otherChoices = $choices->reject(fn (Choice $choice) => (int) $choice->question_id === $questionId)->values();
+            $replacement = array_map(fn (array $choice) => (new Choice)->forceFill([
+                'id' => isset($choice['id']) ? (int) $choice['id'] : null,
+                'question_id' => $questionId,
+                'outcomes' => $choice['outcomes'] ?? null,
+            ]), $submitted ?? []);
+            $after = $this->activeInvestigations->revealSources(
+                $otherChoices->concat($replacement),
+                fn (Choice $choice) => (int) $choice->question_id === $questionId ? $level : $levelFor($choice),
+            );
+            $this->activeInvestigations->preserveReveals($case, $lockedRooms, $before, $after, 'choices');
         }
     }
 
