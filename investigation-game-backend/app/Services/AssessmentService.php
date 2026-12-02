@@ -210,7 +210,7 @@ class AssessmentService
 
             return $this->rejectVerdict(
                 $room,
-                'The DA has rejected your indictment. There are still guilty people on your board that you have not accused.' . $innocentMessage,
+                'The DA has rejected your indictment. Your investigation has uncovered guilty people you have yet to accuse.' . $innocentMessage,
                 count($correctGuesses),
                 count($innocentsSubmitted),
             );

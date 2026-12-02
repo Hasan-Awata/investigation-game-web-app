@@ -174,6 +174,7 @@
     },
     "gameRoom": {
       "layout": {
+        "acknowledge": "Understood",
         "tabs": {
           "caseDetails": "Case details",
           "evidences": "Evidence",
@@ -184,10 +185,12 @@
       },
       "characterFolio": {
         "unreadIntel": "New intel",
+        "unreadCharacters": "Characters with unread Intel ({{count}})",
         "guilty": "Guilty",
-        "unassigned": "Innocent",
-        "allSelected": "All known characters are currently included in your accusation. Return a character here to exclude them.",
-        "empty": "No persons of interest identified yet.",
+        "unassigned": "Suspects",
+        "allSelected": "Return someone here to remove them from your accusation.",
+        "empty": "Open a character’s zone preview and choose Add to Suspects.",
+        "persistenceUnavailable": "Your board could not be saved to this browser. Unsaved changes may be lost when you leave or refresh.",
         "dropHint": "Drag a character here to include them in your accusation.",
         "locked": "Finish all required interrogations to propose a verdict.",
         "filingPending": "Filing verdict…",
@@ -304,7 +307,15 @@
         "activeEncounterLocked": "Finish your active interrogation before entering another level.",
         "types": {
           "interrogation": "Interrogation",
-          "location": "Location survey"
+          "location": "Location survey",
+          "character": "Character"
+        },
+        "dossier": {
+          "characters": "Characters",
+          "statement": "Statement",
+          "noStatement": "No statement on file.",
+          "add": "Add to Suspects",
+          "added": "Added to Suspects"
         },
         "map": {
           "backToMap": "Back to map"
@@ -343,6 +354,25 @@
             "requiresIntel": "Requires additional intel",
             "enterViewerHint": "Open full screen to inspect the scene."
           }
+        }
+      },
+      "hooks": {
+        "phase": {
+          "evidenceRecovered": "Evidence recovered",
+          "evidenceRecoveredMsg_one": "{{count}} new piece of evidence is available on the Evidence tab.",
+          "evidenceRecoveredMsg_other": "{{count}} new pieces of evidence are available on the Evidence tab.",
+          "phaseUnlocked": "New lead unlocked",
+          "phaseUnlockedMsg": "A new lead is available on the map.",
+          "personOfInterest": "Person of interest",
+          "personOfInterestMsg": "A new dossier is available in this person's zone.",
+          "casualtyIdentified": "Critical update",
+          "casualtyIdentifiedMsg": "A person of interest has been confirmed deceased."
+        },
+        "request": {
+          "proceduralApproved": "Procedural request approved",
+          "proceduralApprovedMsg": "New case material is available on the Evidence tab.",
+          "warrantExecuted": "Search warrant executed",
+          "warrantExecutedMsg": "A new lead is available on the map."
         }
       }
     }

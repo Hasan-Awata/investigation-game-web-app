@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
-import { getClientRect, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { getClientRect, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { ClientRect, DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import type { Character, Evidence } from '@/types';
 import type { CharacterPoolId } from '@/utils/characterVerdict';
@@ -11,7 +11,7 @@ type RoomDragData =
 
 interface RoomDragAndDropOptions {
   accumulatedEvidences: Evidence[];
-  accumulatedCharacters: Character[];
+  boardCharacters: readonly Character[];
   sidebarRef: RefObject<HTMLElement | null>;
   isTrayVisible: boolean;
   areCharacterPoolsVisible: boolean;
@@ -23,7 +23,7 @@ interface RoomDragAndDropOptions {
 
 export function useRoomDragAndDrop({
   accumulatedEvidences,
-  accumulatedCharacters,
+  boardCharacters,
   sidebarRef,
   isTrayVisible,
   areCharacterPoolsVisible,
@@ -46,7 +46,8 @@ export function useRoomDragAndDrop({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } })
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
+    useSensor(KeyboardSensor),
   );
 
   const clearPendingPointer = () => {
@@ -136,7 +137,7 @@ export function useRoomDragAndDrop({
 
       if (data?.type === 'EVIDENCE' && over.id === 'procedural-tray') {
         addEvidenceToTray(active.id as number);
-      } else if (data?.type === 'CHARACTER') {
+      } else if (data?.type === 'CHARACTER' && boardCharacters.some(character => character.id === data.characterId)) {
         if (over.id === 'procedural-tray') addCharacterToTray(data.characterId);
         if (areCharacterPoolsVisible && over.id === 'guilty-zone') handleCharacterDrop(data.characterId, 'guilty');
         if (areCharacterPoolsVisible && over.id === 'unassigned-zone') handleCharacterDrop(data.characterId, 'unassigned');
@@ -151,8 +152,8 @@ export function useRoomDragAndDrop({
     [accumulatedEvidences, activeDragId, activeDragType]
   );
   const activeCharacter = useMemo(
-    () => activeDragType === 'CHARACTER' ? accumulatedCharacters.find((character) => character.id === activeDragId) : null,
-    [accumulatedCharacters, activeDragId, activeDragType]
+    () => activeDragType === 'CHARACTER' ? boardCharacters.find((character) => character.id === activeDragId) : null,
+    [boardCharacters, activeDragId, activeDragType]
   );
 
   const measureDraggable = (node: HTMLElement) => dragSourceRect.current ?? getClientRect(node, { ignoreTransform: true });

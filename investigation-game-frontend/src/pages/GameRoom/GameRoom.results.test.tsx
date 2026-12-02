@@ -53,8 +53,8 @@ afterEach(() => {
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><GameRoom /></QueryClientProvider>);
-  return { ...view, client, rerenderRoom: () => view.rerender(<QueryClientProvider client={client}><GameRoom /></QueryClientProvider>) };
+  const view = render(<QueryClientProvider client={client}><GameRoom verifiedToken={null} /></QueryClientProvider>);
+  return { ...view, client, rerenderRoom: () => view.rerender(<QueryClientProvider client={client}><GameRoom verifiedToken={null} /></QueryClientProvider>) };
 }
 
 function protectedRoom() {

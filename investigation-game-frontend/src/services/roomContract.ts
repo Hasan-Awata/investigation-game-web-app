@@ -64,12 +64,13 @@ const playerIdentity = object({ id, name: string, username: optional(string), XP
 const roomUser = object({ id, room_id: id, user_id: id, role: oneOf('host', 'participant'), user: playerIdentity });
 
 const characterFields = {
-  id, case_id: id, name: string, background: optionalText, img_url: optionalText,
-  default_status: characterStatus,
+  id, case_id: id, zone_id: id, name: string, background: optionalText, img_url: optionalText,
+  statement: nonempty, default_status: characterStatus,
 };
-const playerCharacter = object({ ...characterFields, current_status: characterStatus, is_unlocked: boolean });
+const revealed: Decoder<true> = value => value === true ? value : invalid();
+const playerCharacter = object({ ...characterFields, current_status: characterStatus, is_unlocked: revealed });
 export const authorCharacter = object({
-  ...characterFields, zone_id: id, statement: nonempty, is_guilty: boolean,
+  ...characterFields, is_guilty: boolean,
   charge: optional(nullable(oneOf(...Object.values(CharacterCharge)))),
 });
 
@@ -178,13 +179,28 @@ const snapshot = object({
   procedural_requests: list(object({ id, request_type: requestType, title: string })),
   accumulated_evidences: list(evidence), accumulated_characters: list(playerCharacter),
 });
-export const roomSnapshot = object({ room: snapshot });
+const decodeRoomSnapshot = object({ room: snapshot });
+export const roomSnapshot = (value: unknown) => {
+  const { room } = decodeRoomSnapshot(value);
+  const discoveredLevels = new Set(room.unlocked_levels.map(level => level.id));
+  const discoveredZones = new Set(room.game_case.zones
+    .filter(zone => zone.case_id === room.case_id && zone.levels.some(level => discoveredLevels.has(level.id)))
+    .map(zone => zone.id));
+  const seenCharacters = new Set<number>();
+  for (const character of room.accumulated_characters) {
+    if (character.case_id !== room.case_id || !discoveredZones.has(character.zone_id) || seenCharacters.has(character.id)) {
+      return invalid();
+    }
+    seenCharacters.add(character.id);
+  }
+  return { room };
+};
 export const groupResponse = object({ message: string, group });
 export const voteResponse = object({ message: string, vote: nullable(vote), group });
 export const inspectionResponse = object({ message: string, inspection, duplicate: boolean });
 
 const characterDelta = (value: unknown) => {
-  const delta = object({ id, status: optional(characterStatus), is_unlocked: optional(authoredFlag) })(value);
+  const delta = object({ id, status: optional(characterStatus), is_unlocked: optional(revealed) })(value);
   return delta.status !== undefined || delta.is_unlocked !== undefined ? delta : invalid();
 };
 export const roomEvents = {
@@ -197,7 +213,7 @@ export const roomEvents = {
   EncounterGroupUpdated: eventGroup,
   ItemsUnlocked: object({
     unlocked_evidences: list(evidence), unlocked_levels: list(reference),
-    character_updates: list(characterDelta), unlocked_location_point_ids: ids, refresh_characters: optional(boolean),
+    character_updates: list(characterDelta), unlocked_location_point_ids: ids,
   }),
   LocationInspected: object({ inspection }),
   RequestFiled: object({ request_id: id, filed_request: object({ ...filedRequestFields, room_id: id }) }),

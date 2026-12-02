@@ -40,22 +40,25 @@ export const CharacterCharge = {
 
 export type CharacterCharge = typeof CharacterCharge[keyof typeof CharacterCharge];
 
-export interface Character {
+interface CharacterDossier {
   id: number;
   case_id: number;
+  zone_id: number;
   name: string;
+  statement: string;
   background?: string | null;
   img_url?: string | null;
-  default_status: CharacterStatus | string;
-  current_status?: string;
+  default_status: CharacterStatus;
 }
 
-export interface AdminCharacter extends Omit<Character, 'current_status'> {
-  zone_id: number;
-  statement: string;
+export interface Character extends CharacterDossier {
+  current_status: CharacterStatus;
+  is_unlocked: true;
+}
+
+export interface AdminCharacter extends CharacterDossier {
   is_guilty: boolean;
   charge?: CharacterCharge | null;
-  default_status: CharacterStatus;
 }
 
 export const CaseUserStatus = {

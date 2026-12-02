@@ -335,12 +335,15 @@ class InvestigationRequestSubmissionTest extends TestCase
         $this->assertDatabaseCount('room_filed_requests', 0);
     }
 
-    public function test_unknown_character_id_fails_validation(): void
+    public function test_unknown_and_unreleased_character_ids_have_the_same_response(): void
     {
-        $this->submit([
+        $payload = [
             'evidence_ids' => [$this->initialEvidenceA->id],
-            'character_ids' => [999999],
-        ])->assertStatus(422)->assertJsonValidationErrors('character_ids.0');
+        ];
+        $hidden = $this->submit($payload + ['character_ids' => [$this->lockedCharacter->id]])->assertUnprocessable();
+        $this->submit($payload + ['character_ids' => [999999]])->assertUnprocessable()->assertExactJson($hidden->json());
+        $this->assertDatabaseEmpty('room_filed_requests');
+        $this->assertSame(100, $this->room->fresh()->management_trust);
     }
 
     private function matchingPayload(): array

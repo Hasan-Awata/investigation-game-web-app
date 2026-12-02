@@ -168,44 +168,46 @@ export function useRoomRealtime({
       if (event.status !== 'active' || currentQuestionChanged) reconcile();
     });
 
+    const announcedReveals = new Set<number>();
     listen('ItemsUnlocked', roomEvents.ItemsUnlocked, event => {
       const { character_updates: updates, unlocked_evidences, unlocked_levels, unlocked_location_point_ids } = event;
-      let requiresRefresh = Boolean(
-        unlocked_levels.length || unlocked_evidences.length || unlocked_location_point_ids.length || event.refresh_characters,
-      );
+      // A new level can release a dossier without a character delta.
+      let rosterChanged = unlocked_levels.length > 0;
       let wrongCase = false;
-      let known = new Set<number>();
+      const byId = new Map(updates.map(update => [update.id, update]));
+      let known = new Map<number, NonNullable<GameRoom['accumulated_characters']>[number]>();
       patchRoomData(oldRoom => {
         const characters = oldRoom.accumulated_characters ?? [];
-        known = new Set(characters.map(character => character.id));
+        if (updates.length) known = new Map(characters.map(character => [character.id, character]));
         wrongCase = unlocked_evidences.some(evidence => evidence.case_id !== oldRoom.case_id);
-        if (wrongCase || updates.some(update => !known.has(update.id) || update.is_unlocked === false)) {
-          requiresRefresh = true;
-          return oldRoom;
-        }
-        const byId = new Map(updates.map(update => [update.id, update]));
+        if (wrongCase) return oldRoom;
+        rosterChanged ||= updates.some(update => !known.has(update.id));
         return {
           ...oldRoom,
           available_location_point_ids: Array.from(new Set([...(oldRoom.available_location_point_ids ?? []), ...unlocked_location_point_ids])),
           accumulated_evidences: patchArray(oldRoom.accumulated_evidences, unlocked_evidences),
           unlocked_levels: patchArray(oldRoom.unlocked_levels, unlocked_levels),
-          accumulated_characters: characters.map(character => {
+          accumulated_characters: updates.length ? characters.map(character => {
             const status = byId.get(character.id)?.status;
-            return status === undefined ? character : { ...character, current_status: status };
-          }),
+            return status === undefined || status === character.current_status
+              ? character : { ...character, current_status: status };
+          }) : characters,
         };
       });
-      if (requiresRefresh) reconcile();
-      if (wrongCase) return;
+      if (wrongCase) { reconcile(); return; }
+      if (rosterChanged) reconcile(true);
+      else if (unlocked_evidences.length || unlocked_location_point_ids.length) reconcile();
       for (const update of updates) {
-        if (update.is_unlocked === false || (!known.has(update.id) && update.is_unlocked !== true)) continue;
-        if (update.is_unlocked) {
+        const character = known.get(update.id);
+        const newReveal = update.is_unlocked === true && !character && !announcedReveals.has(update.id);
+        if (newReveal) {
+          announcedReveals.add(update.id);
           addGlobalToastRef.current({
             type: 'character', title: tRef.current('pages.gameRoom.hooks.phase.personOfInterest'),
             message: tRef.current('pages.gameRoom.hooks.phase.personOfInterestMsg'), icon: 'personOfInterest',
           });
         }
-        if (update.status === 'deceased') {
+        if (update.status === 'deceased' && (newReveal || (character && character.current_status !== 'deceased'))) {
           addGlobalToastRef.current({
             type: 'system', title: tRef.current('pages.gameRoom.hooks.phase.casualtyIdentified', 'Critical Update'),
             message: tRef.current('pages.gameRoom.hooks.phase.casualtyIdentifiedMsg', 'A person of interest has been confirmed deceased.'),

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EncounterGroup, GameRoom, Level } from '@/types';
+import type { Character, EncounterGroup, GameRoom, Level } from '@/types';
 import CampaignPreview from './CampaignTab';
 import { RoomDataProvider } from '@/context/RoomContext';
+import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 
 const mocks = vi.hoisted(() => ({ room: {} as GameRoom, phase: {
   activeGroup: null as EncounterGroup | null,
@@ -50,6 +51,73 @@ describe('shared level preview', () => {
     expect(screen.getByRole('heading', { name: 'Updated district' })).toBeInTheDocument();
     expect(screen.getByText('Updated lead details')).toBeInTheDocument();
     expect(screen.queryByText('Lead details')).not.toBeInTheDocument();
+  });
+
+  it('orders released dossiers, preserves the reader on refresh, and resets it on selection changes', () => {
+    const character: Character = {
+      id: 1, case_id: 1, zone_id: 1, name: 'Deceased witness', current_status: 'deceased',
+      default_status: 'available', is_unlocked: true, statement: 'I heard the bell.\n\nThe label read <sealed>.',
+      background: 'Worked at the vault.', img_url: '/witness.webp',
+    };
+    const second = { ...character, id: 2, name: 'Other witness', current_status: 'available' as const, img_url: null };
+    const outsideZone = { ...second, id: 3, zone_id: 2, name: 'Different district' };
+    const markIntelRead = vi.fn();
+    const board = { markIntelRead, hasAdded: () => false, addSuspect: vi.fn() };
+    const refresh = vi.fn();
+    const content = (characters: Character[]) => (
+      <RoomDataProvider room={mocks.room} accumulatedEvidences={[]} accumulatedCharacters={characters} refreshRoomData={refresh}>
+        <PersonalBoardContext.Provider value={board}><CampaignTab /></PersonalBoardContext.Provider>
+      </RoomDataProvider>
+    );
+    const view = render(content([second, outsideZone, character]));
+    openZone();
+    const levelRow = screen.getByRole('button', { name: /The lead/ });
+    const witnessRows = screen.getAllByRole('button', { name: /witness/ });
+    expect(witnessRows[0]).toHaveTextContent(character.name);
+    expect(witnessRows[1]).toHaveTextContent(second.name);
+    expect(screen.queryByText(outsideZone.name)).not.toBeInTheDocument();
+    expect(levelRow).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(witnessRows[0]);
+    expect(witnessRows[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(levelRow).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Show workspace' })).not.toBeInTheDocument();
+    expect(screen.getByText('pages.gameRoom.characters.deceased')).toBeVisible();
+    const portrait = view.container.querySelector('img[src="/witness.webp"]')!;
+    fireEvent.error(portrait);
+    expect(portrait).not.toBeInTheDocument();
+    expect(view.container.querySelector('[aria-hidden="true"] > svg circle')).toBeInTheDocument();
+
+    const statement = () => screen.getByRole('button', { name: 'pages.gameRoom.campaign.dossier.statement' });
+    fireEvent.click(statement());
+    const reader = screen.getByRole('region', { name: 'pages.gameRoom.campaign.dossier.statement' });
+    expect(within(reader).getByText('The label read <sealed>.')).toBeVisible();
+    expect(reader.querySelector('sealed')).toBeNull();
+    expect(markIntelRead).not.toHaveBeenCalled();
+    reader.focus();
+    reader.scrollTop = 42;
+    view.rerender(content([{ ...character }, second, outsideZone]));
+    expect(reader).toHaveFocus();
+    expect(reader.scrollTop).toBe(42);
+
+    fireEvent.click(statement());
+    expect(reader).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'pages.gameRoom.suspects.card.backgroundIntel' }));
+    expect(markIntelRead).toHaveBeenCalledExactlyOnceWith(character.id);
+    fireEvent.click(witnessRows[1]);
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    fireEvent.click(statement());
+    view.rerender(content([character]));
+    expect(levelRow).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    view.rerender(content([character, second]));
+    expect(levelRow).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Show workspace' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: /Deceased witness/ }));
+    fireEvent.click(statement());
+    fireEvent.click(screen.getByRole('button', { name: 'pages.gameRoom.campaign.map.backToMap' }));
+    openZone();
+    expect(screen.getByRole('button', { name: /The lead/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('opens locations on sharp details and blurs only after swapping to content', () => {

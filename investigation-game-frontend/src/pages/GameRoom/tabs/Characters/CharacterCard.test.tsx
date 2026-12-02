@@ -18,72 +18,31 @@ vi.mock('@dnd-kit/core', () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 const character = { id: 9, name: 'Avery', background: 'Filed witness statement.' } as Character;
-const intel = (key: string) => `pages.gameRoom.suspects.card.${key}`;
 const unread = 'pages.gameRoom.characterFolio.unreadIntel';
 
 beforeEach(() => vi.clearAllMocks());
 
-it('opens intel, clears unread through the parent and restores focus on Escape', () => {
-  const onReadIntel = vi.fn();
-  const view = render(<CharacterCard character={character} isUnread onReadIntel={onReadIntel} />);
-  const toggle = screen.getByRole('button', { name: intel('viewIntel') });
-  expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(toggle).toHaveAccessibleDescription(unread);
-  expect(view.container.querySelector('[data-unread]')).toBeInTheDocument();
-  fireEvent.click(toggle);
-  expect(onReadIntel).toHaveBeenCalledExactlyOnceWith(character.id);
-  view.rerender(<CharacterCard character={character} isUnread={false} onReadIntel={onReadIntel} />);
-  expect(toggle).not.toHaveAttribute('aria-describedby');
-  expect(view.container.querySelector('[data-unread]')).not.toBeInTheDocument();
-  expect(toggle).toHaveAccessibleName(intel('closeIntel'));
-  expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  const reader = screen.getByRole('region', { name: intel('backgroundIntel') });
-  expect(reader).toHaveTextContent(character.background!);
-  reader.focus();
-  fireEvent.keyDown(reader, { key: 'Escape' });
-  expect(reader).not.toBeVisible();
-  expect(toggle).toHaveFocus();
-  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+it('preserves the portrait, name, deceased stamp and accessible unread indicator without an Intel reader', () => {
+  const view = render(<CharacterCard character={{ ...character, current_status: 'deceased' }} isUnread />);
+  const draggable = screen.getByRole('heading', { name: character.name }).closest('[aria-roledescription="draggable"]');
+  expect(draggable).toHaveAccessibleDescription(unread);
+  expect(screen.getByText('pages.gameRoom.characters.deceased')).toBeVisible();
+  expect(screen.queryByText(character.background!)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  view.rerender(<CharacterCard character={character} isUnread={false} />);
+  expect(draggable).not.toHaveAttribute('aria-describedby');
 });
 
-it('isolates the toggle and reader from pointer and touch drag activation', () => {
-  render(<CharacterCard character={character} isUnread={false} onReadIntel={vi.fn()} />);
+it('preserves pointer and touch drag activation on the card face', () => {
+  render(<CharacterCard character={character} isUnread={false} />);
   const name = screen.getByRole('heading', { name: character.name });
-  const toggle = screen.getByRole('button', { name: intel('viewIntel') });
-  fireEvent.pointerDown(toggle);
-  fireEvent.touchStart(toggle);
-  expect(drag.pointerDown).not.toHaveBeenCalled();
-  expect(drag.touchStart).not.toHaveBeenCalled();
   fireEvent.pointerDown(name);
   fireEvent.touchStart(name);
   expect(drag.pointerDown).toHaveBeenCalledOnce();
   expect(drag.touchStart).toHaveBeenCalledOnce();
-  fireEvent.click(toggle);
   expect(drag.register).toHaveBeenLastCalledWith({
-    id: 'character-9', disabled: true, data: { type: 'CHARACTER', characterId: 9 },
+    id: 'character-9', data: { type: 'CHARACTER', characterId: 9 },
   });
-  fireEvent.pointerDown(name);
-  fireEvent.touchStart(screen.getByRole('region', { name: intel('backgroundIntel') }));
-  expect(drag.pointerDown).toHaveBeenCalledOnce();
-  expect(drag.touchStart).toHaveBeenCalledOnce();
-  fireEvent.click(toggle);
-  expect(drag.register).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: false }));
-});
-
-it('keeps intel unread through hover, focus and drag initiation', () => {
-  const onReadIntel = vi.fn();
-  render(<CharacterCard character={{ ...character, background: ' ', current_status: 'deceased' }} isUnread onReadIntel={onReadIntel} />);
-  expect(screen.getByText('pages.gameRoom.characters.deceased')).toBeVisible();
-  const name = screen.getByRole('heading', { name: character.name });
-  const toggle = screen.getByRole('button', { name: intel('viewIntel') });
-  fireEvent.mouseEnter(name);
-  fireEvent.pointerDown(name);
-  toggle.focus();
-  expect(onReadIntel).not.toHaveBeenCalled();
-  expect(toggle).toHaveAccessibleDescription(unread);
-  fireEvent.click(toggle);
-  expect(onReadIntel).toHaveBeenCalledExactlyOnceWith(character.id);
-  expect(screen.getByText(intel('noBackground'))).toBeVisible();
 });
 
 it('keeps the drag preview visual only', () => {
@@ -95,12 +54,11 @@ it('keeps the drag preview visual only', () => {
 });
 
 it('falls back from a broken portrait and retries when the portrait URL changes', () => {
-  const onReadIntel = vi.fn();
-  const view = render(<CharacterCard character={{ ...character, img_url: '/missing.jpg' }} isUnread={false} onReadIntel={onReadIntel} />);
+  const view = render(<CharacterCard character={{ ...character, img_url: '/missing.jpg' }} isUnread={false} />);
   const portrait = screen.getByAltText('');
   fireEvent.error(portrait);
   expect(portrait).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: character.name })).toBeVisible();
-  view.rerender(<CharacterCard character={{ ...character, img_url: '/replacement.jpg' }} isUnread={false} onReadIntel={onReadIntel} />);
+  view.rerender(<CharacterCard character={{ ...character, img_url: '/replacement.jpg' }} isUnread={false} />);
   expect(screen.getByAltText('')).toHaveAttribute('src', '/replacement.jpg');
 });

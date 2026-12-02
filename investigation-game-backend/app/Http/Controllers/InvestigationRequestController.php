@@ -24,7 +24,7 @@ class InvestigationRequestController extends Controller
             'evidence_ids' => 'nullable|array|min:0',
             'evidence_ids.*' => 'integer|distinct|exists:evidences,id',
             'character_ids' => 'nullable|array|min:0',
-            'character_ids.*' => 'integer|distinct|exists:characters,id',
+            'character_ids.*' => 'integer|min:1|distinct',
         ]);
 
         $evidenceIds = $validated['evidence_ids'] ?? [];

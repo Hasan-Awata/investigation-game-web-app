@@ -58,6 +58,9 @@ final class PlayerContractTest extends TestCase
         $location = $zone->levels()->create(['title' => 'Scene', 'details' => 'Fixture', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location']);
         $encounter = $zone->levels()->create(['title' => 'Interview', 'details' => 'Fixture', 'order_index' => 2, 'is_initial' => true, 'presentation_type' => 'interrogation']);
         $hidden = $case->characters()->create(['zone_id' => $zone->id, 'name' => 'Hidden', 'statement' => 'I heard the bell.', 'default_status' => 'available']);
+        $annex = $case->zones()->create(['title' => 'Annex', 'order_index' => 2]);
+        $annexLevel = $annex->levels()->create(['title' => 'Annex door', 'details' => 'Fixture', 'order_index' => 1, 'is_initial' => false, 'presentation_type' => 'location']);
+        $ordinary = $case->characters()->create(['zone_id' => $annex->id, 'name' => 'Guard', 'statement' => 'I locked the door.']);
         $evidence = $case->evidences()->create(['title' => 'Photo', 'evidence_type' => 'image', 'is_vital_for_conviction' => true]);
         $scene = $location->questions()->create(['text' => 'Scene']);
         $mark = $scene->choices()->create(['text' => '10,20 | Mark', 'outcomes' => [
@@ -70,6 +73,7 @@ final class PlayerContractTest extends TestCase
         $question = $encounter->questions()->create(['text' => 'Question']);
         $answer = $question->choices()->create(['text' => 'Reveal', 'outcomes' => [
             'character_updates' => [['id' => $hidden->id, 'is_unlocked' => true]],
+            'unlock_levels' => [$annexLevel->id],
         ]]);
         $room = app(GameRoomService::class)->createRoom($case, $player)->value;
         $this->withToken($player->createToken('fixture')->plainTextToken);
@@ -91,7 +95,10 @@ final class PlayerContractTest extends TestCase
         $service->finalize($group, $question->id, $group->finalizes_at->toISOString());
         $reveal = Event::dispatched(ItemsUnlocked::class)->last()[0];
         $this->assertSame([['id' => $hidden->id, 'status' => 'deceased', 'is_unlocked' => true]], $reveal->broadcastWith()['character_updates']);
-        $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonPath('room.accumulated_characters.0.current_status', 'deceased');
+        $this->assertSame([['id' => $annexLevel->id]], $reveal->broadcastWith()['unlocked_levels']);
+        $this->getJson("/api/rooms/{$room->id}")->assertOk()
+            ->assertJsonPath('room.accumulated_characters.0.current_status', 'deceased')
+            ->assertJsonPath('room.accumulated_characters.1.id', $ordinary->id);
 
         $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $change->id])->assertOk();
         $visibleEvent = Event::dispatched(ItemsUnlocked::class)->last()[0]->broadcastWith();

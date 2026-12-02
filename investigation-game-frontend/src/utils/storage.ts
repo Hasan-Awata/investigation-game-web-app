@@ -219,14 +219,14 @@ export const pruneStaleLocationState = (): void => {
 };
 
 /**
- * Purges every storage key scoped to a room.
+ * Purges transient storage keys scoped to a room.
  *
  * Room-scoped keys are written under both the invite code and the numeric id
- * (`room_<invite_code>_guilty_characters`, `room_<id>_viewed_evidence`, ...)
+ * (`room_<invite_code>_viewed_evidence`, `room_<id>_account_<id>_viewed_characters`, ...)
  * and across both Web Storage areas (`inv_loc_state_<id>_*` is local,
  * `active_room_id_for_<invite_code>` is session), so both stores and both
  * scopes are swept. Used when leaving a room and when a verdict finalises the
- * case.
+ * case. The versioned personal board uses its own local storage prefix.
  *
  * Matching is boundary-anchored: the numeric id only matches `room_<id>` and
  * `room_<id>_*`, so `clearRoomSessionData(1)` can never wipe `room_10_*`.

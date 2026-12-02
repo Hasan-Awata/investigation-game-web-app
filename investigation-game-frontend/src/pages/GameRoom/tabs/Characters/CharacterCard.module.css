@@ -2,8 +2,6 @@
   --card-shoulder: 16px;
   --card-heel: 12px;
   --portrait-size: 10.5rem;
-  --toggle-inset: 0.25rem;
-  --toggle-size: 2.75rem;
   position: relative;
   inline-size: 11rem;
   max-inline-size: 100%;
@@ -31,7 +29,7 @@
   opacity: 0.4;
 }
 
-.face[data-draggable='true'] {
+.face {
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -56,12 +54,12 @@
   display: block;
   inline-size: 100%;
   block-size: var(--portrait-size);
-  object-fit: cover;
+  object-fit: var(--portrait-fit, cover);
 }
 
 .portrait svg {
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
+  inline-size: var(--portrait-icon-size, 2.5rem);
+  block-size: var(--portrait-icon-size, 2.5rem);
 }
 
 .identity {
@@ -94,108 +92,8 @@
   line-height: 1.4;
 }
 
-.intelToggle {
-  position: absolute;
-  z-index: 3;
-  inset-block-start: var(--toggle-inset);
-  inset-inline-start: var(--toggle-inset);
-  display: grid;
-  place-items: center;
-  inline-size: var(--toggle-size);
-  block-size: var(--toggle-size);
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.intelToggle::before {
-  position: absolute;
-  inset: 7.25%;
-  border: var(--border-thin);
+.face:focus-visible {
   border-radius: inherit;
-  background: var(--bg-dark);
-  content: '';
-}
-
-.intelToggle svg {
-  position: relative;
-  inline-size: 1.06875rem;
-  block-size: 1.06875rem;
-}
-
-.intelToggle:hover::before,
-.intelToggle[aria-expanded='true']::before {
-  border-color: var(--accent-cyan);
-  background: var(--bg-panel);
-}
-
-.intelToggle:active::before {
-  background: var(--bg-dark);
-  box-shadow: inset 0 0 0 1px var(--accent-cyan);
-}
-
-.intelToggle:focus-visible,
-.intelReader:focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: 3px;
-}
-
-.intelPanel {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  block-size: var(--portrait-size);
-  padding: var(--toggle-inset) 0.75rem 0.5rem;
-  border-start-start-radius: var(--card-shoulder);
-  border-start-end-radius: var(--card-shoulder);
-  background: var(--bg-dark);
-}
-
-.intelPanel:not([hidden]) {
-  display: grid;
-  grid-template-rows: minmax(var(--toggle-size), auto) minmax(0, 1fr);
-  gap: 0.5rem;
-  animation: intelReveal 160ms ease-out;
-}
-
-.intelReader {
-  padding-inline: 0.25px 0.625rem;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: var(--accent-cyan) var(--bg-dark);
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-}
-
-.intelHeading {
-  align-self: center;
-  margin: 0;
-  padding-inline-start: calc(var(--toggle-size) + 0.25rem);
-  color: var(--text-primary);
-  font-size: 0.875rem;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.intelReader p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-@keyframes intelReveal {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .intelPanel:not([hidden]) {
-    animation: none;
-  }
 }

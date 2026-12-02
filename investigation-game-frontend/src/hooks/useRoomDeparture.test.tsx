@@ -6,27 +6,37 @@ import { useLeaveRoom } from './useLeaveRoom';
 import { useRoomPageHide } from './useRoomPageHide';
 import { leaveRoom, leaveRoomBeacon } from '@/services/api';
 import { clearRoomSessionData } from '@/utils/storage';
+import { personalBoardPrefix } from '@/utils/personalBoardStorage';
 import { success, failure } from '@/utils/Result';
 import type { GameRoom } from '@/types';
 
 const { navigate, feedback } = vi.hoisted(() => ({ navigate: vi.fn(), feedback: vi.fn() }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
 vi.mock('@/services/api', () => ({ leaveRoom: vi.fn(), leaveRoomBeacon: vi.fn() }));
-vi.mock('@/utils/storage', () => ({ clearRoomSessionData: vi.fn() }));
+vi.mock('@/utils/storage', async importOriginal => {
+  const storage = await importOriginal<typeof import('@/utils/storage')>();
+  return { ...storage, clearRoomSessionData: vi.fn(storage.clearRoomSessionData) };
+});
 vi.mock('@/context/RoomContext.shared', () => ({ useRoomUI: () => ({ setGlobalFeedback: feedback, addGlobalToast: vi.fn() }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const room: GameRoom = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
 it('sends departure only for real pagehide and removes its listener on teardown', () => {
-  const hook = renderHook(() => useRoomPageHide(1));
+  sessionStorage.setItem('active_room_id_for_ABC123', '1');
+  const hook = renderHook(() => useRoomPageHide(1, 'ABC123'));
   act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   expect(leaveRoomBeacon).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem('active_room_id_for_ABC123')).toBe('1');
   act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
   expect(leaveRoomBeacon).toHaveBeenCalledExactlyOnceWith(1);
+  expect(sessionStorage.getItem('active_room_id_for_ABC123')).toBeNull();
   hook.unmount();
   window.dispatchEvent(new PageTransitionEvent('pagehide'));
   expect(leaveRoomBeacon).toHaveBeenCalledTimes(1);
 });
 it('cleans up and navigates only after successful explicit departure', async () => {
+  const boardKey = personalBoardPrefix(1, 1) + '7';
+  localStorage.setItem(boardKey, '{"pool":"guilty","order":1}');
+  sessionStorage.setItem('room_1_account_1_viewed_characters', '[7]');
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -42,4 +52,7 @@ it('cleans up and navigates only after successful explicit departure', async () 
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('/'));
   expect(clearRoomSessionData).toHaveBeenCalledWith(1, 'ABC123');
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cases'] });
+  expect(sessionStorage.getItem('room_1_account_1_viewed_characters')).toBeNull();
+  expect(localStorage.getItem(boardKey)).toBe('{"pool":"guilty","order":1}');
+  localStorage.removeItem(boardKey);
 });

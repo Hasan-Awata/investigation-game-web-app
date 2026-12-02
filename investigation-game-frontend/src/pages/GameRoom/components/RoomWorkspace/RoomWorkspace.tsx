@@ -28,16 +28,19 @@ interface RoomWorkspaceProps {
   roomId: GameRoom['id'];
   visitedTabs: ReadonlySet<WorkspaceTab>;
   managementTrust: GameRoom['management_trust'];
+  boardPersistenceError: boolean;
   navigation: RoomNavigationProps;
   verdict: ComponentProps<typeof PersonsOfInterestTab>;
 }
 
-export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, navigation, verdict, onOpenRequiredRequest, isDragging }: RoomWorkspaceProps) {
+export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, boardPersistenceError, navigation, verdict, onOpenRequiredRequest, isDragging }: RoomWorkspaceProps) {
+  const { t } = useTranslation();
   const { activeTab } = navigation;
 
   return (
     <main className={styles.workspacePanel}>
       <RoomNavigation {...navigation} managementTrust={managementTrust} />
+      {boardPersistenceError && <p className={styles.boardPersistenceNotice} role="status">{t('pages.gameRoom.characterFolio.persistenceUnavailable')}</p>}
 
       <div className={styles.tabContentArea}>
         <Activity key={`details:${roomId}`} mode={activeTab === 'details' ? 'visible' : 'hidden'}>

@@ -1,12 +1,14 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Level, Zone } from '@/types';
+import type { Character, Level, Zone } from '@/types';
+import { PersonIcon } from '../Characters/CharacterArtwork';
 import UndiscoveredLevelIcon from './UndiscoveredLevelIcon';
 import styles from './ZoneCard.module.css';
 
 interface ZoneCardProps {
   zone: Zone;
   unlockedLevelIds: Set<number>;
+  characters?: readonly Character[];
   onClose: () => void;
   onEnter: (zoneId: number) => void;
 }
@@ -37,7 +39,7 @@ function LeadIcon({ type, label }: LeadIconProps) {
   );
 }
 
-export default function ZoneCard({ zone, unlockedLevelIds, onClose, onEnter }: ZoneCardProps) {
+export default function ZoneCard({ zone, unlockedLevelIds, characters = [], onClose, onEnter }: ZoneCardProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -60,16 +62,18 @@ export default function ZoneCard({ zone, unlockedLevelIds, onClose, onEnter }: Z
 
     dialog.setAttribute('data-closing', '');
     const animations = dialog.getAnimations?.() ?? [];
-    if (animations.length === 0) {
-      dialog.removeAttribute('data-closing');
+    const finish = () => {
+      if (dialogRef.current !== dialog) return;
+      dialog.close();
       action();
+    };
+    if (animations.length === 0) {
+      finish();
       return;
     }
 
-    // Keep the dialog modal until the fade finishes so focus returns on unmount.
-    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
-      if (dialogRef.current === dialog) action();
-    });
+    // Keep the dialog modal until the fade finishes, then restore focus.
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(finish);
   }
 
   return (
@@ -132,6 +136,16 @@ export default function ZoneCard({ zone, unlockedLevelIds, onClose, onEnter }: Z
                   </li>
                 );
               })}
+            </ul>
+          )}
+          {characters.length > 0 && (
+            <ul className={styles.leads} role="list" aria-label={t('pages.gameRoom.campaign.dossier.characters')}>
+              {characters.map(character => (
+                <li className={styles.lead} data-state="available" key={`character-${character.id}`}>
+                  <PersonIcon />
+                  <span className={styles.leadTitle} dir="auto">{character.name}</span>
+                </li>
+              ))}
             </ul>
           )}
         </div>

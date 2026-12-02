@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Level } from '@/types';
 import UndiscoveredLevelIcon from './UndiscoveredLevelIcon';
@@ -49,22 +50,45 @@ export default function LevelCard({
   const phaseLabel = t(`pages.gameRoom.campaign.types.${level.presentation_type || 'interrogation'}`);
 
   return (
+    <CampaignCard
+      title={displayTitle}
+      typeLabel={phaseLabel}
+      icon={getLevelIcon(status === 'undiscovered' ? 'undiscovered' : level.presentation_type)}
+      status={status}
+      isSelected={isSelected}
+      disabled={disabled || status === 'undiscovered'}
+      ariaLabel={status === 'completed' ? `${displayTitle}, ${phaseLabel}, ${t('pages.gameRoom.campaign.completed', 'Completed')}` : undefined}
+      onSelect={onSelect}
+    />
+  );
+}
+
+interface CampaignCardProps extends Pick<LevelCardProps, 'isSelected' | 'onSelect' | 'disabled'> {
+  title: string;
+  typeLabel: string;
+  icon: ReactNode;
+  status?: LevelCardProps['status'];
+  ariaLabel?: string;
+}
+
+export function CampaignCard({ title, typeLabel, icon, status = 'actionable', isSelected, onSelect, disabled, ariaLabel }: CampaignCardProps) {
+  return (
     <button
       type="button"
       className={`${levelCard['level-list-item']} ${levelCard[status] || ''} ${isSelected ? levelCard['selected'] : ''}`}
       aria-pressed={isSelected}
-      aria-label={status === 'completed' ? `${displayTitle}, ${phaseLabel}, ${t('pages.gameRoom.campaign.completed', 'Completed')}` : undefined}
-      disabled={disabled || status === 'undiscovered'}
+      aria-label={ariaLabel}
+      disabled={disabled}
       onClick={onSelect}
     >
       <span className={levelCard['list-item-content']}>
         <span className={levelCard['level-icon-container']}>
-          {getLevelIcon(status === 'undiscovered' ? 'undiscovered' : level.presentation_type)}
+          {icon}
         </span>
         <span className={levelCard['list-item-title-area']}>
-          <span className={levelCard['list-item-title']}>{displayTitle}</span>
+          <span className={levelCard['list-item-title']} dir="auto">{title}</span>
           <span className={levelCard['node-phase']}>
-            {phaseLabel}
+            {typeLabel}
           </span>
         </span>
       </span>

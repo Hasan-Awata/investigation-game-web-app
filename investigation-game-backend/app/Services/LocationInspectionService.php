@@ -93,10 +93,10 @@ class LocationInspectionService
                 $room->unlockedLevels()->syncWithoutDetaching($levels->modelKeys());
             }
             $unlockedLocationPointIds = $this->unlockPoints($room, $outcomes['unlock_location_points'] ?? []);
-            $changes = app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
+            $characterUpdates = app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
             $this->broadcastAfterCommit(new LocationInspected($room, $inspection));
-            if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $changes['deltas'] || $changes['refresh'] || $unlockedLocationPointIds) {
-                $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $changes['deltas'], $unlockedLocationPointIds, $changes['refresh']));
+            if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $characterUpdates || $unlockedLocationPointIds) {
+                $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $characterUpdates, $unlockedLocationPointIds));
             }
             return Result::success(['inspection' => $inspection, 'duplicate' => false]);
         });

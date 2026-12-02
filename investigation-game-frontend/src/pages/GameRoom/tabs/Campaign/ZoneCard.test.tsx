@@ -50,7 +50,7 @@ it('shows readable fallbacks for a zone with no description or leads', () => {
   expect(screen.getByText('No description is available for this zone.')).toBeInTheDocument();
 });
 
-it('dismisses through the close button, Escape event, and backdrop', () => {
+it('dismisses through the close button and ignores clicks originating inside', () => {
   const { dialog, onClose } = openZone();
   const title = within(dialog).getByRole('heading', { name: zone.title });
 
@@ -60,10 +60,20 @@ it('dismisses through the close button, Escape event, and backdrop', () => {
   expect(onClose).not.toHaveBeenCalled();
 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close (Esc)' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('dismisses through Escape', () => {
+  const { dialog, onClose } = openZone();
   fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('dismisses after a click on the backdrop', () => {
+  const { dialog, onClose } = openZone();
   fireEvent.pointerDown(dialog);
   fireEvent.click(dialog);
-  expect(onClose).toHaveBeenCalledTimes(3);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it('passes the selected zone ID to Travel', () => {
@@ -92,10 +102,10 @@ it('waits for the exit animation and accepts only the first exit action', async 
 it('opens a discovered zone from the map and omits zones with no discovered leads', () => {
   const onEnterZone = vi.fn();
   const hiddenZone: Zone = { ...zone, id: 43, title: 'Undiscovered district', levels: [] };
-  render(<CampaignMap zones={[hiddenZone, zone]} unlockedLevelIds={new Set([2])} onEnterZone={onEnterZone} />);
+  render(<CampaignMap zones={[hiddenZone, zone]} unlockedLevelIds={new Set([2])} charactersByZone={new Map()} returnPinId={null} onEnterZone={onEnterZone} />);
 
   expect(screen.queryByText(hiddenZone.title)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText(zone.title));
+  fireEvent.click(screen.getByRole('button', { name: zone.title }));
 
   const dialog = screen.getByRole('dialog', { name: zone.title });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Travel to Zone' }));

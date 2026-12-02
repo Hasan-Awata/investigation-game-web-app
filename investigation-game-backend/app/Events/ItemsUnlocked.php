@@ -21,7 +21,6 @@ class ItemsUnlocked implements ShouldBroadcastNow
         public readonly ?Collection $unlockedLevels = null,
         public readonly ?array $characterUpdates = null,
         public readonly ?array $unlockedLocationPointIds = null,
-        public readonly bool $refreshCharacters = false,
     ) {}
 
     public function broadcastOn(): array
@@ -33,10 +32,14 @@ class ItemsUnlocked implements ShouldBroadcastNow
     {
         $updates = $this->characterUpdates ?? [];
         $visible = $updates === [] ? [] : $this->room->unlockedCharacters()
-            ->whereIn('characters.id', array_column($updates, 'id'))
+            ->whereIntegerInRaw('characters.id', array_column($updates, 'id'))
             ->pluck('characters.id')->flip()->all();
-        $releasedUpdates = array_values(array_filter($updates, fn ($update) => isset($visible[$update['id']])));
-        $refresh = $this->refreshCharacters || count($releasedUpdates) !== count($updates);
+        $releasedUpdates = [];
+        foreach ($updates as $update) {
+            if (isset($visible[$update['id']])) {
+                $releasedUpdates[] = array_intersect_key($update, ['id' => true, 'status' => true, 'is_unlocked' => true]);
+            }
+        }
 
         // Evidences are stripped of the conviction flag so the realtime
         // payload stays identical to the sanitized REST room payload.
@@ -47,10 +50,9 @@ class ItemsUnlocked implements ShouldBroadcastNow
                     ->values()
                     ->toArray()
                 : [],
-            'unlocked_levels' => $this->unlockedLevels ? $this->unlockedLevels->toArray() : [],
+            'unlocked_levels' => $this->unlockedLevels?->map(fn ($level) => ['id' => $level->id])->values()->all() ?? [],
             'character_updates' => $releasedUpdates,
             'unlocked_location_point_ids' => $this->unlockedLocationPointIds ?? [],
-            ...($refresh ? ['refresh_characters' => true] : []),
         ];
     }
 }

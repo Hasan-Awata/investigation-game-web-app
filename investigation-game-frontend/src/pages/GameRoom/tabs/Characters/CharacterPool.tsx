@@ -12,16 +12,15 @@ interface CharacterPoolProps {
   emptyMessage: string;
   characters: readonly Character[];
   viewedCharacters: ReadonlySet<number>;
-  onReadIntel: (id: number) => void;
 }
 
 // Keep list work separate from the droppable's drag-context subscription.
 const CharacterList = memo(function CharacterList({
-  characters, viewedCharacters, onReadIntel, emptyMessage,
+  characters, viewedCharacters, emptyMessage,
 }: Omit<CharacterPoolProps, 'title' | 'pool' | 'disabled'>) {
   return <div className={styles.cards}>
     {characters.map(character => <CharacterCard key={character.id} character={character}
-      isUnread={!viewedCharacters.has(character.id)} onReadIntel={onReadIntel} />)}
+      isUnread={!viewedCharacters.has(character.id)} />)}
     {!characters.length && <p className={styles.placeholder}>{emptyMessage}</p>}
   </div>;
 });

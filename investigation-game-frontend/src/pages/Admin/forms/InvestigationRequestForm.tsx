@@ -3,7 +3,7 @@ import { useAdminForm } from '@/pages/Admin/hooks/useAdminForm';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import EntityDashboard from '@/pages/Admin/components/EntityDashboard';
 import { getInvestigationRequestLabel, InvestigationRequestType } from '@/types';
-import type { Character, Evidence, Level } from '@/types';
+import type { Evidence, Level } from '@/types';
 import type { AdminInvestigationRequest } from '@/services/adminContract';
 import { AdminSelect } from '@/pages/Admin/components/AdminUI';
 import { validateInvestigationRequestForm } from '@/pages/Admin/utils/validators';
@@ -95,7 +95,7 @@ export default function InvestigationRequestForm() {
           <label className={adminForms['admin-multiselect-label']}>{t.charactersHeader}</label>
           <p className={adminForms['admin-multiselect-hint']}>{t.charactersHint}</p>
           <select multiple className={`${adminDashboard['admin-input']} ${adminForms['admin-multiselect-box']}`} value={formData.required_character_ids} onChange={(e) => updateField('required_character_ids', Array.from(e.target.selectedOptions, opt => opt.value))}>
-            {selectedCase?.characters?.map((character: Character) => (
+            {selectedCase?.characters?.map(character => (
               <option key={character.id} value={character.id.toString()}>CH-{character.id.toString().padStart(3, '0')} : {character.name}</option>
             ))}
           </select>

@@ -1,16 +1,17 @@
-import { useState, useEffect, useRef, lazy, Suspense, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore, lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 
 import MainMenu from '@/pages/MainMenu/MainMenu';
 import Auth from '@/pages/Auth/Auth';
-import { getToken } from '@/services/auth';
+import { getToken, subscribeSession } from '@/services/request';
 import { AUTH_USER_KEY } from '@/utils/userState';
 import { removeSafeStorage } from '@/utils/storage';
 import { useAuthSession } from '@/hooks/useAuth';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { useTranslation } from 'react-i18next';
 import ChunkPending from '@/components/ChunkPending';
+import type { User } from '@/types';
 
 const Orders = lazy(() => import('@/pages/Orders'));
 const GameRoom = lazy(() => import('@/pages/GameRoom/GameRoom'));
@@ -45,10 +46,20 @@ const queryClient = new QueryClient({
 
 function AppRouter() {
   const queryClient = useQueryClient();
-  const [token, setToken] = useState(getToken);
+  const subscribe = useCallback((listener: () => void) => {
+    let previous = getToken();
+    return subscribeSession(() => {
+      const current = getToken();
+      if (current === previous) return;
+      if (previous) queryClient.clear();
+      previous = current;
+      listener();
+    });
+  }, [queryClient]);
+  const token = useSyncExternalStore(subscribe, getToken);
 
   // Rely strictly on the server evaluation
-  const { data: user, isLoading, isError } = useAuthSession(token);
+  const { data: user, isLoading, isError, refetch } = useAuthSession(token);
 
   // The kill-switch state to instantly sever the component tree on 401
   const [isSessionRevoked, setIsSessionRevoked] = useState(false);
@@ -58,7 +69,6 @@ function AppRouter() {
     const handleForceLogout = () => {
       if (revoked.current) return;
       revoked.current = true;
-      setToken(null);
 
       // Safe execution context: removeSafeStorage already swallows the
       // SecurityError thrown by restricted/sandboxed browser contexts.
@@ -71,22 +81,17 @@ function AppRouter() {
 
     window.addEventListener('auth:unauthorized', handleForceLogout);
     return () => window.removeEventListener('auth:unauthorized', handleForceLogout);
-  }, [queryClient]);
+  }, []);
 
-  useEffect(() => {
-    if (!isSessionRevoked) return;
-    void queryClient.cancelQueries();
-    queryClient.clear();
-  }, [isSessionRevoked, queryClient]);
+  const onAuthSuccess = (user: User) => {
+    queryClient.setQueryData(['authUser', getToken()], user);
+    revoked.current = false;
+    setIsSessionRevoked(false);
+  };
 
   // If the kill-switch is thrown, render the Auth module and wait for a new session
   if (isSessionRevoked) {
-    return <Auth onSuccess={(userData) => {
-      revoked.current = false;
-      setIsSessionRevoked(false);
-      setToken(getToken());
-      queryClient.setQueryData(['authUser'], userData);
-    }} />;
+    return <Auth onSuccess={onAuthSuccess} />;
   }
 
   // Secure connection state handling
@@ -97,15 +102,12 @@ function AppRouter() {
   // Determine authentication purely off the TanStack query resolution
   const isAuthenticated = !!token && !!user;
 
-  if (token && isError && !user) return <div role="alert">Unable to verify session. <button onClick={() => void queryClient.refetchQueries({ queryKey: ['authUser'] })}>Retry</button></div>;
+  if (token && isError && !user) return <div role="alert">Unable to verify session. <button onClick={() => void refetch()}>Retry</button></div>;
 
   return (
     <>
       {!isAuthenticated ? (
-        <Auth onSuccess={(userData) => {
-          setToken(getToken());
-          queryClient.setQueryData(['authUser'], userData);
-        }} />
+        <Auth onSuccess={onAuthSuccess} />
       ) : (
         <ErrorBoundary fallbackMessage="The routing engine encountered an unhandled exception. Interface offline.">
           <BrowserRouter>
@@ -114,7 +116,7 @@ function AppRouter() {
               <Route path="/" element={<MainMenu userId={user.id} />} />
               <Route path="/orders" element={<RouteLoad><Orders userId={user.id} /></RouteLoad>} />
               <Route path="/orders/:order" element={<RouteLoad><Orders userId={user.id} /></RouteLoad>} />
-              <Route path="/room/:inviteCode" element={<RouteLoad><GameRoom /></RouteLoad>} />
+              <Route path="/room/:inviteCode" element={<RouteLoad><GameRoom accountId={user.id} verifiedToken={token} /></RouteLoad>} />
 
               {/* Protected Admin Routes */}
               <Route path="/admin" element={<RouteLoad><AdminGuard /></RouteLoad>}>

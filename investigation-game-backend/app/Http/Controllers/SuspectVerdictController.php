@@ -26,7 +26,7 @@ class SuspectVerdictController extends Controller
         $validated = $request->validate([
             'attempt_id' => ['sometimes', 'required', 'uuid'],
             'guilty_character_ids' => 'present|array',
-            'guilty_character_ids.*' => 'integer|exists:characters,id',
+            'guilty_character_ids.*' => 'integer|min:1',
             'presented_evidence_ids' => 'sometimes|nullable|array',
             'presented_evidence_ids.*' => 'integer|exists:evidences,id',
         ]);

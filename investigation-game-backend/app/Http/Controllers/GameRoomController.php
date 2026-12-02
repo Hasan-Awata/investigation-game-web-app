@@ -6,6 +6,7 @@ use App\Enums\LevelPresentationType;
 use App\Enums\RoomLeaveReason;
 use App\Enums\RoomStatus;
 use App\Exceptions\PurchaseRequired;
+use App\Models\Character;
 use App\Models\Choice;
 use App\Models\EncounterGroup;
 use App\Models\GameCase;
@@ -199,7 +200,10 @@ class GameRoomController extends Controller
             'users:id,room_id,user_id,role',
             'users.user:id,username,name,XP',
             'unlockedEvidences' => fn ($query) => $query->where('evidences.case_id', $room->case_id),
-            'unlockedCharacters',
+            'unlockedCharacters' => fn ($query) => $query->select([
+                'characters.id', 'characters.case_id', 'characters.zone_id', 'characters.name',
+                'characters.img_url', 'characters.background', 'characters.statement', 'characters.default_status',
+            ])->orderBy('characters.id'),
             'unlockedLevels' => fn ($query) => $query->select('levels.id')
                 ->whereHas('zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
             'completedLevels' => fn ($query) => $query->select('levels.id')
@@ -258,17 +262,21 @@ class GameRoomController extends Controller
             fn ($evidence) => $evidence->makeHidden(['is_vital_for_conviction'])
         ));
 
-        // Pre-compile characters from pivot unlock state, overlaying pivot status.
         $room->setAttribute(
             'accumulated_characters',
-            $room->unlockedCharacters->map(function ($character) {
-                $status = $character->pivot->status;
-                $character->setAttribute('status', $status);
-                $character->setAttribute('current_status', $status);
-                $character->setAttribute('is_unlocked', (bool) $character->pivot->is_unlocked);
-
-                return $character->makeHidden(['is_guilty', 'charge', 'pivot', 'zone_id', 'statement']);
-            })->values()
+            $room->unlockedCharacters->map(fn (Character $character) => [
+                'id' => $character->id,
+                'case_id' => $character->case_id,
+                'zone_id' => $character->zone_id,
+                'name' => $character->name,
+                'img_url' => $character->img_url,
+                'background' => $character->background,
+                'statement' => $character->statement,
+                'default_status' => $character->default_status->value,
+                'status' => $character->pivot->status,
+                'current_status' => $character->pivot->status,
+                'is_unlocked' => true,
+            ])->values()
         );
 
         // The raw pivot relations carry the same (unsanitized) rows; drop them

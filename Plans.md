@@ -105,7 +105,7 @@ Use each sprint as a session-sized unit on the feature branch. Start with the fi
 - The [backend bundle documentation](investigation-game-backend/README.md#v4-character-manifest) includes an accepted manifest example. Use `Tests\Support\CaseBundleFactory::characterManifest()` for a small v4 case. `full.zip` exercises both character types across two zones, a status-only change, shared media and template evidence. The synthetic `CasePlayabilityTest` walkthrough exercises an ordinary culprit and a choice-revealed culprit, a procedural request and a perfect verdict.
 - The full backend run on migrated in-memory SQLite completed with 490 tests, 4,403 assertions and two environment-dependent skips for Windows symlinks and MySQL payment races. Bundle checks covered expired grants, rejected legacy characters, duplicate and dangling refs, blank statements and hide operations, failed import rollback and private portrait cleanup. The node-audio rejection fixture now has no characters so it still exercises the explicit audio error. `git diff --check` passed. `php artisan test` hit a bootstrap-path error on this Windows host. The equivalent direct command passed: `php vendor/phpunit/phpunit/phpunit --bootstrap vendor/autoload.php --do-not-cache-result --display-skipped`. Targeted Pint reported existing findings also present at HEAD.
 
-### [ ] Sprint 3 — Room discovery, access and verdict eligibility
+### [x] Sprint 3 — Room discovery, access and verdict eligibility
 
 **Depends on:** Sprint 1 and fresh fixtures from Sprint 2. **Entry points:** `app/Services/{GameRoomService,RoomCharacterOutcomes,LocationInspectionService,EncounterGroupService,InvestigationRequestService,AssessmentService}.php`, `app/Models/GameRoom.php`, `app/Events/ItemsUnlocked.php`, `app/Http/Controllers/{GameRoomController,CaseMediaController,SuspectVerdictController}.php`. Frontend wire contracts in `src/services/roomContract.ts`, `src/types/index.ts`, and `src/pages/GameRoom/hooks/useRoomRealtime.ts`.
 
@@ -117,9 +117,33 @@ Use each sprint as a session-sized unit on the feature branch. Start with the fi
 
 **Acceptance:** Test zone-first, choice-first, unrelated/status-only choices, two possible reveal paths, duplicates and early death. Assert absence across snapshot, event and protected media while hidden. Show that another member sees a newly eligible dossier after refresh; a removed member cannot fetch it. Run the relevant gameplay security, player contract, investigation request, final verdict and room restart tests. Confirm that classification and projection query counts do not grow once per character.
 
-**Handoff:** Record the authoritative query and an example released payload. Record tests showing early reveal does not leak and an unadded but discoverable culprit takes the existing Trust branch.
+**Handoff**
 
-### [ ] Sprint 4 — Durable personal board and Characters tab
+- [`GameRoom::unlockedCharacters()`](investigation-game-backend/app/Models/GameRoom.php) is the authoritative query. It requires the raw story bit and a discovered same-case level in the dossier's zone. The room snapshot, portrait authorization, realtime filtering, verdicts and procedural submissions all use that rule. A discovered level can release a dossier while its warrant still blocks entry. Writes use the raw story pivot under the room lock.
+- `ItemsUnlocked` sends level references and released character status changes. A level reference triggers snapshot reconciliation even with no character delta. The frontend keeps new dossiers out of local state until the snapshot arrives. Reconnect also reads the snapshot. The previous synthetic `refresh_characters` test now exercises an actual level unlock.
+- A released entry in `room.accumulated_characters` looks like this. The roster arrives in character creation order.
+
+```json
+{
+  "id": 7,
+  "case_id": 2,
+  "zone_id": 5,
+  "name": "Vault suspect",
+  "img_url": null,
+  "background": "Worked at the vault.",
+  "statement": "I opened the vault at ten.\n\nThe label read <sealed>.",
+  "default_status": "available",
+  "status": "deceased",
+  "current_status": "deceased",
+  "is_unlocked": true
+}
+```
+
+- `RoomCharacterDiscoveryTest` exercises both discovery orders, early death, both reveal paths, duplicates, guest refresh and portrait removal. It verifies that a reveal earned in a closed zone still yields an incomplete verdict, while omitting a released culprit follows the 25 Trust branch. Replaying a verdict preserves the original Trust or XP outcome. Unknown and unreleased character IDs receive the same eligibility rejection.
+- The query check compared three and 51 seeded characters across two zones, with one and 25 characters released in the corresponding snapshots. The seed and projection query counts were equal across both samples.
+- The backend suite ran on migrated in-memory SQLite with 494 tests and 4,565 assertions. The Windows symlink and external MySQL payment race tests skipped. The frontend passed all 458 tests, `npm run lint` and `npm run build`. Targeted Pint reported the same findings as HEAD, and `git diff --check` passed.
+
+### [x] Sprint 4 — Durable personal board and Characters tab
 
 **Depends on:** Sprint 3's player contract. **Entry points:** `src/hooks/{useSuspectVerdict,useViewedItems,useLeaveRoom}.ts`, `src/utils/{characterVerdict,storage}.ts`, `src/pages/GameRoom/{GameRoom,GameRoomLayout}.tsx`, `components/RoomWorkspace/RoomWorkspace.tsx` and `tabs/Characters/{CharactersTab,CharacterPool,CharacterCard}.tsx` under the GameRoom directory, plus `hooks/useRoomDragAndDrop.ts`.
 
@@ -130,9 +154,15 @@ Use each sprint as a session-sized unit on the feature branch. Start with the fi
 
 **Acceptance:** Two members in one room start empty and can build different boards. Add, move, refresh, hard refresh, close/reopen, explicitly leave and rejoin an active room, and verify identical roster and placement for the same account. Switch accounts in the same browser; switch rooms and restart the investigation. Verify isolation, late snapshots and cleanup, including same-account two-tab updates. Use the existing hook, Characters tab, layout and departure tests with a small board harness; the production Add control lands in Sprint 5.
 
-**Handoff:** Record the storage scope, cleanup behavior and typed actions/selectors that Campaign will consume.
+**Handoff**
 
-### [ ] Sprint 5 — Campaign cards, preview and readers
+- The working-tree diff is on `codex/character-authoring-sprint-1`. The room layout owns the board after account verification and an authorized room snapshot. Local storage uses `inv_personal_board_v1:<accountId>:<roomId>:<characterId>` with one record per added character. Each record contains the pool and order. Separate records merge additions from multiple tabs, and repeated Add preserves an existing placement. Failed writes leave the board usable in memory with a localized status notice.
+- Session cleanup on explicit departure and verdict finalization leaves the durable board available for authorized reentry. A real page departure clears the transient room lookup so reload can use the authorized join path. Laravel still decides room entry, host transfer and abandonment. Intel read markers use account-and-room-scoped session keys.
+- Campaign can call `usePersonalBoardActions()` for `hasAdded(id)`, `addSuspect(id)` and `markIntelRead(id)`. Call the Intel action when the background reader opens. The Characters tab, drag overlay and procedural tray use added characters from the released roster. Verdict submission reads the latest Guilty placement and checks host status and initial-interrogation readiness.
+- The tests that covered automatic roster population, board-card Intel and session-only placement now enforce the empty board, preview-triggered unread changes and durable ordered placement. Room-layout and hook coverage exercises malformed records, late snapshots, account and room isolation, storage failure, same-tick verdict filing, host transfer and departure cleanup. The browser fixture exercised real storage events in two tabs, keyboard movement, reload, tab close and reopen, separate accounts, long names and missing portraits at desktop and narrow English and Arabic widths.
+- Frontend `npm test` passed 453 tests. `npm run lint`, `npm run build` and `git diff --check` passed. Laravel `php artisan test` passed 492 tests with 4,565 assertions on in-memory SQLite and two environment-dependent skips. The production Add control and readers are part of Sprint 5. The live multiplayer browser walkthrough and release checks are part of Sprint 6.
+
+### [x] Sprint 5 — Campaign cards, preview and readers
 
 **Depends on:** Sprints 3–4. **Entry points:** `src/pages/GameRoom/tabs/Campaign/{CampaignMap,ZoneCard,CampaignTab,LevelCard}.tsx` and their styles/tests, `src/hooks/useCaseMedia.ts`, `src/pages/GameRoom/tabs/Characters/CharacterCard.tsx`, both player locale files and the existing shared icon vocabulary. Follow `DESIGN.md` and its component/asset references.
 
@@ -143,7 +173,12 @@ Use each sprint as a session-sized unit on the feature branch. Start with the fi
 
 **Acceptance:** Use the real map → summary → travel → character → Intel/Statement → Add → Characters path. Test intersecting numeric IDs, several characters and levels, empty character lists, missing/failed portrait, deceased status, rapid selection, repeated Add and switching between level and character previews. Confirm existing location/encounter flows and level swap icon behave as before.
 
-**Handoff:** Record the shared components used and the keyboard, mobile, English, Arabic and reduced-motion checks still needed for final sign-off.
+**Handoff**
+
+- Campaign groups the released room roster once by zone. The map summary and the zone workspace share that ordering. Character rows reuse the level list's `CampaignCard`, and both preview branches use `CampaignPreviewShell`. The workspace and board share `CharacterPortrait`, the person icon, and `DeceasedStamp`. Portraits still use `useCaseMedia`. Case export already orders by character ID, and import creates characters in manifest order.
+- The production room layout test travels from the real map, opens Statement and Intel, adds a suspect twice, and finds one card on the Characters tab. Campaign tests cover intersecting IDs, release ordering, failed and missing artwork, deceased status, refresh focus and scroll, returning to the map, and the level workspace swap. `npm test` passed 456 tests. `npm run lint`, `npm run build` and `git diff --check` passed. The focused Laravel case-bundle and room discovery suites passed 12 tests and 255 assertions on in-memory SQLite.
+- A local Vite fixture rendered the production room layout with two released characters, two levels with matching IDs, a deceased character, long names and multiline statements. Browser checks exercised English and Arabic at desktop and narrow widths, keyboard pin/dialog/card/reader activation, Escape and Back to map focus return, the reader's scroll region, portrait fallback, and Add without closing the statement. A broken-map fixture also confirmed that its pin remained clickable on mobile.
+- Final sign-off in Sprint 6 still needs the live two-player walkthrough with protected artwork and realtime updates, browser zoom, and a reduced-motion browser run. The new reader introduces no animations, and the existing campaign cards, level preview and map preserve their reduced-motion rules.
 
 ### [ ] Sprint 6 — End-to-end verification and release
 
@@ -158,7 +193,127 @@ Use each sprint as a session-sized unit on the feature branch. Start with the fi
 - **Rendered UI:** Inspect desktop and narrow mobile widths, EN/LTR and AR/RTL, long names and multiline statements, keyboard-only pin/dialog/card/reader operation, focus return, zoom, missing portraits and reduced motion. Verify the three preview actions, no Intel button on either board pool, and no new gate in the procedural tray.
 - **Release:** Deliver coordinated Laravel schema/API and frontend decoder/UI changes. Confirm new-case creation, bundle round-trip, both discovery orders, same-device persistence and the verdict regression matrix. Record failures or blockers explicitly before marking this sprint complete.
 
-**Handoff:** Record final verification evidence and the feature commit(s).
+**Handoff**
+
+- Verified on 2026-12-02 from the working-tree diff on `codex/character-authoring-sprint-1` at base `9b91006`. The production room layout regression covers an empty board on first visit and refresh, a newly released character arriving in a room snapshot, Intel and Statement reads, and exactly one saved suspect after remount. The English realtime messages now describe the released dossier, lead, and evidence. The Arabic dossier message now directs the player to the character's zone.
+- The fixture is `CaseBundleFactory::roomCharacterDiscoveryBundle()`. It imports a published v4 case with an ordinary witness in the initial zone, an ordinary guilty guard in the Vault, and a choice-gated guilty suspect with a private PNG. Phone records require Logs and the suspect. The verdict can be won with both culprits and no dossier reads.
+- **Two-player browser walkthrough.** Used separate local origins for the synthetic host and guest. The guest read Avery's Intel and Statement before adding Avery. The host's board stayed empty through the release and both readers. The host added only the Vault suspect, moved the card to Guilty and back, and filed phone records using the card and Logs. Laravel approved the request and released Vault Call. Both accounts restored their own boards on reload and explicit reentry while the other account kept the room active. The guest retained the three-card order. The original host departed, the guest inherited command, and the original host rejoined as a participant. The new host moved both culprits to Guilty, kept Avery in Suspects, and filed the verdict with the culprits' statements unread. Both clients received a perfect solve with 2/2 culprits, no innocent accusations, and 100 XP. Replaying into a fresh room showed an empty board.
+- **Blind discovery and private media.** In the first room, Check records set the hidden suspect's deceased status, Read the ledger earned the reveal, and Locate the vault opened the zone. The second browser saw neither the Vault nor an unread badge from the early updates. Opening the zone produced one named suspect in the summary, a deceased dossier, and a decoded private portrait. In the replay, opening the Vault first showed only the guard. Check records then Check the list released the deceased suspect to the other client's open summary. A separate live WebSocket subscription on the guest's private room channel verified that the pre-release delta carried only the witness, the early reveal emitted no extra ItemsUnlocked frame, and the opening delta contained only the two level IDs. The subsequent snapshot contained exactly one deceased suspect. The portrait returned `404` in an unreleased room and `200` after release with `image/png`, `nosniff` and `no-store`. The automated suite also checked revocation on removal and verdict retry safety.
+- **Rendered UI.** Inspected desktop at 1280 CSS pixels and mobile at 390 CSS pixels in English and Arabic, with the Arabic reader also checked for page overflow at 320 CSS pixels. Verified long names, multiline statements, literal markup in the English statement, missing portrait fallback, three preview actions, no Intel action in either board pool, keyboard pin/dialog/card/reader activation, and Escape focus return. The mobile English actions wrapped without covering the name or statement. The Arabic reader laid out right-to-left. Native browser zoom and a browser run with the reduced-motion preference enabled remain open. The browser's viewport controls supported responsive sizing but did not change native zoom or expose motion emulation.
+- **Release status.** Local Laravel migration and bundle import succeeded against a new SQLite file. The frontend production build passed. Keep the migration, API and frontend together for deployment. No deployment target was provided. Sprint 6 remains open for the two browser settings checks. Full Pint remains red on baseline formatting and Windows line endings. Pint passes for both backend test files changed in Sprint 6.
+
+#### Reproduce the checks
+
+From `investigation-game-frontend`:
+
+```powershell
+npm test -- src/pages/GameRoom/GameRoomLayout.test.tsx src/pages/GameRoom/tabs/Campaign src/pages/GameRoom/tabs/Characters src/hooks/useSuspectVerdict.test.tsx src/hooks/useInvestigationRequest.test.tsx src/hooks/useRoomDeparture.test.tsx src/hooks/usePersonalBoard.test.tsx src/services/roomContract.test.ts
+npm test
+npm run lint
+npm run build
+```
+
+The focused run passed 147 tests. The full run passed 457 tests across 63 files. Lint and the production build passed.
+
+From `investigation-game-backend`:
+
+```powershell
+$env:APP_ENV = 'testing'
+$env:DB_CONNECTION = 'sqlite'
+$env:DB_DATABASE = ':memory:'
+$env:DB_URL = ''
+$env:APP_CONFIG_CACHE = 'bootstrap/cache/sprint6-test-config.php'
+php artisan test --filter='AdminCharacterRouteTest|CaseBundle|CaseImport|CaseExport|RoomCharacterDiscoveryTest|PlayerContractTest|RoomAccessSecurityTest|PrivateChannelAuthorizationTest|InvestigationRequestSubmissionTest|MediaOwnershipTest|Verdict|CasePlayabilityTest'
+php artisan test
+php vendor/laravel/pint/builds/pint --test
+php vendor/laravel/pint/builds/pint --test tests/Feature/RoomCharacterDiscoveryTest.php tests/Support/CaseBundleFactory.php
+```
+
+The focused Laravel run passed 327 tests with 2,328 assertions and one environment-dependent skip. The full run passed 492 tests with 4,565 assertions and two environment-dependent skips. Windows PHP needed to run outside the sandbox for its readability checks. The suites used only in-memory SQLite. `git diff --check` passed from the repository root.
+
+#### Recreate the browser fixture
+
+Use fresh PowerShell sessions. In the backend directory, set the following environment for the migration and for each Laravel process. Give the fixture storage path a new name if it already exists.
+
+```powershell
+$env:APP_ENV = 'local'
+$env:APP_DEBUG = 'false'
+$env:APP_URL = 'http://127.0.0.1:8188'
+$env:LARAVEL_STORAGE_PATH = Join-Path $PWD 'storage/sprint6-local-5186'
+$env:DB_CONNECTION = 'sqlite'
+$env:DB_DATABASE = Join-Path $env:LARAVEL_STORAGE_PATH 'sprint6.sqlite'
+$env:DB_URL = ''
+$env:APP_CONFIG_CACHE = Join-Path $env:LARAVEL_STORAGE_PATH 'unused-config.php'
+$env:APP_KEY = php artisan key:generate --show
+$env:FILESYSTEM_DISK = 'local'
+$env:CACHE_STORE = 'database'
+$env:SESSION_DRIVER = 'array'
+$env:QUEUE_CONNECTION = 'database'
+$env:BROADCAST_CONNECTION = 'reverb'
+$env:REVERB_HOST = '127.0.0.1'
+$env:REVERB_PORT = '8189'
+$env:REVERB_SCHEME = 'http'
+$env:REVERB_APP_ID = 'sprint6-local'
+$env:REVERB_APP_KEY = 'sprint6-local'
+$env:REVERB_APP_SECRET = 'sprint6-local-test-only'
+$env:REVERB_ALLOWED_ORIGINS = '127.0.0.1,localhost'
+```
+
+Run the following once to build the fixture. The case is generated from test data. The password is only for the two disposable accounts.
+
+```powershell
+if (Test-Path -LiteralPath $env:LARAVEL_STORAGE_PATH) { throw 'Fixture directory already exists' }
+New-Item -ItemType Directory -Path $env:LARAVEL_STORAGE_PATH | Out-Null
+New-Item -ItemType File -Path $env:DB_DATABASE | Out-Null
+php artisan migrate --force
+if ($LASTEXITCODE -ne 0) { throw 'Fixture migration failed' }
+@'
+<?php
+require getcwd().'/vendor/autoload.php';
+$app = require getcwd().'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$archive = Tests\Support\CaseBundleFactory::roomCharacterDiscoveryBundle();
+try {
+    $bundle = new Illuminate\Http\UploadedFile($archive, 'case-bundle.zip', 'application/zip', null, true);
+    $case = app(App\Services\Case\CaseImportService::class)->import($bundle, true);
+} finally {
+    unlink($archive);
+}
+foreach (['host', 'guest'] as $role) {
+    App\Models\User::factory()->create([
+        'email' => "$role-sprint6@example.test",
+        'password' => Illuminate\Support\Facades\Hash::make('Fixture-Only-5186'),
+    ]);
+}
+$case->characters()->where('name', 'Witness')->sole()->update([
+    'name' => 'Avery Montgomery, night-shift warehouse records supervisor',
+]);
+$case->characters()->where('name', 'Vault guard')->sole()->update([
+    'name' => 'حارس الخزنة ومسؤول حفظ سجلات المستودع أثناء المناوبة الليلية',
+    'statement' => "كنت أعمل أثناء المناوبة الليلية.\n\nثم راجعت سجلات المستودع قبل إغلاق الأبواب.",
+]);
+'@ | Set-Content -Encoding utf8 (Join-Path $env:LARAVEL_STORAGE_PATH 'seed.php')
+php (Join-Path $env:LARAVEL_STORAGE_PATH 'seed.php')
+```
+
+Start the API and Reverb in separate backend shells with the fixture environment and the same generated `APP_KEY`.
+
+```powershell
+php artisan serve --host=127.0.0.1 --port=8188 --no-reload
+php artisan reverb:start --host=127.0.0.1 --port=8189
+```
+
+Start Vite twice from the frontend directory, once per port. Open the two origins, sign in as `host-sprint6@example.test` and `guest-sprint6@example.test`, start Factory Case as host and open its `/room/<invite>` URL on the guest origin.
+
+```powershell
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8188'
+$env:VITE_REVERB_APP_KEY = 'sprint6-local'
+$env:VITE_REVERB_HOST = '127.0.0.1'
+$env:VITE_REVERB_PORT = '8189'
+$env:VITE_REVERB_SCHEME = 'http'
+npm run dev -- --host 127.0.0.1 --port 5188 --strictPort
+npm run dev -- --host 127.0.0.1 --port 5190 --strictPort
+```
 
 ## Session log
 
@@ -166,7 +321,7 @@ Use each sprint as a session-sized unit on the feature branch. Start with the fi
 | --- | --- | --- | --- |
 | 1 — Data and authoring | Complete | Working-tree diff on `codex/character-authoring-sprint-1` | Fresh SQLite and focused backend checks passed. Frontend 447 tests, lint and build passed. Full backend suite has eight character-bearing legacy bundle failures assigned to Sprint 2. |
 | 2 — Bundles and fixtures | Complete | Working-tree diff on `codex/character-authoring-sprint-1` | Full SQLite backend suite passed with 490 tests and two environment-dependent skips. V4 round trip, validation, grant, cleanup and playability checks passed. Targeted Pint still reports pre-existing findings. |
-| 3 — Room discovery and verdict eligibility | Pending | — | — |
-| 4 — Personal board | Pending | — | — |
-| 5 — Campaign experience | Pending | — | — |
-| 6 — Integration and release | Pending | — | — |
+| 3 — Room discovery and verdict eligibility | Complete | Working-tree diff on `codex/character-authoring-sprint-1` | Full backend and frontend suites, lint and build passed. Two environment-dependent backend tests skipped. Targeted Pint findings match HEAD. |
+| 4 — Personal board | Complete | Working-tree diff on `codex/character-authoring-sprint-1` | Frontend 453 tests, lint and build passed. Laravel 492 tests passed with two skips. Browser fixture checked keyboard, local persistence, cross-tab updates and English/Arabic layouts. |
+| 5 — Campaign experience | Complete | Working-tree diff on `codex/character-authoring-sprint-1` | Frontend 456 tests, lint and build passed. Focused Laravel discovery and bundle suites passed 12 tests. Local browser fixture covered keyboard, desktop and narrow English/Arabic layouts. Live multiplayer, zoom and reduced-motion sign-off remain in Sprint 6. |
+| 6 — Integration and release | Verification in progress | Working-tree diff on `codex/character-authoring-sprint-1` | Automated, live multiplayer and responsive checks passed. Native browser zoom and reduced-motion sign-off remain open. Full Pint reports baseline and line-ending issues. |

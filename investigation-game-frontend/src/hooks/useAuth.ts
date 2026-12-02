@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { login, register, getToken } from '@/services/auth';
 import { request } from '@/services/request';
 import { account } from '@/services/accountContract';
@@ -10,14 +10,14 @@ import type { User } from '@/types';
 // Authoritative Session Verification Hook
 export function useAuthSession(token: string | null = getToken()) {
   return useQuery<User>({
-    queryKey: ['authUser'],
+    queryKey: ['authUser', token],
     enabled: !!token,
     queryFn: async ({ signal }) => {
-      const token = getToken();
-      if (!token) throw new Error('No authentication token found.');
+      if (!token || token !== getToken()) throw new Error('Authentication session changed.');
 
       const result = await request('/user', account, { signal });
       if (!result.isSuccess) throw new Error(result.errorMessage);
+      if (token !== getToken()) throw new Error('Authentication session changed.');
       setSafeStorage('local', AUTH_USER_KEY, result.value);
       return result.value;
     },
@@ -27,7 +27,6 @@ export function useAuthSession(token: string | null = getToken()) {
 }
 
 export function useAuth(onSuccess: (user: User) => void) {
-  const queryClient = useQueryClient();
   const [isLogin, setIsLogin] = useState(true);
 
   const [email, setEmail] = useState('');
@@ -67,9 +66,8 @@ export function useAuth(onSuccess: (user: User) => void) {
     },
     onSettled: () => { submitting.current = false; },
     onSuccess: (data) => {
+      if (data.token !== getToken()) return;
       setSafeStorage('local', AUTH_USER_KEY, data.user);
-      // Seed the cache with the trusted server response directly
-      queryClient.setQueryData(['authUser'], data.user);
       onSuccess(data.user);
     }
   });

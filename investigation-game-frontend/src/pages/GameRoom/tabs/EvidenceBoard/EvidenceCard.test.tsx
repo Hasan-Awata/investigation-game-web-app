@@ -42,7 +42,7 @@ function PlayableBoardDragContext({ children, addEvidenceToTray }: {
 }) {
   const sidebarRef = useRef<HTMLElement>(null);
   const drag = useRoomDragAndDrop({
-    accumulatedEvidences: [documentEvidence], accumulatedCharacters: [], sidebarRef,
+    accumulatedEvidences: [documentEvidence], boardCharacters: [], sidebarRef,
     isTrayVisible: true, areCharacterPoolsVisible: false, showProceduralTray: noop,
     addEvidenceToTray, addCharacterToTray: noop, handleCharacterDrop: noop,
   });

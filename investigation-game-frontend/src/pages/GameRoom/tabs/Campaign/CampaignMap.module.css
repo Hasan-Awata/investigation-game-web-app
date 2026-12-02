@@ -34,18 +34,34 @@
 .custom-map-image {
   width: 100%;
   height: auto;
+  /* Keep percentage-based pins in the canvas if the image has no intrinsic size. */
+  aspect-ratio: auto 1 / 1;
   display: block;
   pointer-events: none;
 }
 
 .map-pin-wrapper {
   position: absolute;
+  min-inline-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   transform: translate(-50%, -100%);
   z-index: 10;
+}
+
+.map-pin-wrapper:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+
+.map-pin-wrapper:focus-visible .pin-tooltip {
+  opacity: 1;
+  transform: none;
 }
 
 .tactical-svg-pin {
@@ -64,7 +80,9 @@
   color: var(--text-primary);
   font-family: var(--font-primary);
   font-size: 0.85rem;
-  white-space: nowrap;
+  inline-size: max-content;
+  max-inline-size: min(14rem, 55vw);
+  overflow-wrap: anywhere;
   opacity: 0;
   pointer-events: none;
   box-shadow: 0 4px 10px rgba(0,0,0,0.5);

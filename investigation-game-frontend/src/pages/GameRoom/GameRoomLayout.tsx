@@ -2,11 +2,13 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DndContext } from '@dnd-kit/core';
 import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
+import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 import type { ToastNotification } from '@/context/RoomContext.shared';
 import { useInvestigationRequest } from '@/hooks/useInvestigationRequest';
 import { useLeaveRoom } from '@/hooks/useLeaveRoom';
 import { useRoomPageHide } from '@/hooks/useRoomPageHide';
 import { useSuspectVerdict } from '@/hooks/useSuspectVerdict';
+import { usePersonalBoard } from '@/hooks/usePersonalBoard';
 import type { FinalStats } from '@/types';
 import GameEndOverlay from './components/GameEffects/GameEndOverlay';
 import RoomExitDialog from './components/RoomDialogs/RoomExitDialog';
@@ -21,6 +23,7 @@ import { useRoomDragAndDrop } from './hooks/useRoomDragAndDrop';
 import styles from './GameRoomLayout.module.css';
 
 interface GameRoomLayoutProps {
+  accountId?: number;
   resolutionMessage: string | null;
   finalStats: FinalStats | null;
   toasts: (ToastNotification & { visible?: boolean })[];
@@ -28,10 +31,10 @@ interface GameRoomLayoutProps {
   onToastPauseChange?: (paused: boolean) => void;
 }
 
-export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, onDismissToast, onToastPauseChange }: GameRoomLayoutProps) {
+export default function GameRoomLayout({ accountId, resolutionMessage, finalStats, toasts, onDismissToast, onToastPauseChange }: GameRoomLayoutProps) {
   const { t } = useTranslation();
   const { room, accumulatedEvidences, accumulatedCharacters, refreshRoomData } = useRoomData();
-  const { viewedEvidences, viewedCharacters, globalFeedback, setGlobalFeedback, setGameOverData } = useRoomUI();
+  const { viewedEvidences, viewedCharacters, markCharacterAsViewed, globalFeedback, setGlobalFeedback, setGameOverData } = useRoomUI();
 
   const [workspace, setWorkspace] = useState(() => initialWorkspace(room.id));
   if (workspace.roomId !== room.id) {
@@ -55,8 +58,9 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
   const closeExitWarning = () => setShowExitWarning(false);
   const departure = useLeaveRoom(room, closeExitWarning);
 
-  const request = useInvestigationRequest(room, refreshRoomData);
-  const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData);
+  const board = usePersonalBoard(accountId, room, accumulatedCharacters);
+  const request = useInvestigationRequest(room, refreshRoomData, board.selectableIds);
+  const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds);
 
   useLayoutEffect(() => {
     const frame = sidebarFrameRef.current;
@@ -70,7 +74,7 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
     return () => observer.disconnect();
   }, []);
 
-  useRoomPageHide(room.id);
+  useRoomPageHide(room.id, room.invite_code);
 
   const selectSidebarTab = (tab: SidebarTab) => {
     setSidebarTab(tab);
@@ -85,18 +89,18 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
 
   const drag = useRoomDragAndDrop({
     accumulatedEvidences,
-    accumulatedCharacters,
+    boardCharacters: board.cards,
     sidebarRef: isSidebarCollapsed ? collapsedDragEdgeRef : sidebarRef,
     isTrayVisible: !isSidebarCollapsed && sidebarTab === 'procedural',
     areCharacterPoolsVisible: activeTab === 'characters',
     showProceduralTray: () => selectSidebarTab('procedural'),
     addEvidenceToTray: request.addEvidenceToTray,
     addCharacterToTray: request.addCharacterToTray,
-    handleCharacterDrop: verdict.handleCharacterDrop,
+    handleCharacterDrop: board.moveSuspect,
   });
 
   const hasUnreadEvidence = accumulatedEvidences.some(ev => !viewedEvidences.has(ev.id));
-  const hasUnreadCharacters = accumulatedCharacters.some(character => !viewedCharacters.has(character.id));
+  const unreadCharacterCount = board.cards.filter(character => !viewedCharacters.has(character.id)).length;
 
   return (
     <DndContext {...drag.contextProps}>
@@ -170,7 +174,7 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
               onExit={() => setShowExitWarning(true)}
               requestTray={{
                 accumulatedEvidences,
-                accumulatedCharacters,
+                accumulatedCharacters: board.cards,
                 trayEvidences: request.trayEvidences,
                 trayCharacters: request.trayCharacters,
                 selectedRequestId: request.selectedRequestId,
@@ -191,26 +195,35 @@ export default function GameRoomLayout({ resolutionMessage, finalStats, toasts, 
           </div>
         </div>
 
-        <RoomWorkspace
-          isDragging={drag.isDragging}
-          onOpenRequiredRequest={requestId => {
-            setSidebarCollapsed(false);
-            setSidebarTab('procedural');
-            setRequestListExpanded(true);
-            request.selectRequest(requestId);
-          }}
-          roomId={room.id}
-          visitedTabs={visitedTabs}
-          managementTrust={room.management_trust}
-          navigation={{ activeTab, hasUnreadEvidence, hasUnreadCharacters, onSelectTab: selectWorkspaceTab }}
-          verdict={{
-            characterOrder: verdict.characterOrder,
-            isSubmitting: verdict.isSubmitting,
-            feedback: verdict.feedback,
-            submitVerdict: verdict.submitVerdict,
-            clearFeedback: verdict.clearFeedback,
-          }}
-        />
+        <PersonalBoardContext.Provider value={{
+          hasAdded: id => board.selectableIds.has(id),
+          addSuspect: board.addSuspect,
+          markIntelRead: markCharacterAsViewed,
+        }}>
+          <RoomWorkspace
+            isDragging={drag.isDragging}
+            onOpenRequiredRequest={requestId => {
+              setSidebarCollapsed(false);
+              setSidebarTab('procedural');
+              setRequestListExpanded(true);
+              request.selectRequest(requestId);
+            }}
+            roomId={room.id}
+            visitedTabs={visitedTabs}
+            managementTrust={room.management_trust}
+            boardPersistenceError={board.hasPersistenceError}
+            navigation={{ activeTab, hasUnreadEvidence, unreadCharacterCount, onSelectTab: selectWorkspaceTab }}
+            verdict={{
+              pools: board.pools,
+              canFile: verdict.canFile,
+              viewedCharacters,
+              isSubmitting: verdict.isSubmitting,
+              feedback: verdict.feedback,
+              submitVerdict: verdict.submitVerdict,
+              clearFeedback: verdict.clearFeedback,
+            }}
+          />
+        </PersonalBoardContext.Provider>
 
         <RoomDragOverlay evidence={drag.activeEvidence} character={drag.activeCharacter} />
       </div>

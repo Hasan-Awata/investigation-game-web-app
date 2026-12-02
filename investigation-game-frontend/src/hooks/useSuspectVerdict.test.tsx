@@ -3,8 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { submitSuspectVerdict, type SubmitSuspectVerdictResponse } from '@/services/api';
-import type { GameCase, GameRoom } from '@/types';
+import type { Character, GameCase, GameRoom } from '@/types';
 import { failure, success, type Result } from '@/utils/Result';
+import { personalBoardPrefix } from '@/utils/personalBoardStorage';
+import { usePersonalBoard } from './usePersonalBoard';
 import { useSuspectVerdict } from './useSuspectVerdict';
 
 vi.mock('@/services/api', () => ({ submitSuspectVerdict: vi.fn() }));
@@ -16,6 +18,8 @@ vi.mock('@/context/RoomContext.shared', () => ({
 const resultStats = { time_taken: '1 minute', xp_gained: 0, max_xp: 0, suspects_caught: 0, total_guilty: 0, innocents_accused: 0 };
 const firstRoom: GameRoom = { id: 1, invite_code: 'FIRST', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
 const secondRoom = { ...firstRoom, id: 2, invite_code: 'SECOND' };
+const released = [1, 2, 3, 8, 9].map(id => ({ id, name: String(id) }) as Character);
+const boardKey = (id: number, room = firstRoom, accountId = 1) => personalBoardPrefix(accountId, room.id) + id;
 const storageKey = (room = firstRoom) => `room_${room.invite_code}_guilty_characters`;
 const unassignedStorageKey = (room = firstRoom) => `room_${room.invite_code}_unassigned_characters`;
 
@@ -31,7 +35,11 @@ function setup(room = firstRoom) {
   const gameOver = vi.fn();
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const hook = renderHook(({ room }) => useSuspectVerdict(room, refresh, gameOver), { wrapper, initialProps: { room } });
+  const hook = renderHook(({ room, accountId }) => {
+    const board = usePersonalBoard(accountId, room, released);
+    const verdict = useSuspectVerdict(room, refresh, gameOver, accountId, board.getGuiltyIds);
+    return { ...verdict, ...board };
+  }, { wrapper, initialProps: { room, accountId: 1 } });
   return { ...hook, refresh, gameOver };
 }
 
@@ -40,45 +48,6 @@ function pendingResponse() {
   const promise = new Promise<Result<SubmitSuspectVerdictResponse>>(done => { resolve = done; });
   return { promise, resolve };
 }
-
-it('validates persisted IDs and retains IDs absent from the current character payload', () => {
-  sessionStorage.setItem(storageKey(), JSON.stringify([8, '9', null, -1, 8, 99, 1.2]));
-  const hook = setup();
-  expect(hook.result.current.characterOrder.guilty).toEqual([8, 99]);
-  expect(JSON.parse(sessionStorage.getItem(storageKey())!)).toEqual([8, 99]);
-});
-
-it.each(['{broken', '{"id":3}'])('recovers from corrupt or incompatible storage: %s', stored => {
-  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  sessionStorage.setItem(storageKey(), stored);
-  expect(setup().result.current.characterOrder.guilty).toEqual([]);
-  expect(warning).toHaveBeenCalled();
-});
-
-it('keeps rapid drops and restores both zone orders after remounting', () => {
-  const hook = setup();
-  act(() => {
-    hook.result.current.handleCharacterDrop(1, 'guilty');
-    hook.result.current.handleCharacterDrop(2, 'guilty');
-    hook.result.current.handleCharacterDrop(1, 'guilty');
-    hook.result.current.handleCharacterDrop(3, 'unassigned');
-    hook.result.current.handleCharacterDrop(2, 'unassigned');
-    hook.result.current.handleCharacterDrop(3, 'unassigned');
-  });
-  const finalOrder = { guilty: [1], unassigned: [2, 3] };
-  expect(hook.result.current.characterOrder).toEqual(finalOrder);
-  hook.unmount();
-  expect(setup().result.current.characterOrder).toEqual(finalOrder);
-});
-
-it('keeps selection usable if persistence fails', () => {
-  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Quota'); });
-  const hook = setup();
-  act(() => hook.result.current.handleCharacterDrop(1, 'guilty'));
-  expect(hook.result.current.characterOrder.guilty).toEqual([1]);
-  expect(warning).toHaveBeenCalled();
-});
 
 it('guards readiness inside the workflow before starting a request', () => {
   const room = { ...firstRoom, game_case: { zones: [{ levels: [
@@ -90,19 +59,41 @@ it('guards readiness inside the workflow before starting a request', () => {
   expect(hook.result.current.isSubmitting).toBe(false);
 });
 
+it('uses the newly assigned host’s own board and guards filing before transfer', async () => {
+  const hook = setup();
+  act(() => {
+    hook.result.current.addSuspect(1);
+    hook.result.current.moveSuspect(1, 'guilty');
+  });
+  hook.rerender({ room: firstRoom, accountId: 2 });
+  expect(hook.result.current.canFile).toBe(false);
+  act(() => {
+    hook.result.current.addSuspect(2);
+    hook.result.current.moveSuspect(2, 'guilty');
+    hook.result.current.submitVerdict();
+  });
+  expect(submitSuspectVerdict).not.toHaveBeenCalled();
+  hook.rerender({ room: { ...firstRoom, host_user_id: 2 }, accountId: 2 });
+  expect(hook.result.current.canFile).toBe(true);
+  act(() => hook.result.current.submitVerdict());
+  await waitFor(() => expect(submitSuspectVerdict).toHaveBeenCalledExactlyOnceWith(1, [2]));
+});
+
 it('locks duplicate submission synchronously and snapshots same-tick selections', async () => {
   const response = pendingResponse();
   vi.mocked(submitSuspectVerdict).mockReturnValue(response.promise);
   const hook = setup();
   act(() => {
-    hook.result.current.handleCharacterDrop(1, 'guilty');
-    hook.result.current.handleCharacterDrop(2, 'guilty');
+    hook.result.current.addSuspect(1);
+    hook.result.current.addSuspect(2);
+    hook.result.current.moveSuspect(1, 'guilty');
+    hook.result.current.moveSuspect(2, 'guilty');
     hook.result.current.submitVerdict();
     hook.result.current.submitVerdict();
-    hook.result.current.handleCharacterDrop(1, 'unassigned');
+    hook.result.current.moveSuspect(1, 'unassigned');
   });
   await waitFor(() => expect(submitSuspectVerdict).toHaveBeenCalledExactlyOnceWith(1, [1, 2]));
-  expect(hook.result.current.characterOrder.guilty).toEqual([2]);
+  expect(hook.result.current.pools.guilty.map(character => character.id)).toEqual([2]);
   expect(hook.result.current.isSubmitting).toBe(true);
   await act(async () => response.resolve(failure('Offline')));
   expect(hook.result.current.isSubmitting).toBe(false);
@@ -112,11 +103,11 @@ it.each(['transport', 'assessment'])('retains selection after %s failure and per
   vi.mocked(submitSuspectVerdict).mockResolvedValueOnce(kind === 'transport'
     ? failure('Rejected') : success({ status: 'failed', management_trust: 75, trust_loss: 25, message: 'Rejected' }));
   const hook = setup();
-  act(() => { hook.result.current.handleCharacterDrop(3, 'guilty'); hook.result.current.submitVerdict(); });
+  act(() => { hook.result.current.addSuspect(3); hook.result.current.moveSuspect(3, 'guilty'); hook.result.current.submitVerdict(); });
   await waitFor(() => expect(hook.result.current.feedback?.message).toBe(kind === 'transport' ? 'Rejected' : 'Rejected gameRoom.trustLoss.verdict'));
   expect(hook.result.current.isSubmitting).toBe(false);
   expect(hook.gameOver).not.toHaveBeenCalled();
-  expect(hook.result.current.characterOrder.guilty).toEqual([3]);
+  expect(hook.result.current.pools.guilty.map(character => character.id)).toEqual([3]);
   act(() => hook.result.current.clearFeedback());
   expect(hook.result.current.feedback).toBeNull();
   if (kind === 'assessment') await waitFor(() => expect(hook.refresh).toHaveBeenCalled());
@@ -124,16 +115,19 @@ it.each(['transport', 'assessment'])('retains selection after %s failure and per
   await waitFor(() => expect(hook.gameOver).toHaveBeenCalledWith('Closed', resultStats));
 });
 
-it('cleans only the originating room on success without repersisting cleared IDs', async () => {
+it('cleans transient state in the originating room and retains durable placements', async () => {
   sessionStorage.setItem(storageKey(secondRoom), '[9]');
   sessionStorage.setItem(unassignedStorageKey(secondRoom), '[10]');
+  sessionStorage.setItem(storageKey(), '[8]');
+  sessionStorage.setItem(unassignedStorageKey(), '[10]');
   const hook = setup();
-  act(() => { hook.result.current.handleCharacterDrop(3, 'guilty'); hook.result.current.submitVerdict(); });
+  act(() => { hook.result.current.addSuspect(3); hook.result.current.moveSuspect(3, 'guilty'); hook.result.current.submitVerdict(); });
   await waitFor(() => expect(hook.gameOver).toHaveBeenCalledOnce());
   expect(sessionStorage.getItem(storageKey())).toBeNull();
   expect(sessionStorage.getItem(unassignedStorageKey())).toBeNull();
   expect(sessionStorage.getItem(storageKey(secondRoom))).toBe('[9]');
   expect(sessionStorage.getItem(unassignedStorageKey(secondRoom))).toBe('[10]');
+  expect(JSON.parse(localStorage.getItem(boardKey(3))!)).toMatchObject({ pool: 'guilty' });
   expect(hook.result.current.isSubmitting).toBe(false);
   act(() => hook.result.current.submitVerdict());
   expect(submitSuspectVerdict).toHaveBeenCalledOnce();
@@ -155,10 +149,11 @@ it.each(['success', 'failure'])('ignores a late %s after switching rooms while t
   vi.mocked(submitSuspectVerdict).mockReturnValueOnce(oldResponse.promise).mockReturnValueOnce(newResponse.promise);
   sessionStorage.setItem(storageKey(secondRoom), '[9]');
   const hook = setup();
-  act(() => { hook.result.current.handleCharacterDrop(3, 'guilty'); hook.result.current.submitVerdict(); });
+  act(() => { hook.result.current.addSuspect(3); hook.result.current.moveSuspect(3, 'guilty'); hook.result.current.submitVerdict(); });
   await waitFor(() => expect(submitSuspectVerdict).toHaveBeenCalledWith(1, [3]));
-  hook.rerender({ room: secondRoom });
-  expect(hook.result.current.characterOrder.guilty).toEqual([9]);
+  localStorage.setItem(boardKey(9, secondRoom), JSON.stringify({ pool: 'guilty', order: 999 }));
+  hook.rerender({ room: secondRoom, accountId: 1 });
+  expect(hook.result.current.pools.guilty.map(character => character.id)).toEqual([9]);
   expect(hook.result.current.isSubmitting).toBe(false);
   expect(hook.result.current.feedback).toBeNull();
   act(() => hook.result.current.submitVerdict());

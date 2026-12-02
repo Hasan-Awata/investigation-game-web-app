@@ -29,7 +29,11 @@ const createState = (room: GameRoom): TrayState => ({
   selectedRequestId: null, trayEvidences: [], trayCharacters: [], feedback: null, isSubmitting: false,
 });
 
-export function useInvestigationRequest(room: GameRoom, refreshRoomData: () => void | Promise<void>) {
+export function useInvestigationRequest(
+  room: GameRoom,
+  refreshRoomData: () => void | Promise<void>,
+  selectableCharacterIds: ReadonlySet<number>,
+) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { addGlobalToast } = useRoomUI();
@@ -48,6 +52,7 @@ export function useInvestigationRequest(room: GameRoom, refreshRoomData: () => v
   }
 
   const { scope } = state;
+  const trayCharacters = state.trayCharacters.filter(id => selectableCharacterIds.has(id));
   const activeScope = useRef<RequestScope | null>(null);
   const pendingSubmission = useRef<RequestSubmission | null>(null);
   useLayoutEffect(() => {
@@ -128,7 +133,7 @@ export function useInvestigationRequest(room: GameRoom, refreshRoomData: () => v
       : { ...previous, trayEvidences: [...previous.trayEvidences, id] });
   };
   const addCharacterToTray = (id: number) => {
-    if (canEdit()) setState(previous => previous.trayCharacters.includes(id) ? previous
+    if (canEdit() && selectableCharacterIds.has(id)) setState(previous => previous.trayCharacters.includes(id) ? previous
       : { ...previous, trayCharacters: [...previous.trayCharacters, id] });
   };
   const removeItem = (id: number, type: 'evidence' | 'character') => {
@@ -138,15 +143,15 @@ export function useInvestigationRequest(room: GameRoom, refreshRoomData: () => v
       : { ...previous, trayCharacters: previous.trayCharacters.filter(item => item !== id) });
   };
   const submitRequest = () => {
-    if (!canEdit() || !selectedRequest || state.trayEvidences.length + state.trayCharacters.length < 2) return;
-    const submission = { scope, requestId: selectedRequest.id, evidenceIds: [...state.trayEvidences], characterIds: [...state.trayCharacters] };
+    if (!canEdit() || !selectedRequest || state.trayEvidences.length + trayCharacters.length < 2) return;
+    const submission = { scope, requestId: selectedRequest.id, evidenceIds: [...state.trayEvidences], characterIds: trayCharacters };
     pendingSubmission.current = submission;
     setState(previous => ({ ...previous, isSubmitting: true, feedback: null }));
     requestMutation.mutate(submission);
   };
 
   return {
-    trayEvidences: state.trayEvidences, trayCharacters: state.trayCharacters,
+    trayEvidences: state.trayEvidences, trayCharacters,
     selectedRequestId: selectedRequest?.id ?? null, proceduralRequests, completedRequestIds, selectRequest, clearSelection,
     addEvidenceToTray, addCharacterToTray, removeItem, submitRequest,
     isSubmitting: state.isSubmitting, feedback: state.feedback,

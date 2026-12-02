@@ -8,17 +8,19 @@ export type WorkspaceTab = 'details' | 'evidences' | 'campaign' | 'characters';
 export interface RoomNavigationProps {
   activeTab: WorkspaceTab;
   hasUnreadEvidence: boolean;
-  hasUnreadCharacters: boolean;
+  unreadCharacterCount: number;
   onSelectTab: (tab: WorkspaceTab) => void;
 }
 
-export default function RoomNavigation({ activeTab, hasUnreadEvidence, hasUnreadCharacters, onSelectTab, managementTrust }: RoomNavigationProps & { managementTrust: number | null }) {
+export default function RoomNavigation({ activeTab, hasUnreadEvidence, unreadCharacterCount, onSelectTab, managementTrust }: RoomNavigationProps & { managementTrust: number | null }) {
   const { t } = useTranslation();
   const rowRef = useRoomTabIndicator(activeTab);
-  const tabs: { id: WorkspaceTab; label: string; hasUnread?: boolean }[] = [
+  const tabs: { id: WorkspaceTab; label: string; unreadTitle?: string }[] = [
     { id: 'details', label: t('pages.gameRoom.layout.tabs.caseDetails') },
-    { id: 'evidences', label: t('pages.gameRoom.layout.tabs.evidences'), hasUnread: hasUnreadEvidence },
-    { id: 'characters', label: t('pages.gameRoom.layout.tabs.personsOfInterest', 'Persons of Interest'), hasUnread: hasUnreadCharacters },
+    { id: 'evidences', label: t('pages.gameRoom.layout.tabs.evidences'),
+      unreadTitle: hasUnreadEvidence ? t('pages.gameRoom.layout.tabs.unreadIntel') : undefined },
+    { id: 'characters', label: t('pages.gameRoom.layout.tabs.personsOfInterest', 'Persons of Interest'),
+      unreadTitle: unreadCharacterCount > 0 ? t('pages.gameRoom.characterFolio.unreadCharacters', { count: unreadCharacterCount }) : undefined },
     { id: 'campaign', label: t('pages.gameRoom.layout.tabs.campaign') },
   ];
 
@@ -27,7 +29,7 @@ export default function RoomNavigation({ activeTab, hasUnreadEvidence, hasUnread
       <nav className={styles.navbar}>
         <div className={styles.navLinks} ref={rowRef}>
           <span className={styles.tabHighlight} aria-hidden="true" />
-          {tabs.map(({ id, label, hasUnread }) => (
+          {tabs.map(({ id, label, unreadTitle }) => (
             <button
               key={id}
               type="button"
@@ -37,7 +39,7 @@ export default function RoomNavigation({ activeTab, hasUnreadEvidence, hasUnread
             >
               <span className={styles.tabLabel}>{label}</span>
               <span className={styles.tabInk} aria-hidden="true">{label}</span>
-              {hasUnread && <span className={styles.unreadIndicator} title={t('pages.gameRoom.layout.tabs.unreadIntel')} />}
+              {unreadTitle && <span className={styles.unreadIndicator} title={unreadTitle} />}
             </button>
           ))}
         </div>

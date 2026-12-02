@@ -3,8 +3,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { DndContextProps, DragEndEvent } from '@dnd-kit/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
+import { useViewedItems } from '@/hooks/useViewedItems';
 import type { Character, Evidence, GameRoom } from '@/types';
 import { failure, success } from '@/utils/Result';
 import GameRoomLayout from './GameRoomLayout';
@@ -14,7 +15,6 @@ import styles from './GameRoomLayout.module.css';
 const handlers = vi.hoisted(() => ({
   addEvidenceToTray: vi.fn(),
   addCharacterToTray: vi.fn(),
-  handleCharacterDrop: vi.fn(),
   selectRequest: vi.fn(),
   changeLanguage: vi.fn(),
   getLocalUser: vi.fn(),
@@ -57,40 +57,57 @@ vi.mock('@/hooks/useInvestigationRequest', () => ({
   },
 }));
 vi.mock('@/hooks/useSuspectVerdict', () => ({
-  useSuspectVerdict: () => ({ characterOrder: { guilty: [], unassigned: [] }, handleCharacterDrop: handlers.handleCharacterDrop }),
+  useSuspectVerdict: () => ({ canFile: true }),
 }));
-vi.mock('./tabs/Campaign/CampaignTab', () => ({
-  default: function CampaignFixture({ onOpenRequiredRequest }: { onOpenRequiredRequest: (id: number) => void }) {
-    const [visits, setVisits] = useState(0);
-    return <><button onClick={() => setVisits(visits + 1)}>Lead visits: {visits}</button>
-      <button onClick={() => onOpenRequiredRequest(20)}>Open required request</button></>;
-  },
-}));
-
-const room: GameRoom = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
+const room: GameRoom = {
+  id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100,
+  game_case: { id: 1, title: 'The case', story: '', XP_on_solve: 10, zones: [
+    { id: 1, case_id: 1, title: 'Warehouse district', order_index: 1, levels: [
+      { id: 9, zone_id: 1, title: 'Sealed records', details: '', is_initial: true, order_index: 1, presentation_type: 'location', required_request_id: 20 },
+    ] },
+  ] },
+};
 const evidence: Evidence = {
   id: 7, case_id: 1, title: 'Recovered recording', evidence_type: 'audio', is_initial: true,
 };
-const character: Character = { id: 9, case_id: 1, name: 'Avery', default_status: 'alive' };
+const character: Character = {
+  id: 9, case_id: 1, zone_id: 1, name: 'Avery', statement: 'I heard the bell.',
+  default_status: 'available', current_status: 'available', is_unlocked: true,
+};
 const noop = () => undefined;
 
-function roomLayout(currentRoom: GameRoom, refreshRoomData = async () => {}) {
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+function LayoutFixture({ accountId }: { accountId: number }) {
+  const { viewedItems, markItemAsViewed } = useViewedItems(accountId, 'characters');
+  return <RoomUIProvider
+    viewedEvidences={new Set()}
+    viewedCharacters={viewedItems}
+    globalFeedback={null}
+    markEvidenceAsViewed={noop}
+    markCharacterAsViewed={markItemAsViewed}
+    setGameOverData={noop}
+    addGlobalToast={noop}
+    setGlobalFeedback={noop}
+  >
+    <GameRoomLayout accountId={accountId} resolutionMessage={null} finalStats={null} toasts={[]} />
+  </RoomUIProvider>;
+}
+
+function roomLayout(
+  currentRoom: GameRoom,
+  refreshRoomData = async () => {},
+  accountId = 1,
+  releasedCharacters = [character],
+) {
   return (
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
-      <RoomDataProvider room={currentRoom} accumulatedEvidences={[evidence]} accumulatedCharacters={[character]} refreshRoomData={refreshRoomData}>
-        <RoomUIProvider
-          viewedEvidences={new Set()}
-          viewedCharacters={new Set()}
-          globalFeedback={null}
-          markEvidenceAsViewed={noop}
-          markCharacterAsViewed={noop}
-          setGameOverData={noop}
-          addGlobalToast={noop}
-          setGlobalFeedback={noop}
-        >
-          <GameRoomLayout resolutionMessage={null} finalStats={null} toasts={[]} />
-        </RoomUIProvider>
+      <RoomDataProvider room={currentRoom} accumulatedEvidences={[evidence]} accumulatedCharacters={releasedCharacters} refreshRoomData={refreshRoomData}>
+        <LayoutFixture accountId={accountId} />
       </RoomDataProvider>
       </QueryClientProvider>
     </MemoryRouter>
@@ -98,6 +115,23 @@ function roomLayout(currentRoom: GameRoom, refreshRoomData = async () => {}) {
 }
 
 const renderLayout = () => render(roomLayout(room));
+async function travelFromCampaign() {
+  fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Warehouse district' }));
+  const summary = screen.getByRole('dialog', { name: 'Warehouse district' });
+  expect(within(summary).getByText(character.name)).toBeVisible();
+  fireEvent.click(within(summary).getByRole('button', { name: 'pages.gameRoom.campaign.map.travelToZone' }));
+}
+async function selectCharacterFromCampaign() {
+  await travelFromCampaign();
+  fireEvent.click(button(/Avery.*campaign.types.character/));
+}
+async function addCharacterFromCampaign() {
+  await selectCharacterFromCampaign();
+  fireEvent.click(button('pages.gameRoom.campaign.dossier.add'));
+}
+const guiltPool = () => screen.getByRole('region', { name: 'pages.gameRoom.characterFolio.guilty' });
+const suspectsPool = () => screen.getByRole('region', { name: 'pages.gameRoom.characterFolio.unassigned' });
 
 it('fills the trust ring in proportion to the current room value', () => {
   const view = renderLayout();
@@ -154,7 +188,7 @@ function dropOn(event: DragEndEvent, id: string) {
   act(() => dnd.onDragEnd?.({ ...event, over }));
 }
 
-const button = (name: string) => screen.getByRole('button', { name });
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const trayButton = () => button('pages.gameRoom.evidence.board.proceduralTrayTitle');
 const requestDisclosure = () => button('pages.gameRoom.evidence.board.availableRequests');
 const collapsedDragEdge = () => button('gameRoom.expandPanel').parentElement!
@@ -295,9 +329,9 @@ it('remembers both disclosure states while visiting a room and starts collapsed 
 
 it('expands the sidebar and opens the tray with the required request selected from the map', async () => {
   renderLayout();
-  fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
+  await travelFromCampaign();
   fireEvent.click(button('gameRoom.collapsePanel'));
-  fireEvent.click(await screen.findByRole('button', { name: 'Open required request' }));
+  fireEvent.click(button('pages.gameRoom.campaign.openRequiredRequest'));
   expect(button('gameRoom.collapsePanel')).toHaveAttribute('aria-expanded', 'true');
   expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
   expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
@@ -355,16 +389,18 @@ it('opens the procedural tray during a drag and sends evidence and characters to
   expect(dragLayout(button('gameRoom.collapsePanel'))).toHaveAttribute('data-sidebar-drop-available', 'false');
   fireEvent.click(requestDisclosure());
 
+  await addCharacterFromCampaign();
   fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
-  const characterCard = screen.getByRole('heading', { name: character.name });
-  const startCharacterDrag = () => startDrag(characterCard, 'character-9', {
+  const startCharacterDrag = () => startDrag(screen.getByRole('heading', { name: character.name }), 'character-9', {
     type: 'CHARACTER', characterId: character.id,
   });
 
   fireEvent.click(button('gameRoom.activeAgents'));
   vi.spyOn(screen.getByRole('complementary'), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 280, 900));
   dropOn(startCharacterDrag(), 'guilty-zone');
+  expect(within(guiltPool()).getByText(character.name)).toBeVisible();
   dropOn(startCharacterDrag(), 'unassigned-zone');
+  expect(within(suspectsPool()).getByText(character.name)).toBeVisible();
   expect(trayButton()).toHaveAttribute('aria-pressed', 'false');
 
   const characterDrag = startCharacterDrag();
@@ -374,8 +410,6 @@ it('opens the procedural tray during a drag and sends evidence and characters to
   expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
   dropOn(characterDrag, 'procedural-tray');
   expect(handlers.addCharacterToTray).toHaveBeenCalledWith(character.id);
-  expect(handlers.handleCharacterDrop).toHaveBeenNthCalledWith(1, character.id, 'guilty');
-  expect(handlers.handleCharacterDrop).toHaveBeenNthCalledWith(2, character.id, 'unassigned');
 
   const canceledDrag = startCharacterDrag();
   expect(button('gameRoom.collapsePanel')).toBeDisabled();
@@ -383,11 +417,11 @@ it('opens the procedural tray during a drag and sends evidence and characters to
   expect(button('gameRoom.collapsePanel')).toBeEnabled();
   expect(dragLayout(button('gameRoom.collapsePanel'))).toHaveAttribute('data-sidebar-drop-available', 'false');
   expect(handlers.addCharacterToTray).toHaveBeenCalledOnce();
-  expect(handlers.handleCharacterDrop).toHaveBeenCalledTimes(2);
 });
 
-it('reveals the collapsed top sidebar only for the touch that is dragging', () => {
+it('reveals the collapsed top sidebar only for the touch that is dragging', async () => {
   renderLayout();
+  await addCharacterFromCampaign();
   fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
   fireEvent.click(button('gameRoom.collapsePanel'));
   vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, 56));
@@ -452,15 +486,31 @@ it('shows unread indicators and preserves Campaign state when switching workspac
   const navigation = within(screen.getByRole('navigation'));
   const unreadTitle = 'pages.gameRoom.layout.tabs.unreadIntel';
   expect(within(navigation.getByRole('button', { name: 'pages.gameRoom.layout.tabs.evidences' })).getByTitle(unreadTitle)).toBeVisible();
-  expect(within(navigation.getByRole('button', { name: 'pages.gameRoom.layout.tabs.personsOfInterest' })).getByTitle(unreadTitle)).toBeVisible();
-  expect(screen.queryByText('Lead visits: 0')).not.toBeInTheDocument();
+  const boardTab = within(navigation.getByRole('button', { name: 'pages.gameRoom.layout.tabs.personsOfInterest' }));
+  const boardUnreadTitle = 'pages.gameRoom.characterFolio.unreadCharacters';
+  expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Warehouse district' })).not.toBeInTheDocument();
 
+  await selectCharacterFromCampaign();
+  const statement = button('pages.gameRoom.campaign.dossier.statement');
+  fireEvent.click(statement);
+  expect(screen.getByText('I heard the bell.')).toBeVisible();
+  expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
+  fireEvent.click(button('pages.gameRoom.campaign.dossier.add'));
+  const added = button('pages.gameRoom.campaign.dossier.added');
+  expect(added).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(added);
+  expect(screen.getByText('I heard the bell.')).toBeVisible();
+  expect(boardTab.getByTitle(boardUnreadTitle)).toBeVisible();
+  fireEvent.click(button('pages.gameRoom.suspects.card.backgroundIntel'));
+  expect(screen.getByText('pages.gameRoom.suspects.card.noBackground')).toBeVisible();
+  expect(screen.queryByText('I heard the bell.')).not.toBeInTheDocument();
+  expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
+  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
+  expect(within(suspectsPool()).getAllByText('Avery')).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'pages.gameRoom.suspects.card.backgroundIntel' })).not.toBeInTheDocument();
   fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
-  fireEvent.click(await screen.findByRole('button', { name: 'Lead visits: 0' }));
-  fireEvent.click(button('pages.gameRoom.layout.tabs.caseDetails'));
-  expect(screen.queryByRole('button', { name: 'Lead visits: 1' })).not.toBeInTheDocument();
-  fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
-  expect(button('Lead visits: 1')).toBeVisible();
+  expect(button('pages.gameRoom.suspects.card.backgroundIntel')).toHaveAttribute('aria-pressed', 'true');
 });
 
 it('keeps evidence previews mounted between tab visits in the same room', async () => {
@@ -505,21 +555,85 @@ it('keeps evidence previews mounted between tab visits in the same room', async 
   expect(card()).toBe(nextRoomCard);
 });
 
-it('keeps opened character intel and case details mounted while hiding their controls', () => {
-  renderLayout();
+it('keeps an empty board until Add and preserves visited tabs and the saved board on reentry', async () => {
+  const view = renderLayout();
   const details = screen.getByRole('heading', { level: 1 });
-  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
-  const intel = button('pages.gameRoom.suspects.card.viewIntel');
-  fireEvent.click(intel);
-  expect(intel).toHaveAttribute('aria-expanded', 'true');
+  const boardTab = () => button('pages.gameRoom.layout.tabs.personsOfInterest');
+  fireEvent.click(boardTab());
+  expect(within(suspectsPool()).getByText('pages.gameRoom.characterFolio.empty')).toBeVisible();
+  expect(screen.queryByText(character.name)).not.toBeInTheDocument();
   expect(details).toBeInTheDocument();
   expect(details).not.toBeVisible();
 
+  await addCharacterFromCampaign();
+  fireEvent.click(boardTab());
+  const card = within(suspectsPool()).getByText(character.name);
+  expect(card).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'pages.gameRoom.suspects.card.viewIntel' })).toBeNull();
+
   fireEvent.click(button('pages.gameRoom.layout.tabs.caseDetails'));
   expect(screen.getByRole('heading', { level: 1 })).toBe(details);
-  expect(screen.queryByRole('button', { name: 'pages.gameRoom.suspects.card.closeIntel' })).toBeNull();
+  expect(card).not.toBeVisible();
+  fireEvent.click(boardTab());
+  expect(within(suspectsPool()).getByText(character.name)).toBe(card);
+  view.unmount();
 
-  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
-  expect(button('pages.gameRoom.suspects.card.closeIntel')).toBe(intel);
-  expect(intel).toHaveAttribute('aria-expanded', 'true');
+  const guest = render(roomLayout(room, undefined, 2));
+  fireEvent.click(boardTab());
+  expect(screen.queryByText(character.name)).not.toBeInTheDocument();
+  guest.unmount();
+  renderLayout();
+  fireEvent.click(boardTab());
+  expect(within(suspectsPool()).getByText(character.name)).toBeVisible();
+});
+
+it('keeps the personal board empty across a room refresh, a story reveal and dossier reads', async () => {
+  const revealedCharacter: Character = {
+    ...character,
+    id: 10,
+    name: 'Morgan',
+    background: 'Worked the night shift.',
+    statement: 'The loading door was open.',
+  };
+  const releasedRoster = [character, revealedCharacter];
+  const openBoard = () => fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
+  const expectEmptyBoard = () => {
+    openBoard();
+    for (const pool of [suspectsPool(), guiltPool()]) {
+      expect(within(pool).queryAllByRole('heading', { level: 4 })).toHaveLength(0);
+      expect(within(pool).queryByText(character.name)).not.toBeInTheDocument();
+      expect(within(pool).queryByText(revealedCharacter.name)).not.toBeInTheDocument();
+    }
+  };
+  const expectOnlyMorganInSuspects = () => {
+    openBoard();
+    expect(within(suspectsPool()).getAllByRole('heading', { level: 4 })).toHaveLength(1);
+    expect(within(suspectsPool()).getByText(revealedCharacter.name)).toBeVisible();
+    expect(within(guiltPool()).queryAllByRole('heading', { level: 4 })).toHaveLength(0);
+  };
+
+  const firstVisit = renderLayout();
+  expectEmptyBoard();
+  firstVisit.unmount();
+
+  const refreshed = renderLayout();
+  expectEmptyBoard();
+  refreshed.rerender(roomLayout(room, undefined, 1, releasedRoster));
+  expectEmptyBoard();
+
+  await travelFromCampaign();
+  fireEvent.click(button(/Morgan.*campaign.types.character/));
+  fireEvent.click(button('pages.gameRoom.suspects.card.backgroundIntel'));
+  expect(screen.getByText('Worked the night shift.')).toBeVisible();
+  fireEvent.click(button('pages.gameRoom.campaign.dossier.statement'));
+  expect(screen.getByText('The loading door was open.')).toBeVisible();
+  expectEmptyBoard();
+
+  fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
+  fireEvent.click(button('pages.gameRoom.campaign.dossier.add'));
+  expectOnlyMorganInSuspects();
+  refreshed.unmount();
+
+  render(roomLayout(room, undefined, 1, releasedRoster));
+  expectOnlyMorganInSuspects();
 });

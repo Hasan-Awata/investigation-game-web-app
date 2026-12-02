@@ -18,11 +18,10 @@ export function useViewedItems(roomKey: string | number | undefined, entityType:
   const prevStorageKeyRef = useRef(storageKey);
 
   useEffect(() => {
-    if (!storageKey) return;
     // Sync with storage when storageKey changes (e.g., room switch)
     if (prevStorageKeyRef.current !== storageKey) {
       prevStorageKeyRef.current = storageKey;
-      const next = readViewed(storageKey);
+      const next = storageKey ? readViewed(storageKey) : new Set<number>();
       setViewedItems(prev => {
         if (prev.size === next.size && [...prev].every(v => next.has(v))) return prev;
         return next;

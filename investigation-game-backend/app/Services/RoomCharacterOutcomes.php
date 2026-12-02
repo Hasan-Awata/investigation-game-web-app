@@ -26,7 +26,11 @@ final class RoomCharacterOutcomes
         return $targets;
     }
 
-    /** Apply a choice's changes while the caller holds the room lock. */
+    /**
+     * Apply a choice's changes while the caller holds the room lock.
+     *
+     * @return list<array{id: int, status: string, is_unlocked?: true}> Released character changes
+     */
     public function apply(GameRoom $room, array $updates): array
     {
         $changes = [];
@@ -45,36 +49,50 @@ final class RoomCharacterOutcomes
             }
         }
         if ($changes === []) {
-            return ['deltas' => [], 'refresh' => false];
+            return [];
         }
 
         $characters = Character::query()->where('case_id', $room->case_id)->whereKey(array_keys($changes))
             ->get(['id', 'default_status']);
         $pivots = $room->characters()->whereIn('characters.id', $characters->modelKeys())
             ->get(['characters.id'])->keyBy('id');
+        $rows = [];
         $deltas = [];
+        $now = now();
         foreach ($characters as $character) {
             $id = $character->id;
             $previous = $pivots->get($id)?->pivot;
-            $wasVisible = (bool) ($previous?->is_unlocked ?? false);
+            $storyWasSatisfied = (bool) ($previous?->is_unlocked ?? false);
             $oldStatus = $previous?->status ?? $character->default_status->value;
-            $visible = (bool) ($changes[$id]['is_unlocked'] ?? $wasVisible);
+            $storySatisfied = $storyWasSatisfied || isset($changes[$id]['is_unlocked']);
             $status = $changes[$id]['status'] ?? $oldStatus;
-            $room->characters()->syncWithoutDetaching([$id => ['status' => $status, 'is_unlocked' => $visible]]);
+            if ($previous !== null && $storySatisfied === $storyWasSatisfied && $status === $oldStatus) {
+                continue;
+            }
 
-            if ($visible && ! $wasVisible) {
+            $rows[] = [
+                'room_id' => $room->id, 'character_id' => $id,
+                'status' => $status, 'is_unlocked' => $storySatisfied,
+                'created_at' => $now, 'updated_at' => $now,
+            ];
+            if ($storySatisfied && ! $storyWasSatisfied) {
                 $deltas[] = ['id' => $id, 'status' => $status, 'is_unlocked' => true];
-            } elseif ($visible && $status !== $oldStatus) {
+            } elseif ($storySatisfied && $status !== $oldStatus) {
                 $deltas[] = ['id' => $id, 'status' => $status];
             }
         }
 
-        if ($deltas !== []) {
-            $released = $room->unlockedCharacters()
-                ->whereIn('characters.id', array_column($deltas, 'id'))->pluck('characters.id')->flip();
-            $deltas = array_values(array_filter($deltas, fn ($delta) => $released->has($delta['id'])));
+        foreach (array_chunk($rows, 100) as $batch) {
+            $room->characters()->newPivotStatement()->upsert($batch, ['room_id', 'character_id'], ['status', 'is_unlocked', 'updated_at']);
         }
 
-        return ['deltas' => $deltas, 'refresh' => false];
+        if ($deltas === []) {
+            return [];
+        }
+
+        $released = $room->unlockedCharacters()
+            ->whereIntegerInRaw('characters.id', array_column($deltas, 'id'))->pluck('characters.id')->flip();
+
+        return array_values(array_filter($deltas, fn ($delta) => $released->has($delta['id'])));
     }
 }

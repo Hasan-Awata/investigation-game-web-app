@@ -67,14 +67,13 @@ class GameRoomService
             ]);
 
             $revealTargets = RoomCharacterOutcomes::revealTargetIds($gameCase);
-            $room->characters()->sync(
-                $gameCase->characters()->get(['id', 'default_status'])->mapWithKeys(fn (Character $character) => [
-                    $character->id => [
+            $gameCase->characters()->select(['id', 'default_status'])
+                ->chunkById(100, function ($characters) use ($room, $revealTargets): void {
+                    $room->characters()->attach($characters->mapWithKeys(fn (Character $character) => [$character->id => [
                         'status' => $character->default_status->value,
                         'is_unlocked' => ! isset($revealTargets[$character->id]),
-                    ],
-                ])->all()
-            );
+                    ]])->all());
+                });
 
             $initialEvidenceIds = Evidence::where('case_id', $gameCase->id)
                 ->where('is_initial', true)

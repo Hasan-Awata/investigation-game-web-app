@@ -307,9 +307,9 @@ class EncounterGroupService
             $room->unlockedLevels()->syncWithoutDetaching($levels->modelKeys());
         }
         $unlockedLocationPointIds = $this->locationInspections->unlockPoints($room, $outcomes['unlock_location_points'] ?? []);
-        $changes = app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
-        if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $changes['deltas'] || $changes['refresh'] || $unlockedLocationPointIds) {
-            $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $changes['deltas'], $unlockedLocationPointIds, $changes['refresh']));
+        $characterUpdates = app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
+        if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $characterUpdates || $unlockedLocationPointIds) {
+            $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $characterUpdates, $unlockedLocationPointIds));
         }
         $loss = (int) ($outcomes['trust_loss'] ?? 0);
         if ($loss > 0) {

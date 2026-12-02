@@ -1,22 +1,21 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { submitSuspectVerdict, type SubmitSuspectVerdictResponse } from '@/services/api';
 import { InvalidPayload } from '@/services/decode';
-import { getSafeStorage, setSafeStorage, clearRoomSessionData } from '@/utils/storage';
-import { isVerdictReady, moveCharacter, normalizeCharacterIds, type CharacterPoolId, type CharacterPoolOrder } from '@/utils/characterVerdict';
+import { clearRoomSessionData } from '@/utils/storage';
+import { isVerdictReady } from '@/utils/characterVerdict';
 import { useGameMutation } from './useGameMutation';
 import type { FinalStats, GameRoom } from '@/types';
 
 interface VerdictScope {
   roomId: number;
   inviteCode: string;
-  storageKeys: Record<CharacterPoolId, string>;
+  accountId: number | undefined;
 }
 
 interface VerdictState {
   scope: VerdictScope;
-  characterOrder: CharacterPoolOrder;
   feedback: { type: 'success' | 'error'; message: string } | null;
   isSubmitting: boolean;
 }
@@ -26,17 +25,9 @@ interface VerdictSubmission {
   guiltyIds: number[];
 }
 
-function createState(room: GameRoom): VerdictState {
-  const storageKeys = {
-    guilty: `room_${room.invite_code}_guilty_characters`,
-    unassigned: `room_${room.invite_code}_unassigned_characters`,
-  };
+function createState(room: GameRoom, accountId: number | undefined): VerdictState {
   return {
-    scope: { roomId: room.id, inviteCode: room.invite_code, storageKeys },
-    characterOrder: {
-      guilty: normalizeCharacterIds(getSafeStorage<unknown[]>('session', storageKeys.guilty, [])),
-      unassigned: normalizeCharacterIds(getSafeStorage<unknown[]>('session', storageKeys.unassigned, [])),
-    },
+    scope: { roomId: room.id, inviteCode: room.invite_code, accountId },
     feedback: null,
     isSubmitting: false,
   };
@@ -46,30 +37,25 @@ export function useSuspectVerdict(
   room: GameRoom,
   refreshRoomData: () => void | Promise<void>,
   setGameOverData: (message: string, stats?: FinalStats) => void,
+  accountId: number | undefined,
+  getGuiltyIds: () => readonly number[],
 ) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [state, setState] = useState(() => createState(room));
+  const [state, setState] = useState(() => createState(room, accountId));
   // Reset before committing children when the same layout receives another room.
-  if (state.scope.roomId !== room.id || state.scope.inviteCode !== room.invite_code) {
-    setState(createState(room));
+  if (state.scope.roomId !== room.id || state.scope.inviteCode !== room.invite_code || state.scope.accountId !== accountId) {
+    setState(createState(room, accountId));
   }
-  const { scope, characterOrder, feedback, isSubmitting } = state;
+  const { scope, feedback, isSubmitting } = state;
   const activeScope = useRef<VerdictScope | null>(null);
   const finalizedScope = useRef<VerdictScope | null>(null);
   const pendingSubmission = useRef<VerdictSubmission | null>(null);
-  const latestOrder = useRef<Pick<VerdictState, 'scope' | 'characterOrder'> | null>(null);
 
   useLayoutEffect(() => {
     activeScope.current = scope;
     return () => { activeScope.current = null; };
   }, [scope]);
-
-  useEffect(() => {
-    if (finalizedScope.current === scope) return;
-    setSafeStorage('session', scope.storageKeys.guilty, characterOrder.guilty);
-    setSafeStorage('session', scope.storageKeys.unassigned, characterOrder.unassigned);
-  }, [scope, characterOrder]);
 
   const refresh = useCallback(() => {
     // A refresh failure must never turn an accepted verdict into a rejection.
@@ -113,20 +99,11 @@ export function useSuspectVerdict(
     },
   });
 
-  const handleCharacterDrop = useCallback((characterId: number, targetPool: CharacterPoolId) => {
-    if (activeScope.current !== scope || finalizedScope.current === scope) return;
-    const current = latestOrder.current?.scope === scope ? latestOrder.current.characterOrder : characterOrder;
-    const next = moveCharacter(current, characterId, targetPool);
-    if (next === current) return;
-    // Event-time snapshot also handles multiple drops followed by submission in one tick.
-    latestOrder.current = { scope, characterOrder: next };
-    setState(previous => ({ ...previous, characterOrder: next }));
-  }, [scope, characterOrder]);
-
+  const canFile = accountId !== undefined && accountId === room.host_user_id && room.status === 'active';
   const submitVerdict = () => {
-    if (activeScope.current !== scope || finalizedScope.current === scope || !isVerdictReady(room) || pendingSubmission.current?.scope === scope) return;
-    const order = latestOrder.current?.scope === scope ? latestOrder.current.characterOrder : characterOrder;
-    const request = { scope, guiltyIds: [...order.guilty] };
+    if (!canFile || activeScope.current !== scope || finalizedScope.current === scope ||
+        !isVerdictReady(room) || pendingSubmission.current?.scope === scope) return;
+    const request = { scope, guiltyIds: [...getGuiltyIds()] };
     pendingSubmission.current = request;
     setState(previous => ({ ...previous, isSubmitting: true }));
     verdictMutation.mutate(request);
@@ -138,5 +115,5 @@ export function useSuspectVerdict(
     refresh();
   };
 
-  return { characterOrder, feedback, isSubmitting, handleCharacterDrop, submitVerdict, clearFeedback };
+  return { canFile, feedback, isSubmitting, submitVerdict, clearFeedback };
 }

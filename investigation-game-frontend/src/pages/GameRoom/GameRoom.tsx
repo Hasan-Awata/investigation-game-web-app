@@ -14,7 +14,7 @@ import RoomSyncStatus from './components/RoomStatus/RoomSyncStatus';
 import { useRoomRealtime } from './hooks/useRoomRealtime';
 import GameRoomLayout from './GameRoomLayout';
 
-export default function GameRoom() {
+export default function GameRoom({ accountId, verifiedToken }: { accountId?: number; verifiedToken: string | null }) {
   const { inviteCode } = useParams<{ inviteCode: string }>();
   const queryClient = useQueryClient();
   const subscribe = useCallback((listener: () => void) => {
@@ -31,10 +31,11 @@ export default function GameRoom() {
   }, [inviteCode, queryClient]);
   const token = useSyncExternalStore(subscribe, getToken);
 
-  return <RoomSession key={token} inviteCode={inviteCode} token={token} />;
+  return <RoomSession key={token} inviteCode={inviteCode} token={token}
+    accountId={token && token === verifiedToken ? accountId : undefined} />;
 }
 
-function RoomSession({ inviteCode, token }: { inviteCode: string | undefined; token: string | null }) {
+function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | undefined; token: string | null; accountId?: number }) {
   const {
     room,
     isLoading,
@@ -51,7 +52,8 @@ function RoomSession({ inviteCode, token }: { inviteCode: string | undefined; to
   } = useGameRoom(inviteCode);
 
   const { viewedItems: viewedEvidences, markItemAsViewed: markEvidenceAsViewed } = useViewedItems(room?.invite_code, 'evidence');
-  const { viewedItems: viewedCharacters, markItemAsViewed: markCharacterAsViewed } = useViewedItems(room?.invite_code, 'characters');
+  const { viewedItems: viewedCharacters, markItemAsViewed: markCharacterAsViewed } =
+    useViewedItems(room && accountId ? `${room.id}_account_${accountId}` : undefined, 'characters');
 
   const [resolution, setResolution] = useState<{ inviteCode: string | undefined; message: string } | null>(null);
   const resolutionMessage = resolution?.inviteCode === inviteCode ? resolution?.message ?? null : null;
@@ -115,7 +117,8 @@ function RoomSession({ inviteCode, token }: { inviteCode: string | undefined; to
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}
       >
         <RoomMediaCacheProvider key={room.id} roomId={room.id} token={token}>
-          <GameRoomLayout resolutionMessage={resolutionMessage} finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
+          <GameRoomLayout key={accountId} accountId={accountId} resolutionMessage={resolutionMessage}
+            finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
         </RoomMediaCacheProvider>
       </RoomUIProvider>
     </RoomDataProvider>

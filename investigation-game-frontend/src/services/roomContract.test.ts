@@ -41,7 +41,11 @@ describe('Laravel-produced player payloads', () => {
     if (!result.isSuccess) throw new Error(result.errorMessage);
     expect(result.value.unlocked_levels).toEqual([{ id: 1 }]);
     expect(result.value.accumulated_evidences?.[0]).not.toHaveProperty('is_vital_for_conviction');
+    expect(result.value.accumulated_characters?.[0]).toMatchObject({
+      zone_id: 1, statement: 'I arrived at nine.', current_status: 'available', is_unlocked: true,
+    });
     expect(result.value.accumulated_characters?.[0]).not.toHaveProperty('is_guilty');
+    expect(result.value.accumulated_characters?.[0]).not.toHaveProperty('charge');
     expect(result.value.users?.[0].user).not.toHaveProperty('email');
     expect(result.value.game_case?.zones?.[0].levels?.[0].questions?.[0].choices?.[0]).not.toHaveProperty('outcomes');
   });
@@ -63,6 +67,28 @@ describe('Laravel-produced player payloads', () => {
     expect(transition.stats).toEqual(terminal.final_stats);
     expect(transition.status).toBe(terminal.status);
   });
+});
+
+it.each([
+  { zone_id: undefined }, { zone_id: '1' }, { zone_id: 5 }, { case_id: 2 },
+  { statement: undefined }, { statement: '\u00a0\n' }, { is_unlocked: false },
+])('rejects invalid released character fields %o', fields => {
+  const room = fixture.active.room;
+  expect(() => roomSnapshot({ room: {
+    ...room, accumulated_characters: [{ ...room.accumulated_characters[0], ...fields }],
+  } })).toThrow('invalid response');
+});
+
+it('rejects a duplicate character or one in a zone without a discovered level', () => {
+  const room = fixture.active.room;
+  expect(() => roomSnapshot({ room: { ...room, accumulated_characters: room.accumulated_characters.concat(room.accumulated_characters) } }))
+    .toThrow('invalid response');
+  expect(() => roomSnapshot({ room: { ...room, unlocked_levels: [] } })).toThrow('invalid response');
+});
+
+it.each([false, '1', 1])('rejects a player event reveal flag of %s', is_unlocked => {
+  expect(() => roomEvents.ItemsUnlocked({ ...fixture.unlock, character_updates: [{ id: 1, is_unlocked }] }))
+    .toThrow('invalid response');
 });
 
 it('rejects a malformed nested snapshot as a single response', async () => {

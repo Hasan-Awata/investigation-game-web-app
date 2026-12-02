@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Character, GameRoom, Level } from '@/types';
+import { groupCharacters } from '@/utils/characterVerdict';
 import CharactersTab from './CharactersTab';
 
 let room: GameRoom;
@@ -8,8 +9,7 @@ let characters: Character[] = [];
 const submit = vi.fn();
 const acknowledge = vi.fn();
 vi.mock('@/context/RoomContext.shared', () => ({
-  useRoomData: () => ({ room, accumulatedCharacters: characters }),
-  useRoomUI: () => ({ viewedCharacters: new Set<number>(), markCharacterAsViewed: vi.fn() }),
+  useRoomData: () => ({ room }),
 }));
 vi.mock('./CharacterCard', () => ({ default: ({ character }: { character: Character }) => <article>{character.name}</article> }));
 vi.mock('../../components/RoomDialogs/RoomFeedbackDialog', () => ({ default: ({ message, onAcknowledge }: { message: string; onAcknowledge: () => void }) => <button onClick={onAcknowledge}>{message}</button> }));
@@ -26,7 +26,7 @@ beforeEach(() => {
   ] as Level[] }] }, completed_levels: [] } as unknown as GameRoom;
 });
 function tab(guilty: number[] = [], isSubmitting = false, feedback: { type: 'error'; message: string } | null = null, unassigned: number[] = []) {
-  return <CharactersTab characterOrder={{ guilty, unassigned }} isSubmitting={isSubmitting} feedback={feedback} submitVerdict={submit} clearFeedback={acknowledge} />;
+  return <CharactersTab pools={groupCharacters(characters, { guilty, unassigned })} canFile viewedCharacters={new Set()} isSubmitting={isSubmitting} feedback={feedback} submitVerdict={submit} clearFeedback={acknowledge} />;
 }
 it('keeps an unfinished initial interrogation required', () => {
   render(tab());
@@ -47,9 +47,9 @@ it('renders both pools in drop order alongside the shared filing action', () => 
   characters = [1, 2, 3, 4].map(id => ({ id, name: String(id) } as Character));
   render(tab([2, 1], false, null, [4, 3]));
   const suspects = screen.getByRole('region', { name: key('guilty') });
-  const innocent = screen.getByRole('region', { name: key('unassigned') });
+  const suspectsPool = screen.getByRole('region', { name: key('unassigned') });
   expect(within(suspects).getAllByRole('article').map(node => node.textContent)).toEqual(['2', '1']);
-  expect(within(innocent).getAllByRole('article').map(node => node.textContent)).toEqual(['4', '3']);
+  expect(within(suspectsPool).getAllByRole('article').map(node => node.textContent)).toEqual(['4', '3']);
   expect(screen.getByRole('button', { name: key('submit') })).toBeInTheDocument();
 });
 it('shows busy feedback and blocks duplicate submission', () => {

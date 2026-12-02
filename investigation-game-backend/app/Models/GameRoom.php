@@ -58,6 +58,7 @@ class GameRoom extends Model
             ->withTimestamps();
     }
 
+    /** A dossier is released when its story condition and zone discovery are both satisfied. */
     public function unlockedCharacters(): BelongsToMany
     {
         return $this->characters()->wherePivot('is_unlocked', true)

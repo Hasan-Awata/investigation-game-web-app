@@ -26,7 +26,12 @@ function setup(initialRoom = room) {
   client.setQueryData(['gameRoom', initialRoom.invite_code], initialRoom);
   const refresh = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return { ...renderHook(({ currentRoom }) => useInvestigationRequest(currentRoom, refresh), { wrapper, initialProps: { currentRoom: initialRoom } }), client, refresh };
+  const defaultSelection = new Set([9]);
+  const initialProps: { currentRoom: GameRoom; selectableIds?: ReadonlySet<number> } = { currentRoom: initialRoom };
+  const hook = renderHook(({ currentRoom, selectableIds }) =>
+    useInvestigationRequest(currentRoom, refresh, selectableIds ?? defaultSelection),
+  { wrapper, initialProps });
+  return { ...hook, client, refresh };
 }
 
 function prepare(hook: ReturnType<typeof setup>) {
@@ -45,6 +50,19 @@ it('clears the selected request without discarding tray items', () => {
   expect(hook.result.current.trayEvidences).toEqual([7]);
   expect(hook.result.current.trayCharacters).toEqual([9]);
   act(() => hook.result.current.submitRequest());
+  expect(submitInvestigationRequest).not.toHaveBeenCalled();
+});
+
+it('drops unselectable characters from the tray and submission count after a snapshot changes', () => {
+  const hook = setup();
+  prepare(hook);
+  expect(hook.result.current.trayCharacters).toEqual([9]);
+  hook.rerender({ currentRoom: room, selectableIds: new Set() });
+  act(() => {
+    hook.result.current.addCharacterToTray(9);
+    hook.result.current.submitRequest();
+  });
+  expect(hook.result.current.trayCharacters).toEqual([]);
   expect(submitInvestigationRequest).not.toHaveBeenCalled();
 });
 

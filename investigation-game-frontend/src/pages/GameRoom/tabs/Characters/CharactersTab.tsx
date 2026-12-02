@@ -1,7 +1,8 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
-import { groupCharacters, isVerdictReady, type CharacterPoolOrder } from '@/utils/characterVerdict';
+import { useRoomData } from '@/context/RoomContext.shared';
+import type { Character } from '@/types';
+import { isVerdictReady, type CharacterPoolId } from '@/utils/characterVerdict';
 import RoomFeedbackDialog from '../../components/RoomDialogs/RoomFeedbackDialog';
 import CharacterPool from './CharacterPool';
 import FinishCaseAction from './FinishCaseAction';
@@ -9,18 +10,20 @@ import styles from './CharactersTab.module.css';
 
 interface CharactersTabProps {
   isVisible?: boolean;
-  characterOrder: CharacterPoolOrder;
+  pools: Record<CharacterPoolId, readonly Character[]>;
+  canFile: boolean;
+  viewedCharacters: ReadonlySet<number>;
   isSubmitting: boolean;
   feedback: { type: 'success' | 'error'; message: string } | null;
   submitVerdict: () => void;
   clearFeedback: () => void;
 }
 
-const CharactersTab = memo(function CharactersTab({ isVisible = true, characterOrder, isSubmitting, feedback, submitVerdict, clearFeedback }: CharactersTabProps) {
+const CharactersTab = memo(function CharactersTab({
+  isVisible = true, pools, canFile, viewedCharacters, isSubmitting, feedback, submitVerdict, clearFeedback,
+}: CharactersTabProps) {
   const { t } = useTranslation();
-  const { room, accumulatedCharacters } = useRoomData();
-  const { viewedCharacters, markCharacterAsViewed } = useRoomUI();
-  const pools = useMemo(() => groupCharacters(accumulatedCharacters, characterOrder), [accumulatedCharacters, characterOrder]);
+  const { room } = useRoomData();
   const ready = isVerdictReady(room);
 
   return <div className={styles.tabContainer}>
@@ -28,13 +31,13 @@ const CharactersTab = memo(function CharactersTab({ isVisible = true, characterO
       message={feedback.message} acknowledgeLabel={t('pages.gameRoom.suspects.tab.reassessEvidence')} onAcknowledge={clearFeedback} />}
     <div className={styles.folio}>
       <CharacterPool pool="unassigned" disabled={!isVisible} title={t('pages.gameRoom.characterFolio.unassigned')}
-        emptyMessage={t(`pages.gameRoom.characterFolio.${accumulatedCharacters.length ? 'allSelected' : 'empty'}`)}
-        characters={pools.unassigned} viewedCharacters={viewedCharacters} onReadIntel={markCharacterAsViewed} />
+        emptyMessage={t(`pages.gameRoom.characterFolio.${pools.guilty.length ? 'allSelected' : 'empty'}`)}
+        characters={pools.unassigned} viewedCharacters={viewedCharacters} />
       <CharacterPool pool="guilty" disabled={!isVisible} title={t('pages.gameRoom.characterFolio.guilty')}
         emptyMessage={t('pages.gameRoom.characterFolio.dropHint')}
-        characters={pools.guilty} viewedCharacters={viewedCharacters} onReadIntel={markCharacterAsViewed} />
+        characters={pools.guilty} viewedCharacters={viewedCharacters} />
     </div>
-    <FinishCaseAction ready={ready} isSubmitting={isSubmitting} onSubmit={submitVerdict} />
+    {canFile && <FinishCaseAction ready={ready} isSubmitting={isSubmitting} onSubmit={submitVerdict} />}
   </div>;
 });
 

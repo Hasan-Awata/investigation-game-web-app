@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import type { ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch';
-import type { LevelPresentationType, Zone } from '@/types';
+import type { Character, LevelPresentationType, Zone } from '@/types';
+import { useCaseMedia } from '@/hooks/useCaseMedia';
 import ZoneCard from './ZoneCard';
 import { assetUrl } from '@/utils/assetUrl';
 import campaignMap from './CampaignMap.module.css';
@@ -9,7 +10,9 @@ import campaignMap from './CampaignMap.module.css';
 interface CampaignMapProps {
   zones: Zone[];
   unlockedLevelIds: Set<number>;
+  charactersByZone: ReadonlyMap<number, readonly Character[]>;
   onEnterZone: (zoneId: number) => void;
+  returnPinId: number | null;
   mapImageUrl?: string | null;
   isVisible?: boolean;
 }
@@ -30,7 +33,7 @@ const pinDetails = {
 };
 
 const ZonePin = ({ type }: { type: ZonePinType }) => (
-  <svg width="40" height="48" viewBox="0 0 40 48" fill="none" className={campaignMap['tactical-svg-pin']}>
+  <svg width="40" height="48" viewBox="0 0 40 48" fill="none" className={campaignMap['tactical-svg-pin']} aria-hidden="true">
     <path d="M 20 44 L 11 30 A 15 15 0 1 1 29 30 Z" fill="#141518" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
     {pinDetails[type]}
   </svg>
@@ -44,11 +47,19 @@ function getFallbackCoordinates(index: number) {
   return { top: `${y}%`, left: `${x}%` };
 }
 
-export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapImageUrl, isVisible = true }: CampaignMapProps) {
+export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone, onEnterZone, returnPinId, mapImageUrl, isVisible = true }: CampaignMapProps) {
   const mapSource = useCaseMedia(mapImageUrl ? assetUrl(mapImageUrl) : '');
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const centeredImageSrc = useRef<string | null>(null);
+  const returnPin = useRef<HTMLButtonElement>(null);
+  const restoredFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!isVisible || restoredFocus.current || !returnPin.current) return;
+    returnPin.current.focus({ preventScroll: true });
+    restoredFocus.current = true;
+  }, [isVisible, returnPinId]);
 
   const visibleZones = zones.flatMap(zone => {
     const discoveredLevels = zone.levels?.filter(level => level.is_initial || unlockedLevelIds.has(level.id));
@@ -111,18 +122,21 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
                   : getFallbackCoordinates(index);
 
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={zone.id}
                     id={pinId}
+                    ref={returnPinId === zone.id ? returnPin : undefined}
+                    aria-label={zone.title}
                     className={campaignMap['map-pin-wrapper']}
                     style={coords}
                     onClick={() => setSelectedZoneId(zone.id)}
                   >
                     <ZonePin type={pinType} />
-                    <div className={campaignMap['pin-tooltip']}>
+                    <span className={campaignMap['pin-tooltip']} aria-hidden="true" dir="auto">
                       {zone.title}
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 );
               })}
             </div>
@@ -134,6 +148,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
         <ZoneCard
           zone={selectedZone}
           unlockedLevelIds={unlockedLevelIds}
+          characters={charactersByZone.get(selectedZone.id)}
           onClose={() => setSelectedZoneId(null)}
           onEnter={onEnterZone}
         />
@@ -141,4 +156,3 @@ export default function CampaignMap({ zones, unlockedLevelIds, onEnterZone, mapI
     </div>
   );
 }
-import { useCaseMedia } from '@/hooks/useCaseMedia';

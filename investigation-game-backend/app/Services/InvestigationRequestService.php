@@ -96,7 +96,7 @@ class InvestigationRequestService
                 return Result::failure('Unauthorized: You cannot file a request using evidence you have not yet discovered.');
             }
 
-            // Character possession: single source of truth is the room's runtime pivot state.
+            // Supporting characters must be released in this room.
             $possessedCharacters = $room->getUnlockedCharacterIds();
 
             if (array_diff($submittedCharacterIds, $possessedCharacters)) {
