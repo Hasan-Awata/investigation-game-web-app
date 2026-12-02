@@ -192,7 +192,7 @@
         "empty": "Open a character’s zone preview and choose Add to Suspects.",
         "persistenceUnavailable": "Your board could not be saved to this browser. Unsaved changes may be lost when you leave or refresh.",
         "dropHint": "Drag a character here to include them in your accusation.",
-        "locked": "Finish all required interrogations to propose a verdict.",
+        "locked": "Discover at least one character before closing the case.",
         "filingPending": "Filing verdict…",
         "submit": "Close case"
       },

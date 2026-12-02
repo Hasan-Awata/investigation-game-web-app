@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Character, GameCase, Level } from '@/types';
+import type { Character } from '@/types';
 import { groupCharacters, isVerdictReady } from './characterVerdict';
 
 it('displays only added characters, once each, in their saved pool order', () => {
@@ -11,17 +11,8 @@ it('displays only added characters, once each, in their saved pool order', () =>
   expect(groupCharacters([], order)).toEqual({ guilty: [], unassigned: [] });
 });
 
-it('requires only initial interrogations across every zone', () => {
-  const game_case = { zones: [
-    { levels: [{ id: 1, is_initial: true, presentation_type: 'location' }] },
-    { levels: [
-      { id: 2, is_initial: true, presentation_type: 'interrogation' },
-      { id: 3, is_initial: false, presentation_type: 'interrogation' },
-    ] },
-    {},
-  ] } as GameCase;
-  expect(isVerdictReady({ game_case })).toBe(false);
-  expect(isVerdictReady({ game_case, completed_levels: [{ id: 2 }] as Level[] })).toBe(true);
-  expect(isVerdictReady({})).toBe(true);
-  expect(isVerdictReady({ game_case: { zones: [] } as unknown as GameCase })).toBe(true);
+it('requires at least one released character', () => {
+  expect(isVerdictReady({})).toBe(false);
+  expect(isVerdictReady({ accumulated_characters: [] })).toBe(false);
+  expect(isVerdictReady({ accumulated_characters: [{ id: 1, name: 'Witness' } as Character] })).toBe(true);
 });

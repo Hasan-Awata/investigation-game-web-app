@@ -84,6 +84,12 @@ class GameplaySecurityTest extends TestCase
             'zone_id' => $location->zone_id, 'name' => 'Undiscovered witness', 'statement' => 'I heard a car.',
         ]);
         $room->characters()->attach($undiscoveredCharacter->id, ['status' => 'available', 'is_unlocked' => true]);
+        $discoveredLocation = $this->createLocation($case);
+        $witness = $case->characters()->create([
+            'zone_id' => $discoveredLocation->zone_id, 'name' => 'Witness', 'statement' => 'I found a note.',
+        ]);
+        $room->unlockedLevels()->attach($discoveredLocation->id);
+        $room->characters()->attach($witness->id, ['status' => 'available', 'is_unlocked' => true]);
         $assessment = app(AssessmentService::class);
 
         $this->assertTrue($assessment->evaluateFinalVerdict($room, [$undiscoveredCharacter->id])->isFailure());
@@ -97,6 +103,38 @@ class GameplaySecurityTest extends TestCase
 
         $this->assertTrue($assessment->evaluateFinalVerdict($room, [])->isSuccess);
         $this->assertSame(RoomStatus::Failed, $room->fresh()->status);
+    }
+
+    public function test_host_can_file_an_empty_guilty_list_only_after_a_character_is_discovered(): void
+    {
+        [$room, $host, $case] = $this->createRoom();
+        $location = $this->createLocation($case);
+        $witness = $case->characters()->create([
+            'zone_id' => $location->zone_id, 'name' => 'Witness', 'statement' => 'I found a note.',
+        ]);
+        $room->characters()->attach($witness->id, ['status' => 'available', 'is_unlocked' => true]);
+        $guest = User::factory()->create();
+        app(GameRoomService::class)->joinRoom($room->invite_code, $guest);
+        $path = "/api/rooms/{$room->id}/suspects/submit";
+        $payload = ['attempt_id' => (string) Str::uuid(), 'guilty_character_ids' => []];
+
+        $this->actingAs($host)->postJson($path, $payload)->assertUnprocessable()
+            ->assertJsonPath('message', 'Discover at least one character before closing the case.');
+        $this->assertSame(RoomStatus::Active, $room->fresh()->status);
+        $this->assertSame(100, $room->fresh()->management_trust);
+        $this->assertNull($room->fresh()->final_stats);
+        $this->assertSame(0, $host->fresh()->XP);
+        $this->assertDatabaseEmpty('case_user');
+        $this->assertDatabaseEmpty('room_submission_attempts');
+
+        $room->unlockedLevels()->attach($location->id);
+        $this->actingAs($guest)->postJson($path, $payload)->assertForbidden();
+        $verdict = $this->actingAs($host)->postJson($path, $payload)->assertOk()
+            ->assertJsonPath('status', 'success');
+        $this->postJson($path, $payload)->assertOk()->assertExactJson($verdict->json());
+        $this->assertSame(RoomStatus::Solved, $room->fresh()->status);
+        $this->assertSame(100, $host->fresh()->XP);
+        $this->assertDatabaseCount('room_submission_attempts', 1);
     }
 
     public function test_verdict_counts_and_awards_treat_suspects_as_a_set(): void

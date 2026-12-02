@@ -77,13 +77,14 @@ class ConcludedRoomIntegrityTest extends TestCase
     #[DataProvider('terminalStatuses')]
     public function test_terminal_inspections_preserve_results_history_and_authentication(string $status): void
     {
-        ['user' => $user, 'room' => $room, 'choice' => $choice] = $this->fixture(['unlock_evidence', 'unlock_levels', 'character_updates', 'unlock_location_points']);
+        ['user' => $user, 'room' => $room, 'choice' => $choice, 'character' => $character] = $this->fixture(['unlock_evidence', 'unlock_levels', 'character_updates', 'unlock_location_points']);
         $service = app(LocationInspectionService::class);
         $historicalChoice = $choice->question->choices()->create(['text' => 'Previously inspected']);
         $this->assertTrue($service->inspect($room, $historicalChoice->id, $user)->isSuccess);
         $stale = $room->fresh();
         if ($status === 'solved') {
-            app(AssessmentService::class)->evaluateFinalVerdict($room, []);
+            $room->characters()->updateExistingPivot($character->id, ['is_unlocked' => true]);
+            $this->assertTrue(app(AssessmentService::class)->evaluateFinalVerdict($room, [])->isSuccess);
         } else {
             DB::transaction(fn () => app(AssessmentService::class)->deductManagementTrust($room, 100, 'encounter'));
         }

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { submitSuspectVerdict, type SubmitSuspectVerdictResponse } from '@/services/api';
-import type { Character, GameCase, GameRoom } from '@/types';
+import type { Character, GameRoom } from '@/types';
 import { failure, success, type Result } from '@/utils/Result';
 import { personalBoardPrefix } from '@/utils/personalBoardStorage';
 import { usePersonalBoard } from './usePersonalBoard';
@@ -16,9 +16,9 @@ vi.mock('@/context/RoomContext.shared', () => ({
 }));
 
 const resultStats = { time_taken: '1 minute', xp_gained: 0, max_xp: 0, suspects_caught: 0, total_guilty: 0, innocents_accused: 0 };
-const firstRoom: GameRoom = { id: 1, invite_code: 'FIRST', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
-const secondRoom = { ...firstRoom, id: 2, invite_code: 'SECOND' };
 const released = [1, 2, 3, 8, 9].map(id => ({ id, name: String(id) }) as Character);
+const firstRoom: GameRoom = { id: 1, invite_code: 'FIRST', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100, accumulated_characters: released };
+const secondRoom = { ...firstRoom, id: 2, invite_code: 'SECOND' };
 const boardKey = (id: number, room = firstRoom, accountId = 1) => personalBoardPrefix(accountId, room.id) + id;
 const storageKey = (room = firstRoom) => `room_${room.invite_code}_guilty_characters`;
 const unassignedStorageKey = (room = firstRoom) => `room_${room.invite_code}_unassigned_characters`;
@@ -49,14 +49,15 @@ function pendingResponse() {
   return { promise, resolve };
 }
 
-it('guards readiness inside the workflow before starting a request', () => {
-  const room = { ...firstRoom, game_case: { zones: [{ levels: [
-    { id: 1, is_initial: true, presentation_type: 'interrogation' },
-  ] }] } as GameCase };
-  const hook = setup(room);
+it('blocks submission before discovery and allows an empty guilty selection after discovery', async () => {
+  const hook = setup({ ...firstRoom, accumulated_characters: [] });
   act(() => hook.result.current.submitVerdict());
   expect(submitSuspectVerdict).not.toHaveBeenCalled();
   expect(hook.result.current.isSubmitting).toBe(false);
+
+  hook.rerender({ room: firstRoom, accountId: 1 });
+  act(() => hook.result.current.submitVerdict());
+  await waitFor(() => expect(submitSuspectVerdict).toHaveBeenCalledExactlyOnceWith(1, []));
 });
 
 it('uses the newly assigned host’s own board and guards filing before transfer', async () => {

@@ -16,6 +16,7 @@ vi.mock('../../components/RoomDialogs/RoomFeedbackDialog', () => ({ default: ({ 
 vi.mock('@dnd-kit/core', () => ({ useDroppable: () => ({ isOver: false, setNodeRef: vi.fn() }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const key = (name: string) => `pages.gameRoom.characterFolio.${name}`;
+const witness = { id: 1, name: 'Witness' } as Character;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -23,28 +24,31 @@ beforeEach(() => {
   room = { game_case: { zones: [{ levels: [
     { id: 1, is_initial: true, presentation_type: 'location' },
     { id: 2, is_initial: true, presentation_type: 'interrogation' },
-  ] as Level[] }] }, completed_levels: [] } as unknown as GameRoom;
+  ] as Level[] }] }, completed_levels: [], accumulated_characters: [] } as unknown as GameRoom;
 });
 function tab(guilty: number[] = [], isSubmitting = false, feedback: { type: 'error'; message: string } | null = null, unassigned: number[] = []) {
   return <CharactersTab pools={groupCharacters(characters, { guilty, unassigned })} canFile viewedCharacters={new Set()} isSubmitting={isSubmitting} feedback={feedback} submitVerdict={submit} clearFeedback={acknowledge} />;
 }
-it('keeps an unfinished initial interrogation required', () => {
+it('blocks filing when no character has been discovered', () => {
   render(tab());
   expect(screen.getByRole('button', { name: key('submit') })).toBeDisabled();
 });
-it('allows the final verdict after the interview without demanding location completion records', () => {
-  room.completed_levels = [{ id: 2 }] as Level[];
-  render(tab());
+it('allows filing with an unassigned character and an unfinished initial interrogation', () => {
+  room.accumulated_characters = [witness];
+  characters = [witness];
+  render(tab([], false, null, [witness.id]));
   fireEvent.click(screen.getByRole('button', { name: key('submit') }));
   expect(submit).toHaveBeenCalledOnce();
 });
 it('allows a case with only locations to use the normal assessment rules', () => {
   room.game_case!.zones![0].levels = [{ id: 1, is_initial: true, presentation_type: 'location' }] as Level[];
+  room.accumulated_characters = [witness];
   render(tab());
   expect(screen.getByRole('button', { name: key('submit') })).toBeEnabled();
 });
 it('renders both pools in drop order alongside the shared filing action', () => {
   characters = [1, 2, 3, 4].map(id => ({ id, name: String(id) } as Character));
+  room.accumulated_characters = characters;
   render(tab([2, 1], false, null, [4, 3]));
   const suspects = screen.getByRole('region', { name: key('guilty') });
   const suspectsPool = screen.getByRole('region', { name: key('unassigned') });
@@ -53,7 +57,7 @@ it('renders both pools in drop order alongside the shared filing action', () => 
   expect(screen.getByRole('button', { name: key('submit') })).toBeInTheDocument();
 });
 it('shows busy feedback and blocks duplicate submission', () => {
-  room.completed_levels = [{ id: 2 }] as Level[];
+  room.accumulated_characters = [witness];
   render(tab([], true));
   const button = screen.getByRole('button', { name: key('filingPending') });
   expect(button).toHaveAttribute('aria-busy', 'true');
@@ -67,12 +71,12 @@ it('preserves acknowledgment of rejected verdicts', () => {
   expect(acknowledge).toHaveBeenCalledOnce();
 });
 
-it('removes the locked notice and its button description when interrogations finish', () => {
+it('removes the locked notice and its button description when a character is discovered', () => {
   const view = render(tab());
   const button = screen.getByRole('button', { name: key('submit') });
   expect(screen.getByText(key('locked'))).toBeInTheDocument();
   expect(button).toHaveAccessibleDescription(key('locked'));
-  room.completed_levels = [{ id: 2 }] as Level[];
+  room.accumulated_characters = [witness];
   view.rerender(tab());
   expect(button).toBeEnabled();
   expect(screen.queryByText(key('locked'))).not.toBeInTheDocument();

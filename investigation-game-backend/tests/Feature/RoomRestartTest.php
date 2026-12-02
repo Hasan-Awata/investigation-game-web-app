@@ -56,6 +56,7 @@ class RoomRestartTest extends TestCase
         $host = $this->player();
         $case = GameCase::create(['title' => 'Restart case', 'story' => 'Story', 'is_published' => true, 'XP_on_solve' => 100]);
         $zone = Zone::create(['case_id' => $case->id, 'title' => 'Zone', 'order_index' => 1]);
+        $zone->characters()->create(['case_id' => $case->id, 'name' => 'Witness', 'statement' => 'I heard a car.']);
         $level = $zone->levels()->create(['title' => 'Interview', 'details' => 'Details', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'interrogation']);
         $question = $level->questions()->create(['text' => 'Question', 'order_index' => 1]);
         $choice = $question->choices()->create(['text' => 'Answer', 'outcomes' => ['trust_loss' => 34]]);

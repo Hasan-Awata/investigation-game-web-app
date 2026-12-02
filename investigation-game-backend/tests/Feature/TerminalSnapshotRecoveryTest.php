@@ -37,6 +37,11 @@ final class TerminalSnapshotRecoveryTest extends TestCase
             'case_id' => $case->id, 'user_id' => $viewer->id, 'status' => 'solved_perfect',
             'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
+        if ($status === 'solved') {
+            $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+            $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location']);
+            $zone->characters()->create(['case_id' => $case->id, 'name' => 'Witness', 'statement' => 'I found a note.']);
+        }
         $rooms = app(GameRoomService::class);
         $room = $rooms->createRoom($case, $host)->value;
         $rooms->joinRoom($room->invite_code, $viewer);

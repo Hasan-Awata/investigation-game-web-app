@@ -37,6 +37,11 @@ class FinalVerdictVitalEvidenceTest extends TestCase
             'is_vital_for_conviction' => true,
         ]);
         $room->unlockedEvidences()->attach($vitalEvidence->id);
+        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $level = $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'presentation_type' => 'location']);
+        $witness = $zone->characters()->create(['case_id' => $case->id, 'name' => 'Witness', 'statement' => 'I found a note.']);
+        $room->unlockedLevels()->attach($level->id);
+        $room->characters()->attach($witness->id, ['status' => 'available', 'is_unlocked' => true]);
 
         $assessment = app(AssessmentService::class);
         $explicitOmission = $assessment->evaluateFinalVerdict($room, [], []);

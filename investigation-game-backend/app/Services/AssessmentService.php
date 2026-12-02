@@ -80,8 +80,12 @@ class AssessmentService
                 return Result::failure("This investigation has already been concluded.");
             }
 
-            $submittedCharacterIds = array_unique(array_map('intval', $submittedCharacterIds));
             $unlockedCharIds = $room->getUnlockedCharacterIds();
+            if ($unlockedCharIds === []) {
+                return Result::failure('Discover at least one character before closing the case.');
+            }
+
+            $submittedCharacterIds = array_unique(array_map('intval', $submittedCharacterIds));
             if (array_diff($submittedCharacterIds, $unlockedCharIds)) {
                 return Result::failure('You cannot indict suspects who have not yet been discovered in your investigation.');
             }

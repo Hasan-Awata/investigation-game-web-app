@@ -25,6 +25,9 @@ class ConcludedEncounterTest extends TestCase
     {
         $host = User::factory()->create(['username' => 'host']);
         $case = GameCase::create(['title' => 'Replay', 'story' => 'Story', 'XP_on_solve' => 100]);
+        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location']);
+        $this->character($zone, 'Witness');
         DB::table('case_user')->insert(['case_id' => $case->id, 'user_id' => $host->id, 'status' => 'failed_trust', 'created_at' => now(), 'updated_at' => now()]);
         $assessment = app(AssessmentService::class);
         $rooms = app(GameRoomService::class);
@@ -113,6 +116,9 @@ class ConcludedEncounterTest extends TestCase
     {
         $host = User::factory()->create(['username' => 'host']);
         $case = GameCase::create(['title' => 'Rollback', 'story' => 'Story', 'XP_on_solve' => 100]);
+        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location']);
+        $this->character($zone, 'Witness');
         $room = app(GameRoomService::class)->createRoom($case, $host)->value;
         $encounters = \Mockery::mock(EncounterGroupService::class);
         $encounters->shouldReceive('closeForConcludedRoom')->once()->andThrow(new \RuntimeException('Cleanup failed'));
