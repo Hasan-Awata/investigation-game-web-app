@@ -30,7 +30,7 @@ final class PlayerContractTest extends TestCase
         foreach (['paper' => 'forensic', 'testimony' => 'testimony'] as $key => $type) {
             $this->postJson('/api/admin/evidences', [
                 'case_id' => $case->id, 'title' => $key, 'evidence_type' => $type, 'metadata' => $metadata[$key],
-                'is_initial' => true, 'is_vital_for_conviction' => true, 'store_locally' => true,
+                'is_initial' => true, 'is_vital_for_conviction' => true
             ])->assertCreated()->assertJsonPath('evidence.metadata', $metadata[$key]);
         }
         $this->getJson("/api/admin/cases/{$case->id}/evidences")->assertOk()
@@ -216,7 +216,6 @@ final class PlayerContractTest extends TestCase
         $authored = $this->post('/api/admin/questions', [
             'level_id' => (string) $level->id,
             'text' => 'Fixture question',
-            'store_locally' => '0',
             'choices' => [[
                 'text' => '10,20 | Continue',
                 'requirements' => ['required_evidence' => [(string) $evidence->id]],
@@ -246,7 +245,7 @@ final class PlayerContractTest extends TestCase
         $zone = $case->zones()->create(['title' => 'Fixture Zone', 'order_index' => 1]);
         $level = $zone->levels()->create(['title' => 'Records Office', 'details' => 'Synthetic level', 'order_index' => 1]);
         $this->actingAsAdmin();
-        $base = ['level_id' => $level->id, 'text' => 'Question', 'store_locally' => '0'];
+        $base = ['level_id' => $level->id, 'text' => 'Question'];
 
         $this->postJson('/api/admin/questions', [...$base, 'choices' => 'invalid'])
             ->assertUnprocessable()->assertJsonValidationErrors('choices');

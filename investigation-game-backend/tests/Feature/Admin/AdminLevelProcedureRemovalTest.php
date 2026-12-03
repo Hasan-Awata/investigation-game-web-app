@@ -25,7 +25,6 @@ class AdminLevelProcedureRemovalTest extends TestCase
             'order_index' => 1,
             'is_initial' => true,
             'presentation_type' => 'location',
-            'store_locally' => true,
         ];
         $retiredValues = [1, null, ''];
 

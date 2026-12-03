@@ -75,9 +75,8 @@ class AdminEvidenceController extends Controller
         $created = [];
         $oldUrls = [];
         $oldMetadata = null;
-        $local = $request->boolean('store_locally');
         try {
-            $saved = DB::transaction(function () use ($request, $data, $local, $evidence, &$created, &$oldUrls, &$oldMetadata) {
+            $saved = DB::transaction(function () use ($request, $data, $evidence, &$created, &$oldUrls, &$oldMetadata) {
                 $case = GameCase::query()->lockForUpdate()->findOrFail($data['case_id']);
                 if ($evidence !== null) {
                     $evidence = Evidence::query()->lockForUpdate()->findOrFail($evidence->id);
@@ -92,7 +91,7 @@ class AdminEvidenceController extends Controller
                     $oldUrl = $evidence?->getRawOriginal($column);
                     $oldUrls[$column] = $oldUrl;
                     if ($request->hasFile($file)) {
-                        $data[$column] = $this->mediaService->store($request->file($file), $case->title, 'Evidences', $local, $case->id, $created);
+                        $data[$column] = $this->mediaService->store($request->file($file), $case->id, $created);
                     } elseif ($evidence === null) {
                         $data[$column] = $request->filled($column) ? $request->input($column) : null;
                     } elseif ($request->boolean($clear) || ($request->exists($column) && $request->input($column) === null)) {
@@ -102,7 +101,7 @@ class AdminEvidenceController extends Controller
                     }
                     if (isset($data[$column])) {
                         $reference = MediaService::privateReference($data[$column], $case->id);
-                        if ($reference && $this->mediaService->localPath($reference)) {
+                        if ($reference && $this->mediaService->localPath($data[$column])) {
                             $data[$column] = $reference;
                         } elseif ($oldUrl === null || $scopeChanged || ! $this->mediaUrlsMatch($data[$column], $oldUrl)) {
                             throw ValidationException::withMessages([$column => 'Upload a file or select existing media from this case.']);
@@ -112,12 +111,12 @@ class AdminEvidenceController extends Controller
                     }
                 }
                 if (isset($data['metadata']['template'])) {
-                    $data['metadata'] = $this->templateMedia->resolve($data['metadata'], $case, $request->file('template_images', []), $local, $created);
+                    $data['metadata'] = $this->templateMedia->resolve($data['metadata'], $case, $request->file('template_images', []), $created);
                 }
                 if (isset($data['metadata']['url'])) {
                     $url = $data['metadata']['url'];
                     $reference = is_string($url) ? MediaService::privateReference($url, $case->id) : null;
-                    if ($reference && $this->mediaService->localPath($reference)) {
+                    if ($reference && $this->mediaService->localPath($url)) {
                         $data['metadata']['url'] = $reference;
                     } elseif (($scopeChanged ?? false) || $url !== ($oldMetadata['url'] ?? null)) {
                         throw ValidationException::withMessages(['metadata.url' => 'Select existing media from this case.']);

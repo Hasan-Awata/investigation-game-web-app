@@ -19,12 +19,12 @@ final class LevelAuthoring
         private readonly MediaService $media,
     ) {}
 
-    public function update(Level $level, array $attributes, ?UploadedFile $upload, bool $storeLocally): Level
+    public function update(Level $level, array $attributes, ?UploadedFile $upload): Level
     {
         $caseId = $level->zone->case_id;
         $created = [];
         try {
-            return DB::transaction(function () use ($caseId, $level, $attributes, $upload, $storeLocally, &$created) {
+            return DB::transaction(function () use ($caseId, $level, $attributes, $upload, &$created) {
                 $case = GameCase::query()->lockForUpdate()->findOrFail($caseId);
                 $rooms = $this->activeInvestigations->lockActiveRooms($case);
                 $current = $case->levels()->findOrFail($level->id);
@@ -37,7 +37,7 @@ final class LevelAuthoring
                 }
 
                 $oldImage = $current->getRawOriginal('img_url');
-                $newImage = $this->media->store($upload, $case->title, 'Levels', $storeLocally, $case->id, $created);
+                $newImage = $this->media->store($upload, $case->id, $created);
                 if ($newImage !== null) {
                     $attributes['img_url'] = $newImage;
                 }

@@ -19,7 +19,7 @@ trait LevelRequestTrait
             'presentation_type' => ['required', new Enum(LevelPresentationType::class)],
             'required_request_id' => ['missing'],
             'image' => ['nullable', ...MediaValidationRules::IMAGE],
-            'store_locally' => ['required', 'boolean'],
+            'store_locally' => ['sometimes', 'boolean'],
         ];
     }
 }

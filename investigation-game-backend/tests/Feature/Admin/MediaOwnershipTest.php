@@ -7,13 +7,11 @@ use App\Models\GameCase;
 use App\Services\Case\CaseBundleMediaResolver;
 use App\Services\Case\CaseExportService;
 use App\Services\MediaService;
-use Cloudinary\Api\Upload\UploadApi;
-use Cloudinary\Cloudinary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
-use Mockery;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
@@ -60,21 +58,18 @@ class MediaOwnershipTest extends TestCase
     {
         config(['app.url' => 'https://game.test']);
         Http::fake();
-        File::ensureDirectoryExists(public_path('assets/cases/test'));
+        $disk = Storage::disk('local');
+        $disk->makeDirectory('case-media/1');
         file_put_contents(public_path('marker.png'), 'outside');
-        $link = public_path('assets/cases/test/linked.png');
+        $key = 'case-media/1/'.str_repeat('a', 64).'.png';
+        $link = $disk->path($key);
         if (!@symlink(public_path('marker.png'), $link)) {
             $this->markTestSkipped('Creating symlinks requires OS permission.');
         }
 
         try {
-            $url = '/assets/cases/test/linked.png';
+            $url = '/api/'.$key;
             $this->assertTrue(is_link($link));
-            $this->assertSame(realpath(public_path('marker.png')), realpath($link));
-            $this->assertFalse(str_starts_with(
-                str_replace('\\', '/', (string) realpath($link)),
-                str_replace('\\', '/', (string) realpath(public_path('assets/cases'))).'/',
-            ));
             $this->assertNull(app(CaseBundleMediaResolver::class)->archiveLocal($url));
             $case = GameCase::create([
                 'title' => 'Symlink escape', 'story' => 'Story', 'XP_on_solve' => 10,
@@ -97,13 +92,12 @@ class MediaOwnershipTest extends TestCase
     public function test_owned_media_exports_and_is_deleted_only_after_its_last_reference(): void
     {
         config(['app.url' => 'https://game.test']);
-        $url = '/assets/cases/test/Cover/owned.png';
-        File::ensureDirectoryExists(dirname(public_path($url)));
-        file_put_contents(public_path($url), 'owned');
-        $case = GameCase::create([
-            'title' => 'Shared local media', 'story' => 'Story', 'XP_on_solve' => 10,
-            'img_url' => 'https://GAME.test:443' . str_replace('owned', '%6fwned', $url),
-        ]);
+        $case = GameCase::create(['title' => 'Shared local media', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $key = "case-media/{$case->id}/".hash('sha256', 'owned').'.png';
+        $disk = Storage::disk('local');
+        $disk->put($key, 'owned');
+        $url = '/api/'.$key;
+        $case->update(['img_url' => 'https://GAME.test:443'.str_replace('.png', '.%70ng', $url)]);
 
         $zipPath = app(CaseExportService::class)->export($case);
         $zip = new ZipArchive;
@@ -113,10 +107,10 @@ class MediaOwnershipTest extends TestCase
         unlink($zipPath);
 
         app(MediaService::class)->delete(ltrim($url, '/'));
-        $this->assertFileExists(public_path($url));
+        $disk->assertExists($key);
         $case->update(['img_url' => null]);
         app(MediaService::class)->delete('https://game.test' . $url);
-        $this->assertFileDoesNotExist(public_path($url));
+        $disk->assertMissing($key);
     }
 
     public function test_shipped_signatures_are_readable_but_never_deleted(): void
@@ -150,58 +144,15 @@ class MediaOwnershipTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_cloudinary_cleanup_preserves_shared_assets_and_dotted_public_ids(): void
-    {
-        config(['filesystems.disks.cloudinary.cloud' => 'owned-cloud']);
-        $url = 'https://res.cloudinary.com/owned-cloud/video/upload/v123/cases/test/Evidences/voice.part.one.mp3';
-        $case = GameCase::create(['title' => 'Cloud media', 'story' => 'Story', 'XP_on_solve' => 10]);
-        $evidence = Evidence::create([
-            'case_id' => $case->id, 'title' => 'Recording', 'evidence_type' => 'audio',
-            'audio_url' => str_replace('/v123/', '/v456/', $url),
-        ]);
-        $api = Mockery::mock(UploadApi::class);
-        $api->shouldReceive('destroy')->once()->with('cases/test/Evidences/voice.part.one', ['resource_type' => 'video'])->andReturn([]);
-        $cloudinary = Mockery::mock(Cloudinary::class);
-        $cloudinary->shouldReceive('uploadApi')->once()->andReturn($api);
-        $this->app->bind(Cloudinary::class, fn () => $cloudinary);
-
-        app(MediaService::class)->delete($url);
-        $evidence->delete();
-        app(MediaService::class)->delete($url);
-    }
-
-    #[DataProvider('unownedCloudinaryUrls')]
-    public function test_unrecognized_provider_urls_never_authorize_deletion(string $url): void
-    {
-        config(['filesystems.disks.cloudinary.cloud' => 'owned-cloud']);
-        $this->app->bind(Cloudinary::class, function () {
-            $this->fail('Unowned URLs must not construct a provider client.');
-        });
-
-        app(MediaService::class)->delete($url);
-        $this->assertTrue(true);
-    }
-
-    public static function unownedCloudinaryUrls(): array
-    {
-        return array_map(fn (string $url) => [$url], [
-            'https://other.test/owned-cloud/image/upload/cases/test/Cover/id.png',
-            'https://res.cloudinary.com/other-cloud/image/upload/cases/test/Cover/id.png',
-            'https://res.cloudinary.com/owned-cloud/image/upload/unrelated/id.png',
-            'https://res.cloudinary.com/owned-cloud/image/upload/w_100/cases/test/Cover/id.png',
-            'http://res.cloudinary.com/owned-cloud/image/upload/cases/test/Cover/id.png',
-            'https://res.cloudinary.com/owned-cloud/image/upload/cases/test/Cover/...png',
-        ]);
-    }
-
     public function test_evidence_cleanup_preserves_absolute_local_and_metadata_references(): void
     {
         config(['app.url' => 'https://game.test']);
         $this->actingAsAdmin();
-        $url = '/assets/cases/test/Evidences/shared.png';
-        File::ensureDirectoryExists(dirname(public_path($url)));
-        file_put_contents(public_path($url), 'shared');
         $case = GameCase::create(['title' => 'Evidence cleanup', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $key = "case-media/{$case->id}/".hash('sha256', 'shared').'.png';
+        $disk = Storage::disk('local');
+        $disk->put($key, 'shared');
+        $url = '/api/'.$key;
         $evidence = Evidence::create([
             'case_id' => $case->id, 'title' => 'Image', 'evidence_type' => 'image', 'img_url' => $url,
         ]);
@@ -211,9 +162,9 @@ class MediaOwnershipTest extends TestCase
 
         $this->putJson("/api/admin/evidences/{$evidence->id}", [
             'case_id' => $case->id, 'title' => 'Image', 'evidence_type' => 'image', 'clear_img' => true,
-            'is_initial' => false, 'is_vital_for_conviction' => false, 'store_locally' => true,
+            'is_initial' => false, 'is_vital_for_conviction' => false
         ])->assertOk();
-        $this->assertFileExists(public_path($url));
+        $disk->assertExists($key);
 
         $retained->update(['img_url' => null, 'evidence_type' => 'document', 'metadata' => ['template' => [
             'id' => 'background_check', 'version' => 3,
@@ -221,9 +172,9 @@ class MediaOwnershipTest extends TestCase
         ]]]);
         $this->deleteJson("/api/admin/evidences/{$evidence->id}")->assertOk();
         app(MediaService::class)->delete($url);
-        $this->assertFileExists(public_path($url));
+        $disk->assertExists($key);
         $this->deleteJson("/api/admin/evidences/{$retained->id}")->assertOk();
-        $this->assertFileDoesNotExist(public_path($url));
+        $disk->assertMissing($key);
     }
 
     #[DataProvider('evidenceMutations')]
@@ -244,7 +195,6 @@ class MediaOwnershipTest extends TestCase
             'image' => UploadedFile::fake()->createWithContent('image.png', $image),
             'is_initial' => false,
             'is_vital_for_conviction' => false,
-            'store_locally' => true,
         ];
         $path = '/api/admin/evidences';
         if ($evidence !== null) {

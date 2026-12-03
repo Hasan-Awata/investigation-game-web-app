@@ -22,11 +22,9 @@ class AdminLevelController extends Controller
     public function store(StoreLevelRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $storeLocally = $request->boolean('store_locally');
-        $gameCase = Zone::with('gameCase')->find($validated['zone_id'])?->gameCase;
-        $caseTitle = $gameCase?->title ?? 'General';
+        $caseId = Zone::query()->whereKey($validated['zone_id'])->value('case_id');
 
-        $imageUrl = $this->mediaService->store($request->file('image'), $caseTitle, 'Levels', $storeLocally, $gameCase?->id);
+        $imageUrl = $this->mediaService->store($request->file('image'), $caseId);
 
         $level = DB::transaction(fn () => Level::create([
             'zone_id' => $validated['zone_id'],
@@ -53,7 +51,7 @@ class AdminLevelController extends Controller
             'presentation_type' => $validated['presentation_type'],
         ];
 
-        $level = $this->authoring->update($level, $updateData, $request->file('image'), $request->boolean('store_locally'));
+        $level = $this->authoring->update($level, $updateData, $request->file('image'));
 
         return response()->json(['message' => 'Level updated successfully.', 'level' => $level], 200);
     }

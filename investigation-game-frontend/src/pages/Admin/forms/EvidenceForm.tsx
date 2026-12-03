@@ -108,7 +108,6 @@ export default function EvidenceForm() {
       delete values.handling;
       rawMetadata = { ...rawMetadata, template: { ...savedTemplate, values } };
     }
-    const existingUrl = ev.img_url || ev.audio_url || '';
     handleEditInit(ev, (ed): typeof initialFormState => ({
       title: ed.title,
       description: ed.description || '',
@@ -116,7 +115,7 @@ export default function EvidenceForm() {
       metadata: { ...rawMetadata },
       is_initial: !!ed.is_initial,
       is_vital_for_conviction: !!ed.is_vital_for_conviction,
-      store_locally: existingUrl ? !existingUrl.includes('res.cloudinary.com') : true,
+      store_locally: true,
       img_url: ed.img_url || '',
       audio_url: ed.audio_url || '',
       clear_img: false,

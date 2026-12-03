@@ -15,7 +15,7 @@ final class CasePricingTest extends TestCase
         $this->actingAsAdmin();
         $data = ['story' => 'Fixture', 'XP_on_solve' => 1, 'rating_stars' => 2,
             'age_rating' => 'All', 'estimated_playtime' => '10 min', 'difficulty' => 'Easy', 'author_name' => 'Test',
-            'is_published' => true, 'store_locally' => true];
+            'is_published' => true];
         $data['title'] = 'Pricing fixture';
         $id = $this->postJson('/api/admin/cases', $data)->assertCreated()->json('case.id');
         $path = "/api/admin/cases/{$id}";

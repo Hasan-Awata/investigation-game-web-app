@@ -5,22 +5,20 @@ namespace App\Services;
 use App\Support\MediaValidationRules;
 use App\Support\MetadataImageReferences;
 use App\Support\SharedDocumentAssets;
-use Cloudinary\Cloudinary;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class MediaService
 {
-    public function store(?UploadedFile $file, string $caseTitle, string $subfolder, bool $storeLocally, ?int $caseId = null, array &$createdMedia = []): ?string
+    public function store(?UploadedFile $file, ?int $caseId, array &$createdMedia = []): ?string
     {
         if (!$file) return null;
 
-        return $this->storeFile($file, $caseTitle, $subfolder, $storeLocally, $caseId, $createdMedia);
+        return $this->storePrivate($file, $caseId, $createdMedia);
     }
 
     /**
@@ -30,16 +28,13 @@ class MediaService
     public function storeFromPath(
         string $absolutePath,
         string $originalName,
-        string $caseTitle,
-        string $subfolder,
-        bool $storeLocally,
-        ?int $caseId = null,
+        int $caseId,
         bool $isAudio = false,
         array &$createdMedia = []
     ): ?string {
         $file = $this->validateFromPath($absolutePath, $originalName, $isAudio);
 
-        return $this->storeFile($file, $caseTitle, $subfolder, $storeLocally, $caseId, $createdMedia);
+        return $this->storePrivate($file, $caseId, $createdMedia);
     }
 
     public function validateFromPath(
@@ -69,26 +64,6 @@ class MediaService
         return $file;
     }
 
-    public function resolveCaseFolder(string $caseTitle, ?int $caseId = null): string
-    {
-        $slug = Str::slug($caseTitle);
-        if ($slug === '') {
-            $slug = 'case-' . substr(hash('sha256', $caseTitle), 0, 10);
-        }
-
-        return $caseId ? "{$caseId}-{$slug}" : $slug;
-    }
-
-    private function storeFile(UploadedFile $file, string $caseTitle, string $subfolder, bool $storeLocally, ?int $caseId, array &$createdMedia = []): ?string
-    {
-        if ($caseId === null) {
-            throw ValidationException::withMessages(['media' => 'A saved case is required for media storage.']);
-        }
-
-        return $this->storePrivate($file, $caseId, $createdMedia);
-
-    }
-
     public function localPath(?string $url, bool $allowShipped = false): ?string
     {
         $parts = $url ? parse_url($url) : false;
@@ -114,26 +89,18 @@ class MediaService
             $file = realpath($disk->path(str_replace('/api/', '', $reference)));
 
             return $root !== false && $caseRoot !== false && $file !== false && is_file($file)
-                && dirname($caseRoot) === $root && dirname($file) === $caseRoot ? $file : null;
+                && $caseRoot === $root.DIRECTORY_SEPARATOR.basename(dirname($reference))
+                && $file === $caseRoot.DIRECTORY_SEPARATOR.basename($reference) ? $file : null;
         }
-        if (str_contains($path, '\\') || str_contains($path, "\0") || preg_match('#(^|/)\.{1,2}(/|$)#', $path)) {
+        if (! $allowShipped || str_contains($path, '\\') || str_contains($path, "\0") || preg_match('#(^|/)\.{1,2}(/|$)#', $path)) {
             return null;
         }
-
-        $root = 'assets/cases/';
-        if (!str_starts_with($path, '/' . $root)) {
-            if (!$allowShipped) {
-                return null;
-            }
-
-            if (str_starts_with($path, '/assets/signatures/')) {
-                $path = SharedDocumentAssets::legacySignaturePath(substr($path, strlen('/assets/signatures/'))) ?? '';
-            }
-            if (!str_starts_with($path, SharedDocumentAssets::SIGNATURES)
-                || !preg_match('/^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\.(?:svg|png)$/iD', substr($path, strlen(SharedDocumentAssets::SIGNATURES)))) {
-                return null;
-            }
-            $root = ltrim(SharedDocumentAssets::SIGNATURES, '/');
+        if (str_starts_with($path, '/assets/signatures/')) {
+            $path = SharedDocumentAssets::legacySignaturePath(substr($path, strlen('/assets/signatures/'))) ?? '';
+        }
+        if (!str_starts_with($path, SharedDocumentAssets::SIGNATURES)
+            || !preg_match('/^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\.(?:svg|png)$/iD', substr($path, strlen(SharedDocumentAssets::SIGNATURES)))) {
+            return null;
         }
 
         $public = realpath(public_path());
@@ -142,7 +109,7 @@ class MediaService
             return null;
         }
 
-        $prefix = str_replace('\\', '/', $public) . '/' . $root;
+        $prefix = str_replace('\\', '/', $public) . '/' . ltrim(SharedDocumentAssets::SIGNATURES, '/');
         $candidate = str_replace('\\', '/', $real);
         if (PHP_OS_FAMILY === 'Windows') {
             $prefix = strtolower($prefix);
@@ -152,44 +119,12 @@ class MediaService
         return str_starts_with($candidate, $prefix) ? $real : null;
     }
 
-    public function ownsLegacyLocalAsset(string $url, \App\Models\GameCase $case): bool
-    {
-        $parts = parse_url($url);
-        $app = parse_url((string) config('app.url'));
-        if (!is_array($parts) || isset($parts['user']) || isset($parts['pass'])
-            || (isset($parts['host']) && strcasecmp($parts['host'], $app['host'] ?? '') !== 0)) {
-            return false;
-        }
-        $path = $parts['path'] ?? '';
-        $legacySlug = preg_quote($this->resolveCaseFolder($case->title), '#');
-
-        return (bool) preg_match('#\A/assets/cases/(?:'.$case->id.'-[a-z0-9-]+|'.$legacySlug.')/(?:Cover|Map|Characters|Levels(?:/Questions)?|Evidences(?:/Blocks)?)/[a-zA-Z0-9_-]+\.(?:jpe?g|png|webp|mp3|wav|ogg)\z#i', $path);
-    }
-
-    public function ownsCloudinaryAsset(string $url, ?int $caseId = null): bool
-    {
-        $asset = $this->cloudinaryAsset($url);
-
-        return $asset !== null && ($caseId === null || str_starts_with($asset['public_id'], "cases/{$caseId}-"));
-    }
-
     public function caseImageReference(string $url, int $caseId): ?string
     {
         $reference = self::privateReference($url, $caseId);
-        if ($reference && preg_match('/\.(?:jpeg|jpg|png|webp)\z/', $reference) && $this->localPath($url)) {
-            return $reference;
-        }
-        if ($this->localPath($url) !== null) {
-            $path = parse_url($url, PHP_URL_PATH);
-            $path = '/'.ltrim((string) $path, '/');
 
-            return preg_match('#^/assets/cases/'.$caseId.'-[^/]+/(?:Cover|Map|Characters|Evidences(?:/Blocks)?|Levels(?:/Questions)?)/[a-zA-Z0-9_.-]+\.(?:jpe?g|png|webp)$#iD', $path) ? $path : null;
-        }
-
-        $cloud = $this->cloudinaryAsset($url);
-
-        return $cloud && $cloud['resource_type'] === 'image'
-            && preg_match('#^cases/'.$caseId.'-[^/]+/#D', $cloud['public_id']) ? $url : null;
+        return $reference && preg_match('/\.(?:jpeg|jpg|png|webp)\z/', $reference) && $this->localPath($url)
+            ? $reference : null;
     }
 
     public static function privateReference(?string $url, ?int $caseId = null): ?string
@@ -202,8 +137,12 @@ class MediaService
         return $caseId === null || $matches[1] === (string) $caseId ? $path : null;
     }
 
-    private function storePrivate(UploadedFile $file, int $caseId, array &$createdMedia): string
+    private function storePrivate(UploadedFile $file, ?int $caseId, array &$createdMedia): string
     {
+        if ($caseId === null) {
+            throw ValidationException::withMessages(['media' => 'A saved case is required for media storage.']);
+        }
+
         $extension = match ($file->getMimeType()) {
             'image/jpeg' => 'jpeg',
             'image/png' => 'png',
@@ -237,29 +176,10 @@ class MediaService
         return $reference;
     }
 
-    private function cloudinaryAsset(string $url): ?array
-    {
-        $cloud = (string) config('filesystems.disks.cloudinary.cloud');
-        if ($cloud === '' || !preg_match('#^https://res\.cloudinary\.com/' . preg_quote($cloud, '#') . '/(image|video)/upload/(?:v\d+/)?(cases/[a-z0-9-]+/(?:Cover|Map|Characters|Evidences(?:/Blocks)?|Levels(?:/Questions)?)/[a-zA-Z0-9_.-]+)\.[a-zA-Z0-9]+$#D', $url, $matches)) {
-            return null;
-        }
-        if (in_array(basename($matches[2]), ['.', '..'], true)) {
-            return null;
-        }
-
-        return ['resource_type' => $matches[1], 'public_id' => $matches[2]];
-    }
-
     private function mediaIdentity(string $url): ?string
     {
         $local = $this->localPath($url);
-        if ($local !== null) {
-            return PHP_OS_FAMILY === 'Windows' ? strtolower($local) : $local;
-        }
-
-        $asset = $this->cloudinaryAsset($url);
-
-        return $asset ? $asset['resource_type'] . ':' . $asset['public_id'] : null;
+        return $local !== null && PHP_OS_FAMILY === 'Windows' ? strtolower($local) : $local;
     }
 
     private function isStillReferenced(string $url): bool
@@ -313,38 +233,17 @@ class MediaService
 
     public function delete(?string $url): void
     {
-        if (!$url) return;
-
         $fullPath = $this->localPath($url);
-        if ($fullPath !== null) {
-            if ($this->isStillReferenced($url)) {
-                return;
-            }
-
-            try {
-                if (File::exists($fullPath) && !File::delete($fullPath)) {
-                    Log::warning('Failed to delete local media file.');
-                }
-            } catch (\Throwable $exception) {
-                Log::warning('Failed to delete local media file.', ['exception_class' => $exception::class]);
-            }
+        if ($fullPath === null || $this->isStillReferenced($url)) {
             return;
         }
-
-        $asset = $this->cloudinaryAsset($url);
-        if ($asset === null || $this->isStillReferenced($url)) {
-            return;
-        }
-
-        $cloudinary = app(Cloudinary::class);
 
         try {
-            $result = $cloudinary->uploadApi()->destroy($asset['public_id'], ['resource_type' => $asset['resource_type']]);
-            if (!in_array($result['result'] ?? null, ['ok', 'not found'], true)) {
-                Log::warning('Cloudinary deletion did not confirm removal.');
+            if (File::exists($fullPath) && !File::delete($fullPath)) {
+                Log::warning('Failed to delete local media file.');
             }
         } catch (\Throwable $exception) {
-            Log::warning('Cloudinary deletion failed.', ['exception_class' => $exception::class]);
+            Log::warning('Failed to delete local media file.', ['exception_class' => $exception::class]);
         }
     }
 }

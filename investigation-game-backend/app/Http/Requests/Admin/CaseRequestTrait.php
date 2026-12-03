@@ -43,7 +43,7 @@ trait CaseRequestTrait
             'author_name' => ['required', 'string', 'max:100'],
             'image' => ['nullable', ...MediaValidationRules::IMAGE],
             'is_published' => ['required', 'boolean'],
-            'store_locally' => ['required', 'boolean'],
+            'store_locally' => ['sometimes', 'boolean'],
         ];
     }
 }

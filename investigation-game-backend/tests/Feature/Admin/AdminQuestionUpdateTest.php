@@ -69,7 +69,6 @@ class AdminQuestionUpdateTest extends TestCase
         $this->putJson("/api/admin/questions/{$this->question->id}", [
             'level_id' => $this->level->id,
             'text' => 'Updated question?',
-            'store_locally' => false,
             'choices' => [
                 ['id' => $choiceA->id, 'text' => 'Choice A (edited)'],
                 ['id' => $choiceB->id, 'text' => 'Choice B', 'requirements' => ['required_evidence' => [$evidence->id]]],
@@ -97,7 +96,6 @@ class AdminQuestionUpdateTest extends TestCase
         $response = $this->postJson('/api/admin/questions', [
             'level_id' => $this->level->id,
             'text' => 'New node',
-            'store_locally' => false,
             'choices' => [
                 ['text' => 'Yes'],
                 ['text' => 'No', 'outcomes' => ['feedback' => 'Denied']],
@@ -122,7 +120,7 @@ class AdminQuestionUpdateTest extends TestCase
         $defaulted = Level::create($attributes)->refresh();
         $this->assertSame('location', $defaulted->presentation_type->value);
 
-        $payload = $attributes + ['presentation_type' => 'interrogation', 'store_locally' => true];
+        $payload = $attributes + ['presentation_type' => 'interrogation'];
         $this->postJson('/api/admin/levels', $payload)->assertUnprocessable()
             ->assertJsonValidationErrors('presentation_type');
         $this->putJson("/api/admin/levels/{$defaulted->id}", $payload)->assertUnprocessable()
@@ -141,7 +139,7 @@ class AdminQuestionUpdateTest extends TestCase
         $choice = $this->question->choices()->create(['text' => 'Reveal', 'outcomes' => $reveal]);
         $room = app(GameRoomService::class)->createRoom($case, User::factory()->create())->value;
         $url = "/api/admin/questions/{$this->question->id}";
-        $payload = ['level_id' => $this->level->id, 'text' => 'Updated', 'store_locally' => false, 'choices' => [
+        $payload = ['level_id' => $this->level->id, 'text' => 'Updated', 'choices' => [
             ['id' => $choice->id, 'text' => $choice->text],
         ]];
 
@@ -169,7 +167,7 @@ class AdminQuestionUpdateTest extends TestCase
         $image = UploadedFile::fake()->createWithContent('portrait.png', base64_decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         ));
-        $portrait = app(MediaService::class)->store($image, $case->title, 'Characters', true, $case->id);
+        $portrait = app(MediaService::class)->store($image, $case->id);
         $culprit = $case->characters()->create([
             'zone_id' => $this->level->zone_id, 'name' => 'Culprit', 'statement' => 'Statement', 'is_guilty' => true, 'img_url' => $portrait,
         ]);
@@ -181,7 +179,7 @@ class AdminQuestionUpdateTest extends TestCase
         $url = "/api/admin/levels/{$this->level->id}";
         $payload = [
             'zone_id' => $otherZone->id, 'title' => 'Moved', 'details' => 'Details', 'order_index' => 1,
-            'is_initial' => true, 'presentation_type' => 'location', 'store_locally' => true,
+            'is_initial' => true, 'presentation_type' => 'location'
         ];
 
         $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
@@ -266,7 +264,7 @@ class AdminQuestionUpdateTest extends TestCase
         $inspections = app(LocationInspectionService::class);
         $this->assertTrue($inspections->inspect($room, $point->id, $room->host)->isSuccess);
         $this->putJson("/api/admin/questions/{$question->id}", [
-            'level_id' => $location->id, 'text' => $question->text, 'store_locally' => false,
+            'level_id' => $location->id, 'text' => $question->text,
             'choices' => [['id' => $point->id, 'text' => $point->text, 'outcomes' => $reveal]],
         ])->assertOk();
         $this->assertTrue($inspections->inspect($otherRoom, $point->id, $otherRoom->host)->isSuccess);
@@ -289,7 +287,6 @@ class AdminQuestionUpdateTest extends TestCase
         $payload = [
             'level_id' => $this->level->id,
             'text' => 'Ask about the witness',
-            'store_locally' => false,
         ];
         $choice = fn (string $text, array $update) => [
             'text' => $text,
@@ -330,7 +327,6 @@ class AdminQuestionUpdateTest extends TestCase
         $payload = [
             'level_id' => $this->level->id,
             'text' => 'Follow this lead',
-            'store_locally' => '0',
             'choices' => [['text' => 'Search the desk', 'outcomes' => ['unlock_location_points' => [$point->id]]]],
         ];
 
@@ -357,7 +353,7 @@ class AdminQuestionUpdateTest extends TestCase
         $other = $otherLevel->questions()->create(['text' => 'Other question']);
         $otherCase = GameCase::create(['title' => 'Other case', 'story' => 'Fixture', 'XP_on_solve' => 10]);
         $evidence = $otherCase->evidences()->create(['title' => 'Foreign evidence', 'evidence_type' => 'image']);
-        $base = ['level_id' => $this->level->id, 'text' => 'Changed', 'store_locally' => true];
+        $base = ['level_id' => $this->level->id, 'text' => 'Changed'];
         $updatePath = "/api/admin/questions/{$this->question->id}";
         $invalid = [
             ['outcomes' => ['next_question_id' => $other->id], 'field' => 'outcomes.next_question_id'],
@@ -392,7 +388,7 @@ class AdminQuestionUpdateTest extends TestCase
         $link = $other->choices()->create(['text' => 'Return', 'outcomes' => ['next_question_id' => $this->question->id]]);
         $to = $this->level->zone->levels()->create(['title' => 'Other level', 'details' => 'Fixture', 'order_index' => 2]);
         $path = "/api/admin/questions/{$this->question->id}";
-        $this->putJson($path, ['level_id' => $to->id, 'text' => 'Move', 'store_locally' => true])
+        $this->putJson($path, ['level_id' => $to->id, 'text' => 'Move'])
             ->assertUnprocessable()->assertJsonValidationErrors('level_id');
         $this->deleteJson($path)->assertUnprocessable()->assertJsonValidationErrors('choices');
         $link->delete();
@@ -400,12 +396,12 @@ class AdminQuestionUpdateTest extends TestCase
         $player = User::factory()->create();
         $room = app(GameRoomService::class)->createRoom($this->level->zone->gameCase, $player)->value;
         $this->assertTrue(app(LocationInspectionService::class)->inspect($room, $answer->id, $player)->isSuccess);
-        $this->putJson($path, ['level_id' => $this->level->id, 'text' => 'Remove', 'store_locally' => true, 'choices' => []])
+        $this->putJson($path, ['level_id' => $this->level->id, 'text' => 'Remove', 'choices' => []])
             ->assertUnprocessable()->assertJsonValidationErrors('choices');
         $image = UploadedFile::fake()->createWithContent('fixture.png', base64_decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         ));
-        $this->post($path, ['_method' => 'PUT', 'level_id' => $this->level->id, 'text' => 'Remove', 'store_locally' => '1', 'image' => $image],
+        $this->post($path, ['_method' => 'PUT', 'level_id' => $this->level->id, 'text' => 'Remove', 'image' => $image],
             ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('choices');
         $this->deleteJson($path)->assertUnprocessable()->assertJsonValidationErrors('choices');
         $this->assertDatabaseHas('room_inspections', ['room_id' => $room->id, 'choice_id' => $answer->id]);

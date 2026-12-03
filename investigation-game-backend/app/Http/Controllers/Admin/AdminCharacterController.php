@@ -73,7 +73,7 @@ class AdminCharacterController extends Controller
                     $this->authoring->validateCreation($case, $data['is_guilty']);
                 }
                 $oldImage = $saved->getRawOriginal('img_url');
-                $image = $this->mediaService->store($request->file('image'), $case->title, 'Characters', $request->boolean('store_locally'), $case->id, $created);
+                $image = $this->mediaService->store($request->file('image'), $case->id, $created);
                 $saved->fill($data);
                 if ($image !== null || $character === null) {
                     $saved->img_url = $image;

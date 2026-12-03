@@ -4,11 +4,9 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Evidence;
 use App\Models\GameCase;
-use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
@@ -22,7 +20,6 @@ class CaseExportTest extends TestCase
 
     private const FIXTURES = __DIR__.'/../../Fixtures/case-bundles';
 
-    private const REMOTE_COVER = 'https://res.cloudinary.com/export-cloud/image/upload/v123/cases/test/Cover/cover.png';
 
     protected function setUp(): void
     {
@@ -30,7 +27,6 @@ class CaseExportTest extends TestCase
 
         $this->actingAsAdmin();
 
-        config(['filesystems.disks.cloudinary.cloud' => 'export-cloud']);
         Http::preventStrayRequests();
     }
 
@@ -121,7 +117,7 @@ class CaseExportTest extends TestCase
     {
         $response = $this->importBundle(self::FIXTURES.'/full.zip')->assertCreated();
         $case = GameCase::findOrFail($response->json('case_id'));
-        $missing = '/assets/cases/missing/private-file.png';
+        $missing = "/api/case-media/{$case->id}/".str_repeat('a', 64).'.png';
         $case->update(['map_url' => $missing, 'img_url' => $missing]);
         $case->evidences()->update(['img_url' => $missing, 'audio_url' => $missing]);
         $case->characters()->update(['img_url' => $missing]);
@@ -164,7 +160,7 @@ class CaseExportTest extends TestCase
     public function test_missing_metadata_images_report_their_full_paths(): void
     {
         $case = GameCase::create(['title' => 'Missing document images', 'story' => 'Story', 'XP_on_solve' => 10]);
-        $missing = '/assets/cases/missing/image.png';
+        $missing = "/api/case-media/{$case->id}/".str_repeat('a', 64).'.png';
         $metadata = ['url' => $missing, 'template' => [
             'id' => 'background_check', 'version' => 3,
             'values' => ['subject' => 'Case subject', 'portrait' => $missing],
@@ -179,26 +175,13 @@ class CaseExportTest extends TestCase
         $this->assertSame($archives, glob(sys_get_temp_dir().'/case-bundle-*'));
     }
 
-    public function test_remote_audio_failure_identifies_the_evidence_field_and_cleans_earlier_downloads(): void
-    {
-        $case = GameCase::create([
-            'title' => 'Remote audio failure', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => self::REMOTE_COVER,
-        ]);
-        $audio = 'https://res.cloudinary.com/export-cloud/video/upload/cases/test/Evidences/audio.wav';
-        Evidence::create(['case_id' => $case->id, 'title' => 'Recording', 'evidence_type' => 'audio', 'audio_url' => $audio]);
-        Http::fake([self::REMOTE_COVER => Http::response('image'), $audio => Http::response('', 404)]);
-
-        $this->assertRemoteExportFails($case, 'Remote media could not be downloaded.', 'evidences.0.audio');
-        Http::assertSentCount(2);
-    }
-
     #[DataProvider('archiveFailures')]
     public function test_archive_failures_never_return_a_download_or_leave_temporary_files(string $failure): void
     {
         $case = GameCase::create([
-            'title' => 'Archive failure', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => self::REMOTE_COVER,
+            'title' => 'Archive failure', 'story' => 'Story', 'XP_on_solve' => 10,
         ]);
-        Http::fake([self::REMOTE_COVER => Http::response('image')]);
+        $case->update(['img_url' => $this->privateImage($case, 'cover')]);
         $archive = Mockery::mock(ZipArchive::class)->makePartial();
         $this->app->instance(ZipArchive::class, $archive);
         if ($failure === 'reopen') {
@@ -218,7 +201,6 @@ class CaseExportTest extends TestCase
         }
 
         $archives = glob(sys_get_temp_dir().'/case-bundle-*');
-        $downloads = glob(sys_get_temp_dir().'/case_media_*');
         $response = $this->getJson("/api/admin/cases/{$case->id}/export");
         if ($failure === 'addFile') {
             $response->assertUnprocessable()->assertJsonValidationErrors('case.cover');
@@ -226,7 +208,6 @@ class CaseExportTest extends TestCase
             $response->assertStatus(500)->assertExactJson(['message' => 'The case bundle could not be created. Please try again.']);
         }
         $this->assertSame($archives, glob(sys_get_temp_dir().'/case-bundle-*'));
-        $this->assertSame($downloads, glob(sys_get_temp_dir().'/case_media_*'));
     }
 
     public static function archiveFailures(): array
@@ -236,151 +217,74 @@ class CaseExportTest extends TestCase
         ]);
     }
 
-    public function test_invalid_json_fails_cleanly_and_removes_downloaded_media_and_archive(): void
+    public function test_invalid_json_removes_the_archive_and_preserves_private_media(): void
     {
         $case = GameCase::create([
-            'title' => 'Invalid manifest encoding', 'story' => "Invalid UTF-8: \xB1", 'XP_on_solve' => 10, 'img_url' => self::REMOTE_COVER,
+            'title' => 'Invalid manifest encoding', 'story' => "Invalid UTF-8: \xB1", 'XP_on_solve' => 10,
         ]);
-        Http::fake([self::REMOTE_COVER => Http::response('image')]);
+        $cover = $this->privateImage($case, 'cover');
+        $case->update(['img_url' => $cover]);
         $archives = glob(sys_get_temp_dir().'/case-bundle-*');
-        $downloads = glob(sys_get_temp_dir().'/case_media_*');
 
         $this->getJson("/api/admin/cases/{$case->id}/export")->assertStatus(500)
             ->assertExactJson(['message' => 'The case bundle could not be created. Please try again.']);
 
         $this->assertSame($archives, glob(sys_get_temp_dir().'/case-bundle-*'));
-        $this->assertSame($downloads, glob(sys_get_temp_dir().'/case_media_*'));
+        Storage::disk('local')->assertExists(substr($cover, 5));
     }
 
-    #[DataProvider('unapprovedRemoteUrls')]
-    public function test_unapproved_remote_media_is_rejected_before_requesting(string $url, string $cloud = 'export-cloud'): void
+    #[DataProvider('unsupportedMediaUrls')]
+    public function test_export_rejects_retired_media_without_a_network_request(string $url): void
     {
-        config(['filesystems.disks.cloudinary.cloud' => $cloud]);
         Http::fake();
-        $case = GameCase::create([
-            'title' => 'Unapproved remote media', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => $url,
-        ]);
+        $case = GameCase::create(['title' => 'Unsupported media', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => $url]);
+        $archives = glob(sys_get_temp_dir().'/case-bundle-*');
 
-        $this->assertRemoteExportFails($case, 'Remote media URL is not an approved Cloudinary asset.');
+        $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()
+            ->assertJsonValidationErrors('case.cover');
+        $this->assertSame($archives, glob(sys_get_temp_dir().'/case-bundle-*'));
         Http::assertNothingSent();
     }
 
-    public static function unapprovedRemoteUrls(): array
+    public static function unsupportedMediaUrls(): array
     {
         return [
-            'loopback' => ['http://127.0.0.1/private.png'],
-            'https loopback' => ['https://127.0.0.1/private.png'],
-            'IPv6 loopback' => ['https://[::1]/private.png'],
-            'unrelated host' => ['https://unrelated.test/image.png'],
-            'lookalike host' => [str_replace('res.cloudinary.com', 'res.cloudinary.com.unrelated.test', self::REMOTE_COVER)],
-            'other account' => [str_replace('export-cloud', 'other-cloud', self::REMOTE_COVER)],
-            'http provider' => [str_replace('https:', 'http:', self::REMOTE_COVER)],
-            'credentials' => [str_replace('https://', 'https://user:secret@', self::REMOTE_COVER)],
-            'port' => [str_replace('res.cloudinary.com', 'res.cloudinary.com:444', self::REMOTE_COVER)],
-            'unrelated folder' => [str_replace('cases/test/Cover', 'unrelated', self::REMOTE_COVER)],
-            'transformation' => [str_replace('/upload/', '/upload/w_100/', self::REMOTE_COVER)],
-            'traversal' => [str_replace('/Cover/', '/Cover/../', self::REMOTE_COVER)],
-            'query string' => [self::REMOTE_COVER.'?redirect=https://unrelated.test'],
-            'missing account configuration' => [self::REMOTE_COVER, ''],
+            'legacy public file' => ['/assets/cases/test/Cover/cover.png'],
+            'legacy provider file' => ['https://res.cloudinary.com/export-cloud/image/upload/cases/test/Cover/cover.png'],
         ];
     }
 
-    #[DataProvider('remoteDownloadFailures')]
-    public function test_remote_download_failures_return_422_and_remove_temporary_files(string $failure, int $status, array $headers, string $message): void
+    #[DataProvider('mediaBudgets')]
+    public function test_export_enforces_private_media_size_limits(array $limits, string $field): void
     {
-        config(['case_bundles.max_file_bytes' => 8]);
-        $case = GameCase::create([
-            'title' => 'Failed remote media', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => self::REMOTE_COVER,
+        $case = GameCase::create(['title' => 'Media budget', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $case->update([
+            'img_url' => $this->privateImage($case, 'cover'),
+            'map_url' => $this->privateImage($case, 'case map'),
         ]);
-        $sink = null;
-        $tempPath = null;
-        $requests = 0;
-        $receivedBody = false;
-        $completedTransfer = false;
-        Http::fake(function (Request $request, array $options) use ($failure, $status, $headers, &$sink, &$tempPath, &$requests, &$receivedBody, &$completedTransfer) {
-            $requests++;
-            $sink = $options['sink'];
-            $tempPath = stream_get_meta_data($sink)['uri'];
+        config($limits);
+        $archives = glob(sys_get_temp_dir().'/case-bundle-*');
 
-            if ($failure !== 'response') {
-                $options['on_headers'](new Response($status, $headers));
-            }
-            $receivedBody = true;
-            fwrite($sink, 'part');
-
-            if ($failure === 'progress') {
-                $options['progress'](0, 9, 0, 0);
-            }
-            if ($failure === 'connection') {
-                throw new ConnectionException('Provider credentials must not appear in the response.');
-            }
-            if ($failure === 'read') {
-                throw new \RuntimeException('Internal stream read failure.');
-            }
-
-            $completedTransfer = true;
-
-            return Http::response($status === 200 ? '123456789' : 'part', $status, $headers);
-        });
-
-        $this->assertRemoteExportFails($case, $message);
-        $this->assertSame(1, $requests);
-        $this->assertFalse(is_resource($sink));
-        $this->assertFileDoesNotExist($tempPath);
-        if ($failure === 'headers') {
-            $this->assertFalse($receivedBody);
-        }
-        if ($failure === 'progress') {
-            $this->assertFalse($completedTransfer);
-        }
+        $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()
+            ->assertJsonValidationErrors($field);
+        $this->assertSame($archives, glob(sys_get_temp_dir().'/case-bundle-*'));
     }
 
-    public static function remoteDownloadFailures(): array
+    public static function mediaBudgets(): array
     {
-        $retrievalError = 'Remote media could not be downloaded.';
-        $sizeError = 'Remote media exceeds the maximum allowed file size.';
-
         return [
-            'redirect to loopback' => ['response', 302, ['Location' => 'http://127.0.0.1/private'], $retrievalError],
-            'redirect to approved asset' => ['response', 307, ['Location' => self::REMOTE_COVER], $retrievalError],
-            'not found' => ['response', 404, [], $retrievalError],
-            'provider error' => ['response', 500, [], $retrievalError],
-            'connection timeout' => ['connection', 200, [], $retrievalError],
-            'read failure' => ['read', 200, [], $retrievalError],
-            'declared oversize' => ['headers', 200, ['Content-Length' => '9'], $sizeError],
-            'unknown length' => ['progress', 200, [], $sizeError],
-            'understated length' => ['progress', 200, ['Content-Length' => '1'], $sizeError],
-            'completed file oversize' => ['response', 200, [], $sizeError],
+            'per file' => [['case_bundles.max_file_bytes' => 6], 'case.map'],
+            'expanded total' => [['case_bundles.max_total_bytes' => 10], 'case.cover'],
         ];
-    }
-
-    public function test_export_limits_combined_remote_media_before_reading_the_next_body(): void
-    {
-        config(['case_bundles.max_total_bytes' => 15]);
-        $case = GameCase::create([
-            'title' => 'Combined remote media', 'story' => 'Story', 'XP_on_solve' => 10,
-            'map_url' => str_replace('/Cover/cover.png', '/Map/map.png', self::REMOTE_COVER),
-            'img_url' => self::REMOTE_COVER,
-        ]);
-        $downloadedBodies = 0;
-        Http::fake(function (Request $request, array $options) use (&$downloadedBodies) {
-            $headers = ['Content-Length' => '8'];
-            $options['on_headers'](new Response(200, $headers));
-            $downloadedBodies++;
-
-            return Http::response('12345678', 200, $headers);
-        });
-
-        $this->assertRemoteExportFails($case, 'Remote media exceeds the maximum allowed file size.');
-        $this->assertSame(1, $downloadedBodies);
     }
 
     public function test_export_reserves_an_archive_entry_for_the_manifest(): void
     {
         config(['case_bundles.max_entries' => 1]);
         $case = GameCase::create([
-            'title' => 'Single archive entry', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => self::REMOTE_COVER,
+            'title' => 'Single archive entry', 'story' => 'Story', 'XP_on_solve' => 10,
         ]);
+        $case->update(['img_url' => $this->privateImage($case, 'cover')]);
         Http::fake();
 
         $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()->assertJsonValidationErrors('case.cover');
@@ -395,72 +299,12 @@ class CaseExportTest extends TestCase
         $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()->assertJsonValidationErrors('file');
     }
 
-    public function test_approved_image_and_audio_are_streamed_into_the_export_and_cleaned_up(): void
+    private function privateImage(GameCase $case, string $bytes): string
     {
-        $fixture = new ZipArchive;
-        $this->assertTrue($fixture->open(self::FIXTURES.'/full.zip'));
-        $image = $fixture->getFromName('media/cover.png');
-        $audio = $fixture->getFromName('media/evidences/ev_tape.audio.wav');
-        $fixture->close();
-        $audioUrl = 'https://res.cloudinary.com/export-cloud/video/upload/cases/test/Evidences/voice.part.one.wav';
-        config(['case_bundles.max_file_bytes' => strlen($image)]);
-        $case = GameCase::create([
-            'title' => 'Approved remote media', 'story' => 'Story', 'XP_on_solve' => 10, 'img_url' => self::REMOTE_COVER,
-        ]);
-        $evidence = Evidence::create([
-            'case_id' => $case->id, 'title' => 'Recording', 'evidence_type' => 'audio', 'audio_url' => $audioUrl,
-        ]);
-        $tempPaths = [];
-        $failAudio = false;
-        Http::fake(function (Request $request, array $options) use ($image, $audio, $audioUrl, &$tempPaths, &$failAudio) {
-            $this->assertSame(20, $options['timeout']);
-            $this->assertFalse($options['allow_redirects']);
-            $this->assertFalse($options['decode_content']);
-            $this->assertTrue(is_resource($options['sink']));
-            $tempPaths[] = stream_get_meta_data($options['sink'])['uri'];
-            if ($failAudio && $request->url() === $audioUrl) {
-                return Http::response('', 500);
-            }
-            $bytes = $request->url() === $audioUrl ? $audio : $image;
-            $headers = ['Content-Length' => (string) strlen($bytes)];
-            $options['on_headers'](new Response(200, $headers));
-            $options['progress'](strlen($bytes), strlen($bytes), 0, 0);
+        $key = "case-media/{$case->id}/".hash('sha256', $bytes).'.png';
+        Storage::disk('local')->put($key, $bytes);
 
-            return Http::response($bytes, 200, $headers);
-        });
-
-        $zip = $this->openExport($case);
-        $zipPath = $zip->filename;
-        try {
-            $this->assertSame($image, $zip->getFromName('media/cover.png'));
-            $this->assertSame($audio, $zip->getFromName("media/evidences/ev_{$evidence->id}.audio.wav"));
-            Http::assertSentCount(2);
-            foreach ($tempPaths as $path) {
-                $this->assertFileDoesNotExist($path);
-            }
-        } finally {
-            $zip->close();
-            unlink($zipPath);
-        }
-
-        $case->update(['map_url' => self::REMOTE_COVER, 'img_url' => $audioUrl]);
-        $failAudio = true;
-        $this->assertRemoteExportFails($case, 'Remote media could not be downloaded.');
-        Http::assertSentCount(4);
-    }
-
-    private function assertRemoteExportFails(GameCase $case, string $message, string $field = 'case.cover'): void
-    {
-        $archives = glob(sys_get_temp_dir().'/case-bundle-*');
-        $downloads = glob(sys_get_temp_dir().'/case_media_*');
-
-        $this->getJson("/api/admin/cases/{$case->id}/export")
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors($field)
-            ->assertJsonPath('errors', [$field => [$message]]);
-
-        $this->assertSame($archives, glob(sys_get_temp_dir().'/case-bundle-*'));
-        $this->assertSame($downloads, glob(sys_get_temp_dir().'/case_media_*'));
+        return '/api/'.$key;
     }
 
     private function openExport(GameCase $case): ZipArchive

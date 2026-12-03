@@ -11,7 +11,7 @@
 
 Run `php artisan migrate` on an empty database. The setup creates the schema without adding demo accounts or cases. The [manifest validator](app/Support/Case/CaseManifestValidator.php) defines the V1 bundle fields, and the [evidence catalog](config/evidence-template-catalog.json) defines the supported paper templates.
 
-Import and export use the V1 bundle schema. Case-specific media is stored privately. Use Admin to publish imported drafts or configure a sale price.
+Import and export use the V1 bundle schema. Admin uploads and imports accept the optional boolean `store_locally` flag. Both values use the configured private case storage. Files are served through authenticated case-media endpoints. An export with a missing or unsupported media reference reports the affected manifest field. Use Admin to publish imported drafts or configure a sale price.
 
 ### Verify case playability
 

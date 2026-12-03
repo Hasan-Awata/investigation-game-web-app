@@ -161,26 +161,4 @@ final class SecurityFollowupTest extends TestCase
         $admin->forceFill(['is_admin' => false])->save();
         $this->assertDatabaseMissing('admin_grants', ['token_id' => $token->accessToken->id]);
     }
-
-    public function test_legacy_media_inventory_and_verified_copy_leave_the_original_available_for_cutover(): void
-    {
-        $disk = Storage::fake('local');
-        $this->app->usePublicPath($disk->path('legacy-public'));
-        $case = GameCase::create(['title' => 'Legacy fixture', 'story' => 'Story', 'XP_on_solve' => 10]);
-        $legacy = "/assets/cases/{$case->id}-legacy-fixture/Cover/cover.png";
-        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
-        $case->update(['img_url' => $legacy]);
-        $disk->put('legacy-public'.$legacy, $bytes);
-        $options = ['case_id' => $case->id];
-        $this->artisan('case:privatize-media', $options)->assertSuccessful();
-        $this->assertSame($legacy, $case->fresh()->getRawOriginal('img_url'));
-        $this->assertSame([], $disk->allFiles('case-media'));
-        $this->artisan('case:privatize-media', $options + [
-            '--apply' => true, '--confirm-database' => DB::connection()->getDatabaseName(),
-        ])->assertSuccessful();
-        $protected = $case->fresh()->getRawOriginal('img_url');
-        $this->assertStringStartsWith('/api/case-media/', $protected);
-        $this->assertSame($bytes, $disk->get(substr($protected, 5)));
-        $disk->assertExists('legacy-public'.$legacy);
-    }
 }

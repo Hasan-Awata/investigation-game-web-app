@@ -16,7 +16,7 @@ final class RecoveryTest extends TestCase
         mkdir($root, 0770, true);
         foreach (['storage/logs', 'storage/framework/views', 'public', 'backup'] as $directory) { mkdir($root.'/'.$directory, 0770, true); }
         touch($root.'/source.sqlite');
-        $env = ['OPS_ROOT' => $root, 'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_KEY' => 'base64:'.base64_encode(str_repeat('s', 32)), 'APP_CONFIG_CACHE' => $root.'/config.php', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $root.'/source.sqlite', 'DB_URL' => '', 'QUEUE_CONNECTION' => 'database', 'DB_QUEUE_CONNECTION' => 'sqlite', 'DB_QUEUE' => 'ops', 'CACHE_STORE' => 'database', 'DB_CACHE_CONNECTION' => 'sqlite', 'BROADCAST_CONNECTION' => 'null', 'SESSION_DRIVER' => 'array', 'MAIL_MAILER' => 'array', 'LOG_CHANNEL' => 'stderr', 'CLOUDINARY_CLOUD_NAME' => '', 'CLOUDINARY_API_KEY' => '', 'CLOUDINARY_API_SECRET' => ''];
+        $env = ['OPS_ROOT' => $root, 'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_KEY' => 'base64:'.base64_encode(str_repeat('s', 32)), 'APP_CONFIG_CACHE' => $root.'/config.php', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $root.'/source.sqlite', 'DB_URL' => '', 'QUEUE_CONNECTION' => 'database', 'DB_QUEUE_CONNECTION' => 'sqlite', 'DB_QUEUE' => 'ops', 'CACHE_STORE' => 'database', 'DB_CACHE_CONNECTION' => 'sqlite', 'BROADCAST_CONNECTION' => 'null', 'SESSION_DRIVER' => 'array', 'MAIL_MAILER' => 'array', 'LOG_CHANNEL' => 'stderr'];
         $run = static function (array $arguments) use ($base, &$env): string {
             $process = new Process([PHP_BINARY, ...$arguments], $base, $env, null, 30);
             $process->mustRun();
@@ -44,13 +44,19 @@ final class RecoveryTest extends TestCase
             self::assertSame('inspected', $run([$fixture, 'inspect']));
             // With all writers stopped, copying SQLite and its media is a consistent synthetic backup.
             copy($root.'/source.sqlite', $root.'/backup/database.sqlite');
-            copy($root.'/public/assets/cases/proof.txt', $root.'/backup/proof.txt');
+            $sourceMedia = $root.'/storage/app/private/';
+            $media = glob($sourceMedia.'case-media/*/*.png');
+            self::assertCount(1, $media);
+            $mediaKey = substr($media[0], strlen($sourceMedia));
+            copy($media[0], $root.'/backup/proof.png');
             copy($root.'/backup/database.sqlite', $root.'/restored.sqlite');
             self::assertSame(hash_file('sha256', $root.'/source.sqlite'), hash_file('sha256', $root.'/restored.sqlite'));
             $env['DB_DATABASE'] = $root.'/restored.sqlite';
             $env['OPS_ROOT'] = $root.'/restore';
-            mkdir($env['OPS_ROOT'].'/public/assets/cases', 0770, true);
-            copy($root.'/backup/proof.txt', $env['OPS_ROOT'].'/public/assets/cases/proof.txt');
+            $restoredMedia = $env['OPS_ROOT'].'/storage/app/private/'.$mediaKey;
+            mkdir(dirname($restoredMedia), 0770, true);
+            copy($root.'/backup/proof.png', $restoredMedia);
+            self::assertSame(hash_file('sha256', $media[0]), hash_file('sha256', $restoredMedia));
             self::assertSame('resumed', $run([$fixture, 'resume']));
             self::assertSame('resumed', $run([$fixture, 'resume']));
             self::assertSame('duplicate', $run([$fixture, 'inspect']));

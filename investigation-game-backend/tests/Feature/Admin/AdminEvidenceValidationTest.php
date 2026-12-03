@@ -328,7 +328,6 @@ class AdminEvidenceValidationTest extends TestCase
             'evidence_type' => 'testimony',
             'is_initial' => true,
             'is_vital_for_conviction' => false,
-            'store_locally' => false,
         ];
     }
 }

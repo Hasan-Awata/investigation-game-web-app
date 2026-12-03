@@ -97,7 +97,7 @@ class EvidenceRequest extends FormRequest
             'audio_url' => ['nullable', 'string', 'max:2048'],
             'clear_img' => ['nullable', 'boolean'],
             'clear_audio' => ['nullable', 'boolean'],
-            'store_locally' => ['required', 'boolean'],
+            'store_locally' => ['sometimes', 'boolean'],
         ];
     }
 

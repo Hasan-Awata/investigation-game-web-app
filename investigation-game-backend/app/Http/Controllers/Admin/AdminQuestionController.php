@@ -14,7 +14,6 @@ use App\Services\QuestionAuthoring;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -79,8 +78,7 @@ class AdminQuestionController extends Controller
                 }
                 $this->authoring->validate($destination, $current, $choices, $rooms);
                 $image = $this->mediaService->store(
-                    $request->file('image'), $destination->zone->gameCase->title, 'Levels/'.Str::slug($destination->title),
-                    $request->boolean('store_locally'), $case->id, $created,
+                    $request->file('image'), $case->id, $created,
                 );
                 $oldImage = $current?->getRawOriginal('img_url');
                 $saved = $current ?? new Question;

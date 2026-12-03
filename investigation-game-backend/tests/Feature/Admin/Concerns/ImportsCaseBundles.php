@@ -28,7 +28,7 @@ trait ImportsCaseBundles
         }
     }
 
-    protected function importBundle(string $zipPath, bool $storeLocally = true): TestResponse
+    protected function importBundle(string $zipPath): TestResponse
     {
         $file = UploadedFile::fake()->createWithContent(
             'case-bundle.zip',
@@ -38,7 +38,6 @@ trait ImportsCaseBundles
         return $this->withHeaders(['Accept' => 'application/json'])
             ->post('/api/admin/cases/import', [
                 'file' => $file,
-                'store_locally' => $storeLocally,
             ]);
     }
 }

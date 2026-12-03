@@ -21,7 +21,7 @@ final class CaseQuoteTest extends TestCase
         config(['payments.enabled' => true, 'payments.receivers.v1' => ['id' => 'fixture', 'qr_path' => __DIR__.'/../Fixtures/test-wallet.png']]);
         $data = ['story' => 'Fixture', 'XP_on_solve' => 1, 'rating_stars' => 2,
             'age_rating' => 'All', 'estimated_playtime' => '10 min', 'difficulty' => 'Easy', 'author_name' => 'Test',
-            'is_published' => true, 'store_locally' => true];
+            'is_published' => true];
         $first = $this->postJson('/api/admin/cases', $data + ['title' => 'First', 'price_usd' => '3.50'])->assertCreated()->json('case.id');
         $second = $this->postJson('/api/admin/cases', $data + ['title' => 'Second', 'price_usd' => '8.00'])->assertCreated()->json('case.id');
         $buyer = User::factory()->create();

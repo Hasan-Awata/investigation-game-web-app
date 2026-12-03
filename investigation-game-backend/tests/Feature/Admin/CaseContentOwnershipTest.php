@@ -24,7 +24,7 @@ class CaseContentOwnershipTest extends TestCase
         $destination = $this->createCase('Destination');
         $zone = $source->zones()->create(['title' => 'Source zone', 'order_index' => 1]);
         $otherZone = $destination->zones()->create(['title' => 'Destination zone', 'order_index' => 1]);
-        $characterData = ['name' => 'Witness', 'statement' => 'I saw the door open.', 'is_guilty' => false, 'default_status' => 'available', 'store_locally' => true];
+        $characterData = ['name' => 'Witness', 'statement' => 'I saw the door open.', 'is_guilty' => false, 'default_status' => 'available'];
         $characterId = $this->postJson('/api/admin/characters', $characterData + ['case_id' => $source->id, 'zone_id' => $zone->id, 'image' => $this->image()])
             ->assertCreated()->json('character.id');
         $character = $source->characters()->findOrFail($characterId);
@@ -35,7 +35,7 @@ class CaseContentOwnershipTest extends TestCase
         $level = $zone->levels()->create($levelData + ['img_url' => $image]);
         $otherLevel = $otherZone->levels()->create($levelData);
         $question = $level->questions()->create(['text' => 'Original question', 'img_url' => $image]);
-        $evidenceData = ['title' => 'Photo', 'evidence_type' => 'image', 'is_initial' => true, 'is_vital_for_conviction' => false, 'store_locally' => true];
+        $evidenceData = ['title' => 'Photo', 'evidence_type' => 'image', 'is_initial' => true, 'is_vital_for_conviction' => false];
         $evidence = $source->evidences()->create(['title' => 'Photo', 'evidence_type' => 'image', 'metadata' => ['url' => $image]]);
 
         $this->putJson("/api/admin/characters/{$character->id}", $characterData + ['case_id' => $destination->id, 'zone_id' => $otherZone->id, 'image' => $this->image()])
@@ -44,9 +44,9 @@ class CaseContentOwnershipTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('case_id');
         $this->putJson("/api/admin/zones/{$zone->id}", ['case_id' => $destination->id, 'title' => 'Moved', 'order_index' => 1])
             ->assertUnprocessable()->assertJsonValidationErrors('case_id');
-        $this->putJson("/api/admin/levels/{$level->id}", $levelData + ['zone_id' => $otherZone->id, 'store_locally' => true])
+        $this->putJson("/api/admin/levels/{$level->id}", $levelData + ['zone_id' => $otherZone->id])
             ->assertUnprocessable()->assertJsonValidationErrors('zone_id');
-        $this->putJson("/api/admin/questions/{$question->id}", ['level_id' => $otherLevel->id, 'text' => 'Moved', 'store_locally' => true])
+        $this->putJson("/api/admin/questions/{$question->id}", ['level_id' => $otherLevel->id, 'text' => 'Moved'])
             ->assertUnprocessable()->assertJsonValidationErrors('level_id');
 
         $this->assertDatabaseHas('characters', ['id' => $character->id, 'case_id' => $source->id, 'img_url' => $image]);
@@ -59,9 +59,9 @@ class CaseContentOwnershipTest extends TestCase
 
         $sameCaseZone = $source->zones()->create(['title' => 'Another source zone', 'order_index' => 2]);
         $sameCaseLevel = $sameCaseZone->levels()->create($levelData);
-        $this->putJson("/api/admin/levels/{$level->id}", $levelData + ['zone_id' => $sameCaseZone->id, 'store_locally' => true])
+        $this->putJson("/api/admin/levels/{$level->id}", $levelData + ['zone_id' => $sameCaseZone->id])
             ->assertOk();
-        $this->putJson("/api/admin/questions/{$question->id}", ['level_id' => $sameCaseLevel->id, 'text' => 'Moved within case', 'store_locally' => true])
+        $this->putJson("/api/admin/questions/{$question->id}", ['level_id' => $sameCaseLevel->id, 'text' => 'Moved within case'])
             ->assertOk();
         $this->putJson("/api/admin/characters/{$character->id}", $characterData + ['case_id' => $source->id, 'zone_id' => $sameCaseZone->id])
             ->assertOk();
@@ -95,7 +95,7 @@ class CaseContentOwnershipTest extends TestCase
         $level = $zone->levels()->create(['title' => 'Office', 'details' => '', 'order_index' => 1, 'is_initial' => false]);
         $id = $this->postJson('/api/admin/characters', [
             'case_id' => $case->id, 'zone_id' => $zone->id, 'name' => 'Clerk', 'statement' => 'I signed the ledger.',
-            'is_guilty' => false, 'default_status' => 'available', 'store_locally' => true, 'image' => $this->image(),
+            'is_guilty' => false, 'default_status' => 'available', 'image' => $this->image(),
         ])->assertCreated()->json('character.id');
         $image = $case->characters()->findOrFail($id)->getRawOriginal('img_url');
         $host = User::factory()->create();

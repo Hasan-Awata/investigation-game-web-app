@@ -15,7 +15,7 @@ use ZipArchive;
  * Serializes a case's full graph into a `case-bundle.zip` that mirrors
  * {@see CaseImportService}.
  *
- * Local media is archived from disk; approved Cloudinary media is downloaded.
+ * Private case media and shipped signatures are archived from disk.
  * Referenced media must be included for the export to succeed.
  */
 class CaseExportService
@@ -23,8 +23,6 @@ class CaseExportService
     private array $mediaErrors = [];
 
     /** @var array<int, string> */
-    private array $tempFiles = [];
-
     /** @var array<string, true> */
     private array $usedEntries = [];
 
@@ -42,7 +40,6 @@ class CaseExportService
         $this->ensureZipExtension();
 
         $this->mediaErrors = [];
-        $this->tempFiles = [];
         $this->usedEntries = [];
         $this->archivedMedia = [];
         $this->archivedMediaBytes = 0;
@@ -108,11 +105,6 @@ class CaseExportService
                     $archive->close();
                 }
             } finally {
-                foreach ($this->tempFiles as $tempFile) {
-                    @unlink($tempFile);
-                }
-                $this->tempFiles = [];
-
                 if (! $completed) {
                     @unlink($zipPath);
                 }
@@ -335,34 +327,22 @@ class CaseExportService
             throw ValidationException::withMessages([$field => 'The case bundle exceeds the maximum expanded size.']);
         }
 
-        $extension = $this->extensionFromUrl($rawUrl);
-        $entry = $extension !== '' ? "{$baseEntry}.{$extension}" : $baseEntry;
-        $entry = $this->uniqueEntry($entry);
-
         $absolutePath = $this->mediaResolver->archiveLocal($rawUrl);
-        if ($absolutePath === null && filter_var($rawUrl, FILTER_VALIDATE_URL)
-            && strtolower((string) parse_url($rawUrl, PHP_URL_HOST)) !== strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST))) {
-            try {
-                $absolutePath = $this->mediaResolver->fetchRemote($rawUrl, $remainingBytes);
-            } catch (ValidationException $exception) {
-                throw ValidationException::withMessages([$field => Arr::flatten($exception->errors())]);
-            }
-
-            if ($absolutePath !== null) {
-                $this->tempFiles[] = $absolutePath;
-            }
-        }
-
         $fileBytes = $absolutePath !== null && is_file($absolutePath) && is_readable($absolutePath) ? filesize($absolutePath) : false;
         if ($fileBytes === false) {
             $this->mediaErrors[$field] = 'The referenced media file is missing or unreadable.';
 
             return null;
         }
+        if ($fileBytes > (int) config('case_bundles.max_file_bytes')) {
+            throw ValidationException::withMessages([$field => 'The referenced media file exceeds the maximum archive file size.']);
+        }
         if ($fileBytes > $remainingBytes) {
             throw ValidationException::withMessages([$field => 'The case bundle exceeds the maximum expanded size.']);
         }
 
+        $extension = strtolower(pathinfo($absolutePath, PATHINFO_EXTENSION));
+        $entry = $this->uniqueEntry("{$baseEntry}.{$extension}");
         if (! $archive->addFile($absolutePath, $entry)) {
             $this->mediaErrors[$field] = 'The referenced media file could not be added to the bundle.';
 
@@ -398,14 +378,6 @@ class CaseExportService
         $this->usedEntries[$candidate] = true;
 
         return $candidate;
-    }
-
-    private function extensionFromUrl(string $url): string
-    {
-        $path = parse_url($url, PHP_URL_PATH) ?: '';
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-
-        return preg_match('/^[a-z0-9]{1,8}$/', $extension) ? $extension : '';
     }
 
     private function evidenceRef(int $id): string

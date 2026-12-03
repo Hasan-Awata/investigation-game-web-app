@@ -30,9 +30,9 @@ if ($mode === 'init') {
     $first->choices()->create(['text' => 'Continue', 'outcomes' => ['next_question_id' => $next->id]]);
     $next->choices()->create(['text' => 'Finish', 'outcomes' => []]);
     $room = app(GameRoomService::class)->createRoom($case, $player)->value;
-    mkdir(public_path('assets/cases'), 0770, true);
-    file_put_contents(public_path('assets/cases/proof.txt'), 'synthetic evidence');
-    $evidence = \App\Models\Evidence::create(['case_id' => $case->id, 'title' => 'Proof', 'evidence_type' => 'document', 'img_url' => '/assets/cases/proof.txt', 'is_initial' => true]);
+    $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+    $proof = app(\App\Services\MediaService::class)->store(\Illuminate\Http\UploadedFile::fake()->createWithContent('proof.png', $bytes), $case->id);
+    $evidence = \App\Models\Evidence::create(['case_id' => $case->id, 'title' => 'Proof', 'evidence_type' => 'image', 'img_url' => $proof, 'is_initial' => true]);
     $room->unlockedEvidences()->attach($evidence->id);
 } elseif ($mode === 'inspect') {
     $choice = \App\Models\Choice::query()->oldest('id')->firstOrFail();
@@ -64,7 +64,14 @@ if ($mode === 'init') {
     $token = $player->createToken('restore')->plainTextToken;
     $request = \Illuminate\Http\Request::create('/api/rooms/'.GameRoom::firstOrFail()->id, 'GET', [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token]);
     $response = $app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($request);
-    if ($response->getStatusCode() !== 200 || !str_contains($response->getContent(), 'Proof') || file_get_contents(public_path('assets/cases/proof.txt')) !== 'synthetic evidence') { throw new RuntimeException('Restore not playable'); }
+    $evidence = \App\Models\Evidence::firstOrFail();
+    $mediaRequest = \Illuminate\Http\Request::create($evidence->getRawOriginal('img_url').'?room='.GameRoom::firstOrFail()->id, 'GET', [], [], [], ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+    $media = $app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($mediaRequest);
+    if ($response->getStatusCode() !== 200 || !str_contains($response->getContent(), 'Proof')
+        || !$media instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse
+        || $media->getStatusCode() !== 200 || $media->headers->get('Content-Type') !== 'image/png') {
+        throw new RuntimeException('Restore not playable');
+    }
     echo 'resumed';
 } elseif ($mode === 'failed') {
     DB::table('failed_jobs')->insert(['uuid' => 'synthetic-failure', 'connection' => 'database', 'queue' => 'ops', 'payload' => '{}', 'exception' => 'Synthetic failure', 'failed_at' => now()]);

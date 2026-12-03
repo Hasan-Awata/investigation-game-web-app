@@ -30,7 +30,6 @@ class AdminCaseController extends Controller
     {
         $validated = $request->validated();
         $price = $request->casePriceAttributes();
-        $storeLocally = $request->boolean('store_locally');
 
         $case = DB::transaction(fn () => GameCase::create([
             ...$price,
@@ -47,7 +46,7 @@ class AdminCaseController extends Controller
             'is_published' => $request->boolean('is_published'),
         ]));
 
-        $imageUrl = $this->mediaService->store($request->file('image'), $case->title, 'Cover', $storeLocally, $case->id);
+        $imageUrl = $this->mediaService->store($request->file('image'), $case->id);
         if ($imageUrl !== null) {
             DB::transaction(fn () => $case->update(['img_url' => $imageUrl]));
         }
@@ -74,11 +73,10 @@ class AdminCaseController extends Controller
     {
         $validated = $request->validated();
         $price = $request->casePriceAttributes();
-        $storeLocally = $request->boolean('store_locally');
 
         $oldImage = $case->getRawOriginal('img_url');
         $newImage = $request->hasFile('image')
-            ? $this->mediaService->store($request->file('image'), $validated['title'], 'Cover', $storeLocally, $case->id)
+            ? $this->mediaService->store($request->file('image'), $case->id)
             : null;
 
         $updateData = [
@@ -176,7 +174,6 @@ class AdminCaseController extends Controller
     {
         $case = $this->caseImportService->import(
             $request->file('file'),
-            $request->boolean('store_locally', true),
         );
 
         return response()->json([

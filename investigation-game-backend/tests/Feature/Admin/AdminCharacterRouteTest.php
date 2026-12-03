@@ -43,7 +43,6 @@ class AdminCharacterRouteTest extends TestCase
             'background' => 'Works the graveyard shift.',
             'is_guilty' => false,
             'default_status' => 'available',
-            'store_locally' => false,
         ];
     }
 
@@ -104,7 +103,6 @@ class AdminCharacterRouteTest extends TestCase
             'name' => 'Ghost',
             'is_guilty' => false,
             'default_status' => 'available',
-            'store_locally' => false,
         ])->assertNotFound();
     }
 
@@ -119,7 +117,6 @@ class AdminCharacterRouteTest extends TestCase
             'statement' => " \n\u{00A0}\t",
             'is_guilty' => false,
             'default_status' => 'not-a-status',
-            'store_locally' => false,
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['zone_id', 'statement', 'name', 'default_status']);
     }

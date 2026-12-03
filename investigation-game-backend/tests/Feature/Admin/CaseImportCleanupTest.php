@@ -62,13 +62,13 @@ class CaseImportCleanupTest extends TestCase
         $source = public_path('input.png');
         file_put_contents($source, base64_decode(self::IMAGE));
         $media = app(MediaService::class);
-        $existing = $media->storeFromPath($source, 'input.png', 'Existing', 'Cover', true, caseId: 1);
+        $existing = $media->storeFromPath($source, 'input.png', caseId: 1);
         $this->assertFileExists($source);
 
         $created = [];
-        $this->assertSame($existing, $media->storeFromPath($source, 'input.png', 'Existing', 'Cover', true, caseId: 1, createdMedia: $created));
+        $this->assertSame($existing, $media->storeFromPath($source, 'input.png', caseId: 1, createdMedia: $created));
         $this->assertSame([], $created);
-        $new = $media->storeFromPath($source, 'input.png', 'New', 'Map', true, caseId: 2, createdMedia: $created);
+        $new = $media->storeFromPath($source, 'input.png', caseId: 2, createdMedia: $created);
         $this->assertSame([$new], $created);
         $media->delete($new);
         $this->assertFileExists(app(MediaService::class)->localPath($existing));
@@ -152,24 +152,6 @@ class CaseImportCleanupTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('media');
 
         $this->assertDatabaseCount('cases', 0);
-    }
-
-    public function test_legacy_remote_storage_option_still_keeps_new_media_private(): void
-    {
-        $cloudinary = Mockery::mock(Cloudinary::class);
-        $cloudinary->shouldNotReceive('uploadApi');
-        $this->app->instance(Cloudinary::class, $cloudinary);
-        $manifest = CaseBundleFactory::minimalManifest(['case' => ['cover' => 'media/image.png']]);
-        $bundle = CaseBundleFactory::build($manifest, ['media/image.png' => base64_decode(self::IMAGE)]);
-
-        try {
-            $case = GameCase::findOrFail($this->importBundle($bundle, false)->assertCreated()->json('case_id'));
-            $this->assertStringStartsWith('/api/case-media/', $case->getRawOriginal('img_url'));
-            $this->assertCount(1, Storage::disk('local')->allFiles('case-media'));
-            $this->assertDirectoryDoesNotExist(public_path('assets/cases'));
-        } finally {
-            unlink($bundle);
-        }
     }
 
     public function test_cleanup_failure_is_logged_and_does_not_hide_the_import_failure(): void

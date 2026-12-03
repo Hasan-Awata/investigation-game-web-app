@@ -30,7 +30,7 @@ trait CharacterRequestTrait
             'charge' => ['nullable', new Enum(CharacterCharge::class)],
             'default_status' => ['required', new Enum(CharacterStatus::class)],
             'image' => ['nullable', ...MediaValidationRules::IMAGE],
-            'store_locally' => ['required', 'boolean'],
+            'store_locally' => ['sometimes', 'boolean'],
         ];
     }
 }

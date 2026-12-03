@@ -30,10 +30,10 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
 RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
 # 8. Set open permissions to prevent 500 errors on logs and cache
-RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/private public/assets/cases \
-    && chown -R www-data:www-data storage bootstrap/cache public/assets/cases \
-    && chmod -R u=rwX,g=rX,o= storage bootstrap/cache public/assets/cases \
-    && printf '<Directory /var/www/html/public/assets/cases>\nAllowOverride None\nOptions -ExecCGI -Indexes\n<FilesMatch "(?i)\\.(php[0-9]*|phtml|phar|cgi|pl|py|sh)(\\.|$)">\nRequire all denied\n</FilesMatch>\n</Directory>\n' > /etc/apache2/conf-available/case-media.conf \
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/private \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R u=rwX,g=rX,o= storage bootstrap/cache \
+    && printf '<Directory /var/www/html/public/assets/cases>\nRequire all denied\n</Directory>\n' > /etc/apache2/conf-available/case-media.conf \
     && a2enconf case-media
 
 # 9. At runtime: lock in Render environments, migrate DB, and start Apache

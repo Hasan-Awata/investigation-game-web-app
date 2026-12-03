@@ -56,7 +56,7 @@ BUGS.md
 .graphifyignore
 
 # Game files
-story-building-guides/
+/story-building-guides/
 cases/
 /investigation-game-backend/database/release-content/
 /investigation-game-backend/public/assets/cases/

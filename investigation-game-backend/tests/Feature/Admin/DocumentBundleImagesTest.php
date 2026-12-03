@@ -7,14 +7,11 @@ use App\Models\Evidence;
 use App\Models\GameCase;
 use App\Services\Case\CaseExportService;
 use App\Services\MediaService;
-use Cloudinary\Cloudinary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
@@ -40,16 +37,12 @@ class DocumentBundleImagesTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    #[DataProvider('templateImageStorageModes')]
-    public function test_template_image_upload_accepts_serialized_boolean_storage_modes(string $encoded, bool $storeLocally): void
+    #[DataProvider('storageFlags')]
+    public function test_template_image_upload_accepts_the_storage_flag(string $flag): void
     {
         $case = GameCase::create(['title' => 'Template upload', 'story' => 'Story', 'XP_on_solve' => 100]);
-        $url = '/assets/cases/test/Evidences/image.png';
-        $this->mock(MediaService::class, function (Mockery\MockInterface $mock) use ($case, $storeLocally, $url): void {
-            $mock->shouldReceive('store')->once()
-                ->with(Mockery::type(UploadedFile::class), $case->title, 'Evidences', $storeLocally, $case->id, [])
-                ->andReturn($url);
-        });
+        $bytes = base64_decode(self::IMAGE);
+        $key = "case-media/{$case->id}/".hash('sha256', $bytes).'.png';
 
         $this->withHeaders(['Accept' => 'application/json'])->post('/api/admin/evidences', [
             'case_id' => (string) $case->id,
@@ -57,15 +50,16 @@ class DocumentBundleImagesTest extends TestCase
             'evidence_type' => 'document',
             'is_initial' => '0',
             'is_vital_for_conviction' => '0',
-            'store_locally' => $encoded,
+            'store_locally' => $flag,
             'metadata' => json_encode(['template' => ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'Case subject']]]),
-            'template_images' => ['portrait' => UploadedFile::fake()->createWithContent('image.png', base64_decode(self::IMAGE))],
-        ])->assertCreated()->assertJsonPath('evidence.metadata.template.values.portrait', $url);
+            'template_images' => ['portrait' => UploadedFile::fake()->createWithContent('image.png', $bytes)],
+        ])->assertCreated()->assertJsonPath('evidence.metadata.template.values.portrait', '/api/'.$key);
+        $this->assertSame($bytes, Storage::disk('local')->get($key));
     }
 
-    public static function templateImageStorageModes(): array
+    public static function storageFlags(): array
     {
-        return ['local' => ['1', true], 'provider' => ['0', false]];
+        return ['local requested' => ['1'], 'local not requested' => ['0']];
     }
 
     public function test_evidence_log_exhibit_photos_round_trip_across_pages(): void
@@ -84,7 +78,7 @@ class DocumentBundleImagesTest extends TestCase
         ]]];
         $this->withHeaders(['Accept' => 'application/json'])->post('/api/admin/evidences', [
             'case_id' => $case->id, 'title' => 'Evidence Log', 'evidence_type' => 'document',
-            'is_initial' => true, 'is_vital_for_conviction' => false, 'store_locally' => true,
+            'is_initial' => true, 'is_vital_for_conviction' => false,
             'metadata' => $metadata,
             'template_images' => array_map(fn ($bytes) => UploadedFile::fake()->createWithContent('exhibit.png', $bytes), $photos),
         ])->assertCreated();
@@ -139,7 +133,7 @@ class DocumentBundleImagesTest extends TestCase
             $this->assertSame([], Storage::disk('local')->allDirectories('tmp'));
             $this->putJson("/api/admin/evidences/{$evidence->id}", [
                 'case_id' => $source->id, 'title' => $evidence->title, 'evidence_type' => 'document',
-                'metadata' => $evidence->metadata, 'is_initial' => false, 'is_vital_for_conviction' => false, 'store_locally' => true,
+                'metadata' => $evidence->metadata, 'is_initial' => false, 'is_vital_for_conviction' => false
             ])->assertOk();
 
             $export = app(CaseExportService::class)->export($source);
@@ -215,8 +209,8 @@ class DocumentBundleImagesTest extends TestCase
         ];
     }
 
-    #[DataProvider('storageModes')]
-    public function test_shared_embedded_images_use_the_import_cache_and_failure_cleanup(bool $local, bool $fail): void
+    #[DataProvider('importResults')]
+    public function test_shared_embedded_images_use_the_import_cache_and_failure_cleanup(bool $fail): void
     {
         if ($fail) {
             Choice::creating(fn () => throw new \RuntimeException('Injected late graph failure'));
@@ -230,7 +224,7 @@ class DocumentBundleImagesTest extends TestCase
         ]);
         $bundle = CaseBundleFactory::build($manifest, ['media/shared.png' => base64_decode(self::IMAGE)]);
         try {
-            $response = $this->importBundle($bundle, $local);
+            $response = $this->importBundle($bundle);
             if ($fail) {
                 $response->assertStatus(500);
                 $this->assertDatabaseCount('cases', 0);
@@ -251,106 +245,51 @@ class DocumentBundleImagesTest extends TestCase
         }
     }
 
-    public static function storageModes(): array
+    public static function importResults(): array
     {
-        return [[true, false], [false, false], [true, true], [false, true]];
+        return [[false], [true]];
     }
 
     public function test_cleanup_preserves_template_references_until_the_last_image_is_removed(): void
     {
         config(['app.url' => 'https://game.test']);
         $case = GameCase::create(['title' => 'Shared images', 'story' => 'Story', 'XP_on_solve' => 10]);
-        $url = "/assets/cases/{$case->id}-shared-images/Evidences/shared.png";
-        $unused = "/assets/cases/{$case->id}-shared-images/Evidences/unused.png";
-        File::ensureDirectoryExists(dirname(public_path($url)));
-        file_put_contents(public_path($url), base64_decode(self::IMAGE));
-        file_put_contents(public_path($unused), base64_decode(self::IMAGE));
+        $disk = Storage::disk('local');
+        $sharedKey = "case-media/{$case->id}/".str_repeat('a', 64).'.png';
+        $unusedKey = "case-media/{$case->id}/".str_repeat('b', 64).'.png';
+        $disk->put($sharedKey, base64_decode(self::IMAGE));
+        $disk->put($unusedKey, base64_decode(self::IMAGE));
+        $url = '/api/'.$sharedKey;
+        $unused = '/api/'.$unusedKey;
         $first = Evidence::create(['case_id' => $case->id, 'title' => 'Cover', 'evidence_type' => 'image', 'img_url' => $url]);
         $document = Evidence::create([
             'case_id' => $case->id, 'title' => 'Document', 'evidence_type' => 'document',
             'metadata' => $this->metadata($unused, 'https://game.test'.$url),
         ]);
         $this->deleteJson("/api/admin/evidences/{$first->id}")->assertOk();
-        $this->assertFileExists(public_path($url));
+        $disk->assertExists($sharedKey);
 
         $retained = $document->replicate();
         $retained->save();
         $this->putJson("/api/admin/evidences/{$document->id}", [
             'case_id' => $case->id, 'title' => 'Document', 'evidence_type' => 'document',
-            'is_initial' => false, 'is_vital_for_conviction' => false, 'store_locally' => true,
+            'is_initial' => false, 'is_vital_for_conviction' => false,
             'metadata' => ['template' => ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'No images']]],
         ])->assertOk();
-        $this->assertFileExists(public_path($url));
-        $this->assertFileExists(public_path($unused));
+        $disk->assertExists($sharedKey);
+        $disk->assertExists($unusedKey);
 
         $this->putJson("/api/admin/evidences/{$retained->id}", [
             'case_id' => $case->id, 'title' => 'Document', 'evidence_type' => 'document',
-            'is_initial' => false, 'is_vital_for_conviction' => false, 'store_locally' => true,
+            'is_initial' => false, 'is_vital_for_conviction' => false,
             'metadata' => ['template' => ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'With portrait', 'portrait' => $unused]]],
         ])->assertOk();
-        $this->assertFileDoesNotExist(public_path($url));
-        $this->assertFileExists(public_path($unused));
+        $disk->assertMissing($sharedKey);
+        $disk->assertExists($unusedKey);
 
         $this->deleteJson("/api/admin/evidences/{$retained->id}")->assertOk();
-        $this->assertFileDoesNotExist(public_path($url));
-        $this->assertFileDoesNotExist(public_path($unused));
-    }
-
-    #[DataProvider('remoteImages')]
-    public function test_remote_document_images_use_the_existing_export_safeguards(string $cloud, int $limit, bool $succeeds): void
-    {
-        config(['filesystems.disks.cloudinary.cloud' => 'owned-cloud']);
-        config(['case_bundles.max_file_bytes' => $limit]);
-        $url = "https://res.cloudinary.com/{$cloud}/image/upload/cases/test/Evidences/image.png";
-        $case = GameCase::create(['title' => 'Remote document', 'story' => 'Story', 'XP_on_solve' => 10]);
-        Evidence::create([
-            'case_id' => $case->id, 'title' => 'Document', 'evidence_type' => 'document',
-            'metadata' => $this->metadata($url, $url),
-        ]);
-        $downloads = [];
-        Http::fake(function ($request, array $options) use (&$downloads) {
-            $this->assertSame(20, $options['timeout']);
-            $this->assertFalse($options['allow_redirects']);
-            $this->assertTrue(is_resource($options['sink']));
-            $downloads[] = stream_get_meta_data($options['sink'])['uri'];
-
-            return Http::response(base64_decode(self::IMAGE), 200, ['Content-Length' => (string) strlen(base64_decode(self::IMAGE))]);
-        });
-        $archivesBefore = glob(sys_get_temp_dir().'/case-bundle-*');
-        $downloadsBefore = glob(sys_get_temp_dir().'/case_media_*');
-        if ($succeeds) {
-            $path = app(CaseExportService::class)->export($case);
-            try {
-                $zip = new ZipArchive;
-                $this->assertTrue($zip->open($path));
-                $manifest = json_decode($zip->getFromName('case.json'), true);
-                $this->assertSame(2, $zip->numFiles);
-                $entry = Arr::get($manifest['evidences'][0]['metadata'], self::PORTRAIT);
-                $this->assertSame($entry, Arr::get($manifest['evidences'][0]['metadata'], self::DOCUMENT_URL));
-                $this->assertSame(base64_decode(self::IMAGE), $zip->getFromName($entry));
-                $zip->close();
-            } finally {
-                unlink($path);
-            }
-        } else {
-            $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()
-                ->assertJsonValidationErrors('evidences.0.metadata.'.self::DOCUMENT_URL);
-        }
-        Http::assertSentCount($cloud === 'owned-cloud' ? 1 : 0);
-        foreach ($downloads as $download) {
-            $this->assertFileDoesNotExist($download);
-        }
-        $this->assertSame($archivesBefore, glob(sys_get_temp_dir().'/case-bundle-*'));
-        $this->assertSame($downloadsBefore, glob(sys_get_temp_dir().'/case_media_*'));
-    }
-
-    public static function remoteImages(): array
-    {
-        return [
-            'approved image' => ['owned-cloud', 1024, true],
-            'unowned image' => ['another-cloud', 1024, false],
-            'oversized image' => ['owned-cloud', 8, false],
-        ];
+        $disk->assertMissing($sharedKey);
+        $disk->assertMissing($unusedKey);
     }
 
     private function metadata(mixed $portrait, string $url): array

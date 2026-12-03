@@ -3,9 +3,7 @@
 namespace App\Services\Case;
 
 use App\Services\MediaService;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
-use Psr\Http\Message\ResponseInterface;
 
 /**
  * Bridges the media references inside a case bundle (`media/...` relative
@@ -13,12 +11,10 @@ use Psr\Http\Message\ResponseInterface;
  *
  * On import: take a path inside the extracted archive and hand the bytes to
  * {@see MediaService}. On export: take a stored media URL and resolve it to a
- * local absolute path (or download it when it lives in Cloudinary).
+ * local absolute path.
  */
 class CaseBundleMediaResolver
 {
-    private const REMOTE_TIMEOUT_SECONDS = 20;
-
     public function __construct(private readonly MediaService $mediaService) {}
 
     /**
@@ -70,10 +66,7 @@ class CaseBundleMediaResolver
     public function resolve(
         string $extractDir,
         ?string $relPath,
-        string $caseTitle,
-        string $subfolder,
-        bool $storeLocally,
-        ?int $caseId = null,
+        int $caseId,
         bool $isAudio = false,
         array &$createdMedia = []
     ): ?string {
@@ -92,9 +85,6 @@ class CaseBundleMediaResolver
         $url = $this->mediaService->storeFromPath(
             $absolutePath,
             basename($absolutePath),
-            $caseTitle,
-            $subfolder,
-            $storeLocally,
             $caseId,
             $isAudio,
             $createdMedia
@@ -114,81 +104,5 @@ class CaseBundleMediaResolver
     public function archiveLocal(?string $url): ?string
     {
         return $this->mediaService->localPath($url, allowShipped: true);
-    }
-
-    /**
-     * Download an approved Cloudinary asset. Callers delete the returned file.
-     */
-    public function fetchRemote(?string $url, int $remainingBytes): ?string
-    {
-        if (! $url) {
-            return null;
-        }
-
-        if (! $this->mediaService->ownsCloudinaryAsset($url)) {
-            throw ValidationException::withMessages(['media' => 'Remote media URL is not an approved Cloudinary asset.']);
-        }
-
-        $tempPath = tempnam(sys_get_temp_dir(), 'case_media_');
-        if ($tempPath === false) {
-            throw ValidationException::withMessages(['media' => 'Could not create a temporary file for remote media.']);
-        }
-
-        $maxBytes = min((int) config('case_bundles.max_file_bytes'), $remainingBytes);
-        $sink = null;
-        $response = null;
-        $completed = false;
-        $tooLarge = false;
-
-        try {
-            $sink = fopen($tempPath, 'w+b');
-            if ($sink === false) {
-                throw new \RuntimeException;
-            }
-
-            $response = Http::timeout(self::REMOTE_TIMEOUT_SECONDS)
-                ->withoutRedirecting()
-                ->sink($sink)
-                ->withOptions([
-                    'decode_content' => false,
-                    'on_headers' => function (ResponseInterface $response) use ($maxBytes, &$tooLarge): void {
-                        $tooLarge = (int) $response->getHeaderLine('Content-Length') > $maxBytes;
-                        if ($tooLarge || $response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
-                            throw new \RuntimeException;
-                        }
-                    },
-                    'progress' => function (float $total, float $received) use ($maxBytes, &$tooLarge): void {
-                        if ($total > $maxBytes || $received > $maxBytes) {
-                            $tooLarge = true;
-                            throw new \RuntimeException;
-                        }
-                    },
-                ])
-                ->get($url);
-
-            $stat = fstat($sink);
-            $tooLarge = $stat !== false && $stat['size'] > $maxBytes;
-            if (! $response->successful() || $stat === false || $tooLarge) {
-                throw new \RuntimeException;
-            }
-
-            $completed = true;
-
-            return $tempPath;
-        } catch (\Throwable) {
-            throw ValidationException::withMessages([
-                'media' => $tooLarge
-                    ? 'Remote media exceeds the maximum allowed file size.'
-                    : 'Remote media could not be downloaded.',
-            ]);
-        } finally {
-            $response?->close();
-            if (is_resource($sink)) {
-                fclose($sink);
-            }
-            if (! $completed) {
-                @unlink($tempPath);
-            }
-        }
     }
 }

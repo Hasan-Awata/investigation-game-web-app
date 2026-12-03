@@ -34,7 +34,7 @@ it('edits the shared fingerprint choice without affecting the portrait', () => {
     subject: 'Saved subject',
     reference: 'BC-772',
     fingerprint_asset: 'default',
-    portrait: '/assets/cases/1-sample/Evidences/portrait.png',
+    portrait: '/api/case-media/1/' + 'a'.repeat(64) + '.png',
     arrests: [{ description: 'File 41-S', disposition: 'Released' }],
   };
   const template = { id: 'background_check', version: 3, values };

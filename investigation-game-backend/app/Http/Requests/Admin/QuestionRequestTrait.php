@@ -49,7 +49,7 @@ trait QuestionRequestTrait
             'choices.*.requirements' => ['nullable', 'array:required_evidence'],
             'choices.*.requirements.required_evidence' => ['nullable', 'array', 'list'],
             'choices.*.requirements.required_evidence.*' => ['required', $id],
-            'store_locally' => ['required', 'boolean'],
+            'store_locally' => ['sometimes', 'boolean'],
         ];
     }
 }

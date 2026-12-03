@@ -47,7 +47,7 @@ class CaseImportService
      * Validation collects per-entity errors before the database transaction; persistence
      * uses one transaction so a failed case graph is never partially committed.
      */
-    public function import(UploadedFile $zip, bool $storeLocally): GameCase
+    public function import(UploadedFile $zip): GameCase
     {
         $this->ensureZipExtension();
 
@@ -75,7 +75,7 @@ class CaseImportService
                 ]);
             }
 
-            return DB::transaction(fn () => $this->persist($manifest, $extractDir, $storeLocally));
+            return DB::transaction(fn () => $this->persist($manifest, $extractDir));
         } catch (\Throwable $exception) {
             foreach ($this->createdMedia as $url) {
                 try {
@@ -286,7 +286,7 @@ class CaseImportService
         return $decoded;
     }
 
-    private function persist(array $manifest, string $extractDir, bool $storeLocally): GameCase
+    private function persist(array $manifest, string $extractDir): GameCase
     {
         $caseData = $manifest['case'];
 
@@ -306,8 +306,8 @@ class CaseImportService
         ]);
 
         $case->update([
-            'img_url' => $this->resolve($extractDir, $caseData['cover'] ?? null, $caseData['title'], 'Cover', $storeLocally, $case->id),
-            'map_url' => $this->resolve($extractDir, $caseData['map'] ?? null, $caseData['title'], 'Map', $storeLocally, $case->id),
+            'img_url' => $this->resolve($extractDir, $caseData['cover'] ?? null, $case->id),
+            'map_url' => $this->resolve($extractDir, $caseData['map'] ?? null, $case->id),
         ]);
 
         $maps = [
@@ -325,7 +325,7 @@ class CaseImportService
                 $metadata = json_decode($metadata, true);
             }
             foreach (MetadataImageReferences::paths($metadata) as $path => $url) {
-                Arr::set($metadata, $path, $this->resolve($extractDir, $url, $caseData['title'], 'Evidences', $storeLocally, $case->id));
+                Arr::set($metadata, $path, $this->resolve($extractDir, $url, $case->id));
             }
 
             $evidence = Evidence::create([
@@ -336,8 +336,8 @@ class CaseImportService
                 'metadata' => $metadata,
                 'is_initial' => (bool) ($evidenceData['is_initial'] ?? false),
                 'is_vital_for_conviction' => (bool) ($evidenceData['is_vital_for_conviction'] ?? false),
-                'img_url' => $this->resolve($extractDir, $evidenceData['img'] ?? null, $caseData['title'], 'Evidences', $storeLocally, $case->id),
-                'audio_url' => $this->resolve($extractDir, $evidenceData['audio'] ?? null, $caseData['title'], 'Evidences', $storeLocally, $case->id, isAudio: true),
+                'img_url' => $this->resolve($extractDir, $evidenceData['img'] ?? null, $case->id),
+                'audio_url' => $this->resolve($extractDir, $evidenceData['audio'] ?? null, $case->id, isAudio: true),
             ]);
 
             $this->mapRef($maps, 'evidence', $evidenceData['ref_id'] ?? null, $evidence->id);
@@ -365,7 +365,7 @@ class CaseImportService
                     'order_index' => $levelData['order_index'],
                     'is_initial' => (bool) ($levelData['is_initial'] ?? false),
                     'presentation_type' => $levelData['presentation_type'],
-                    'img_url' => $this->resolve($extractDir, $levelData['img'] ?? null, $caseData['title'], 'Levels', $storeLocally, $case->id),
+                    'img_url' => $this->resolve($extractDir, $levelData['img'] ?? null, $case->id),
                 ]);
 
                 $this->mapRef($maps, 'level', $levelData['ref_id'] ?? null, $level->id);
@@ -383,7 +383,7 @@ class CaseImportService
                 'is_guilty' => (bool) ($characterData['is_guilty'] ?? false),
                 'charge' => $characterData['charge'] ?? null,
                 'default_status' => $characterData['default_status'] ?? 'available',
-                'img_url' => $this->resolve($extractDir, $characterData['img'] ?? null, $caseData['title'], 'Characters', $storeLocally, $case->id),
+                'img_url' => $this->resolve($extractDir, $characterData['img'] ?? null, $case->id),
             ]);
 
             $this->mapRef($maps, 'character', $characterData['ref_id'], $character->id);
@@ -401,7 +401,7 @@ class CaseImportService
                     'level_id' => $levelId,
                     'order_index' => (int) ($nodeData['order_index'] ?? $index),
                     'text' => $nodeData['text'],
-                    'img_url' => $this->resolve($extractDir, $nodeData['img'] ?? null, $caseData['title'], 'Levels/Questions', $storeLocally, $case->id),
+                    'img_url' => $this->resolve($extractDir, $nodeData['img'] ?? null, $case->id),
                 ]);
 
                 $nodeIndexToQuestion[$index] = $question->id;
@@ -494,16 +494,13 @@ class CaseImportService
     private function resolve(
         string $extractDir,
         ?string $relPath,
-        string $caseTitle,
-        string $subfolder,
-        bool $storeLocally,
-        ?int $caseId = null,
+        int $caseId,
         bool $isAudio = false
     ): ?string {
         $key = (int) $isAudio.':'.ltrim(str_replace('\\', '/', trim($relPath ?? '')), '/');
 
         return $this->resolvedMedia[$key] ??= $this->mediaResolver->resolve(
-            $extractDir, $relPath, $caseTitle, $subfolder, $storeLocally, $caseId, $isAudio, $this->createdMedia
+            $extractDir, $relPath, $caseId, $isAudio, $this->createdMedia
         );
     }
 
