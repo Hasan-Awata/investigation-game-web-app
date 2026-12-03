@@ -109,7 +109,6 @@ $request = function (string $path, string $method = 'GET', array $input = [], in
     return [
         'ms' => $ms,
         'queries' => count($queries),
-        'voter_queries' => count(array_filter($queries, fn ($query) => str_contains($query['query'], 'encounter_question_voters'))),
         'bytes' => strlen($response->getContent()),
         'peak_delta_bytes' => $peak,
         'cursor' => json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR)['next_cursor'] ?? null,
@@ -131,7 +130,7 @@ $measure = function (string $path, string $fixture, bool $traverse = false) use 
         'path' => $path, 'fixture' => $fixture,
         'first_ms' => round($first, 2), 'warm_median_ms' => round($runs[12], 2),
         'warm_p95_ms' => round($runs[23], 2),
-        'first_page_queries' => $row['queries'], 'voter_queries' => $row['voter_queries'],
+        'first_page_queries' => $row['queries'],
         'first_page_bytes' => $row['bytes'], 'warm_peak_delta_bytes' => $row['peak_delta_bytes'],
     ];
     if ($traverse) {
@@ -199,7 +198,7 @@ $create = $request('/api/rooms', 'POST', ['case_id' => $deep->id], 201);
 $room = $app->make(GameRoomService::class)->createRoom($deep, $admin)->value;
 $joinMs = [];
 foreach (range(2, 8) as $i) {
-    $player = User::factory()->create();
+    $player = User::factory()->create(['name' => "Fixture Player $i", 'username' => "benchmark_player_$i"]);
     $start = hrtime(true);
     if ($app->make(GameRoomService::class)->joinRoom($room->invite_code, $player)->isFailure()) {
         throw new RuntimeException('Could not add a synthetic participant.');
