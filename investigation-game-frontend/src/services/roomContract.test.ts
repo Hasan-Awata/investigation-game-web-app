@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRoom, fetchRoomState, submitInvestigationRequest } from './api';
+import { createRoom, fetchRoomState, submitSuspectVerdict } from './api';
 import { login } from './auth';
 import { createAdminQuestion, exportAdminCase, fetchAdminCases, fetchAdminEvidences, fetchAdminCharacters, fetchAdminChoices, fetchAdminQuestions } from './adminApi';
-import { caseDiscovery, evidence, inspectionResponse, investigationResponse, roomEvents, roomSnapshot, verdictResponse } from './roomContract';
+import { caseDiscovery, evidence, inspectionResponse, roomEvents, roomSnapshot, verdictResponse } from './roomContract';
 import { authorCharacter, authorEvidence } from './roomContract';
 import fixture from './fixtures/player-contract.json';
 import adminFixture from './fixtures/admin-contract.json';
@@ -46,17 +46,13 @@ describe('Laravel-produced player payloads', () => {
     expect(result.value.game_case?.zones?.[0].levels?.[0].questions?.[0].choices?.[0]).not.toHaveProperty('outcomes');
   });
 
-  it('agrees on inspections, unlocks, and requests across HTTP and realtime', () => {
+  it('agrees on inspections and unlocks across HTTP and realtime', () => {
     const { inspection } = inspectionResponse(fixture.inspection);
     expect(roomEvents.LocationInspected(fixture.inspectionEvent).inspection).toEqual(inspection);
     expect(roomEvents.ItemsUnlocked(fixture.pointUnlock).unlocked_location_point_ids).toEqual([2]);
 
-    const approval = investigationResponse(fixture.approval);
-    if (approval.status !== 'success') throw new Error('Expected request approval');
-    const filed = roomEvents.RequestFiled(fixture.requestEvent);
     const unlock = roomEvents.ItemsUnlocked(fixture.unlock);
-    expect(filed.request_id).toBe(approval.request_id);
-    expect(unlock.unlocked_evidences).toEqual(approval.unlocked_evidence);
+    expect(unlock.unlocked_evidences.map(item => item.id)).toEqual([2]);
     expect(unlock.unlocked_evidences[0]).not.toHaveProperty('is_vital_for_conviction');
   });
 
@@ -119,7 +115,7 @@ it.each([new Response('{'), new Response(null, { status: 204 }), Response.json({
     localStorage.setItem('auth_token', 'test-token');
     const fetch = vi.fn().mockResolvedValue(response);
     vi.stubGlobal('fetch', fetch);
-    expect(await submitInvestigationRequest(1, { requestId: 2, evidenceIds: [1, 2] }))
+    expect(await submitSuspectVerdict(1, [1]))
       .toMatchObject({ isSuccess: false, kind: 'invalid-response' });
     expect(fetch).toHaveBeenCalledOnce();
   },
@@ -154,9 +150,6 @@ it('normalizes Laravel-accepted nullable evidence on every shared read boundary'
     .room.accumulated_evidences.map(item => item.metadata)).toEqual(expected);
   expect(roomEvents.ItemsUnlocked({ ...fixture.unlock, unlocked_evidences: items })
     .unlocked_evidences.map(item => item.metadata)).toEqual(expected);
-  const approval = investigationResponse({ message: 'Approved', management_trust: 100,
-    status: 'success', request_id: 1, unlocked_evidence: items, unlocked_levels: [] });
-  expect(approval.status === 'success' && approval.unlocked_evidence.map(item => item.metadata)).toEqual(expected);
   expect(items.map(item => authorEvidence({
     ...item, is_vital_for_conviction: true,
   })).map(item => item.metadata)).toEqual(expected);

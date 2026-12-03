@@ -235,8 +235,8 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 | Sprint | Status | Handoff |
 | --- | --- | --- |
 | 1 · Bundle fields and fixtures | Complete and committed | User committed Sprint 1 in `308ad4e`. |
-| 2 · Admin authoring | Complete, awaiting review and commit | Focused checks and the common gate passed. Admin procedure routes count 0. Review the uncommitted diff and new test. User browser checkpoint pending. |
-| 3A · Player verification preparation | Pending | Requires Sprint 2 review, user commit and explicit approval. |
+| 2 · Admin authoring | Complete and committed | User committed Sprint 2 in `9ea9c75`. User browser checkpoint pending. |
+| 3A · Player verification preparation | Complete, awaiting review and commit | Focused checks and the common gate passed. Review the uncommitted tests and Laravel-generated fixture. |
 | 3B · Player cutover | Pending | Requires Sprint 3A review, user commit and explicit approval. |
 | 4 · Schema and final verification | Pending | Requires Sprint 3B review, user commit and explicit approval. |
 
@@ -304,6 +304,28 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 
 - Rendered the admin surface with a synthetic browser fixture. At 1280 × 900 in English and 430 × 860 in Arabic, checked the surviving tabs, Level form fields, keyboard activation, and long titles. Created and edited a level through the mocked API and opened the Location Sweeps point editor with its lead and evidence outcome controls. The user's separate end-to-end browser checkpoint remains pending.
 - Sprint 2 is uncommitted for user review. Next commands are `git diff -- Plans.md investigation-game-backend investigation-game-frontend` and `git status --short` to see the new test. After the user commits Sprint 2 and explicitly approves Sprint 3A, its first target is `investigation-game-backend/tests/Feature/PlayerContractTest.php`.
+
+### 2026-12-03 · Sprint 3A · Player verification preparation
+
+- The user explicitly approved Sprint 3A on `codex/procedural-requests-removal`. HEAD and graph matched `9ea9c7516ecd491ca7859a2fb2dce95c801a75ab`. Initial `git status --short` and `git diff --stat` had no output.
+- The Laravel contract test now opens the alcove and inspects the released cabinet. The cabinet grants proof via `ItemsUnlocked`, and the player payload omits its conviction flag. The Laravel-generated fixture includes both inspections in terminal history and empty `procedural_requests`, `completed_requests`, and `filed_requests` arrays in both snapshots. The checkout retains the fixture equality assertion. The frontend tests decode the inspection and unlock payloads, exercise malformed verdict responses without replay, and verify inspection deduplication by choice and snapshot refresh after a level unlock. The existing procedure implementation and its dedicated tests remain in place.
+- Modified `investigation-game-backend/tests/Feature/PlayerContractTest.php`, `investigation-game-frontend/src/services/fixtures/player-contract.json`, `investigation-game-frontend/src/services/roomContract.test.ts`, and `investigation-game-frontend/src/pages/GameRoom/GameRoom.recovery.test.tsx`, plus this plan. No new or untracked sprint files.
+- Used a disposable sibling-app copy with installed dependencies, scratch storage, a generated test application key, in-memory SQLite 3.39.2, PHP 8.2.12, Node 24.15.0, and Vitest 5.0.4. The workspace databases, queues and media were outside the checks. The Windows sandbox blocked the first fixture-generation run because Laravel reported its scratch bootstrap cache directory as unwritable. The run with scratch filesystem access exited 0 with 1 test and 46 assertions. The copied fixture's SHA-256 matched the generated file, `72dc7ff3145194d90099ecdeaa108da5188a70a9e3ae2a2bdba101a05ede82ac`.
+- The first focused frontend run exited 1 with 35 passed and 1 failed. The recovery assertion expected raw event timestamps that the decoder drops. The corrected assertion checks the single stored inspection and its choice and inspection IDs. The first full backend run exited 2 with 470 passed, 2 failed, 2 skipped, and 4,167 assertions. PowerShell left empty variables in the process environment, which bypassed the default synthetic playability fixture and masked the scratch application key. Removed those environment entries, verified PHP saw them as absent, and reran the Laravel checks.
+
+| Check | Exact result |
+| --- | --- |
+| Focused backend `php artisan test --no-ansi --filter=test_player_http_and_event_payloads_match_the_frontend_fixture` | Exit 0. 1 passed, 50 assertions, 0 skipped, 1.34 s on the final run with the fixture equality assertion restored. |
+| Focused frontend `npm test -- src/services/roomContract.test.ts src/pages/GameRoom/GameRoom.recovery.test.tsx` | Exit 0. 2 files, 36 tests passed, 0 skipped, 2.84 s on the final run. |
+| Full backend `php artisan test --no-ansi` | Exit 0 on SQLite 3.39.2. 472 passed, 4,194 assertions, 2 skipped, 27.59 s. The skips cover Windows symlink permission and the optional MySQL payment race test. |
+| Backend `php vendor/laravel/pint/builds/pint --test --format=json` | Baseline and sprint both exited 1. Both reported the same 112 files and 313 path-and-fixer pairs, with zero additions or removals. |
+| Frontend `npm test` | Exit 0. 62 files, 439 tests passed, 0 skipped, 52.16 s. Existing jsdom `Window.scrollTo` diagnostic. |
+| Frontend `npm run lint` | Exit 0. |
+| Frontend `npm run build` | Exit 0. Vite build 8.14 s. |
+| Repository `git diff --check` and `git status --short` | Both exit 0. Reviewed five modified tracked paths including this plan, with no staged or untracked sprint files. Git reported the working-tree line-ending conversion warning for the generated fixture. |
+
+- No rendered UI changed in Sprint 3A. Manual UI checkpoints remain pending as listed in the plan.
+- The sprint is uncommitted for user review. Next command is `git diff -- Plans.md investigation-game-backend/tests/Feature/PlayerContractTest.php investigation-game-frontend/src`. Sprint 3B requires the user's commit and explicit approval.
 
 ### Entry format for each implementation session
 

@@ -2,6 +2,7 @@ import { render, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
 import GameRoom from './GameRoom';
+import fixture from '@/services/fixtures/player-contract.json';
 import type { ConnectionStatus } from 'laravel-echo';
 import type { GameRoom as GameRoomState } from '@/types';
 
@@ -77,7 +78,7 @@ it('reconciles an unknown character delta before adding it to the roster and ann
   expect(mocks.toast.mock.calls.map(([toast]) => toast.icon)).toEqual(['personOfInterest', 'casualtyIdentified']);
 });
 
-it('merges request approvals idempotently and refreshes request availability when a level is discovered', () => {
+it('deduplicates inspections by choice and refreshes the snapshot when a level is discovered', () => {
   const events = new Map<string, (event: unknown) => void>();
   const channel = { listen: vi.fn((name: string, callback: (event: unknown) => void) => { events.set(name, callback); }), stopListening: vi.fn() };
   createRoomEcho.mockReturnValue({
@@ -87,11 +88,16 @@ it('merges request approvals idempotently and refreshes request availability whe
   let state: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
   mocks.patch.mockImplementation((update: (room: GameRoomState) => GameRoomState) => { state = update(state); });
   renderRoom();
-  const approval = { request_id: 10, filed_request: { id: 4, room_id: 1, request_type: 'search_warrant', evidence_ids: [1, 2], character_ids: [], created_at: new Date().toISOString() } };
-  act(() => { events.get('RequestFiled')?.(approval); events.get('RequestFiled')?.(approval); });
-  expect(state.completed_requests).toEqual([{ id: 10 }]);
-  expect(state.filed_requests).toHaveLength(1);
-  expect(mocks.refresh).toHaveBeenCalledOnce();
+  const { inspection } = fixture.inspectionEvent;
+  const repeatedInspection = { ...inspection, id: inspection.id + 1 };
+  act(() => {
+    events.get('LocationInspected')?.({ inspection });
+    events.get('LocationInspected')?.({ inspection: repeatedInspection });
+  });
+  expect(state.inspections).toEqual([
+    expect.objectContaining({ id: repeatedInspection.id, choice_id: inspection.choice_id }),
+  ]);
+  expect(mocks.refresh).toHaveBeenCalledTimes(2);
   mocks.refresh.mockImplementationOnce(async () => {
     state = { ...state, accumulated_characters: [{
       id: 9, name: 'Avery', case_id: 1, zone_id: 7, statement: 'I heard the bell.',
@@ -102,15 +108,15 @@ it('merges request approvals idempotently and refreshes request availability whe
   expect(state.unlocked_levels?.map(level => level.id)).toEqual([5]);
   expect(state.accumulated_characters?.[0]).toMatchObject({ zone_id: 7, statement: 'I heard the bell.', current_status: 'deceased' });
   expect(mocks.refresh).toHaveBeenLastCalledWith(true);
-  expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  expect(mocks.refresh).toHaveBeenCalledTimes(3);
   const stable = state;
   act(() => events.get('ItemsUnlocked')?.({
     unlocked_levels: [{ id: 6 }], unlocked_evidences: [],
     character_updates: [{ id: 9, status: 'unexpected' }], unlocked_location_point_ids: [],
   }));
   expect(state).toBe(stable);
-  expect(mocks.refresh).toHaveBeenCalledTimes(3);
+  expect(mocks.refresh).toHaveBeenCalledTimes(4);
   localStorage.setItem('auth_token', 'another-session');
   act(() => events.get('RoomParticipantRemoved')?.({ room_id: 1 }));
-  expect(mocks.refresh).toHaveBeenCalledTimes(3);
+  expect(mocks.refresh).toHaveBeenCalledTimes(4);
 });

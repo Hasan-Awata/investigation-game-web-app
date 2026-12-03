@@ -8,7 +8,6 @@ use App\Events\ItemsUnlocked;
 use App\Events\LevelTransitioned;
 use App\Events\LocationInspected;
 use App\Events\ManagementTrustChanged;
-use App\Events\RequestFiled;
 use App\Models\GameCase;
 use App\Models\User;
 use App\Services\GameRoomService;
@@ -104,7 +103,7 @@ final class PlayerContractTest extends TestCase
 
     public function test_player_http_and_event_payloads_match_the_frontend_fixture(): void
     {
-        Event::fake([LocationInspected::class, ItemsUnlocked::class, RequestFiled::class, ManagementTrustChanged::class, LevelTransitioned::class]);
+        Event::fake([LocationInspected::class, ItemsUnlocked::class, ManagementTrustChanged::class, LevelTransitioned::class]);
         $this->travelTo(now()->setDate(2026, 1, 2)->setTime(12, 0));
         $host = User::factory()->create(['username' => 'fixture-host', 'name' => 'Fixture Host', 'email' => 'host@example.test', 'XP' => 0]);
         $outsider = User::factory()->create();
@@ -121,16 +120,12 @@ final class PlayerContractTest extends TestCase
         $hidden = $nextQuestion->choices()->create([
             'text' => '35,40 | Check the cabinet',
             'requirements' => ['required_evidence' => [$evidence->id]],
+            'outcomes' => ['unlock_evidence' => [$proof->id]],
         ]);
         $choice->update(['outcomes' => [
             'next_question_id' => $nextQuestion->id,
             'unlock_location_points' => [$hidden->id],
         ]]);
-        $request = $case->investigationRequests()->create([
-            'request_type' => 'search_warrant', 'unlocks_evidence_id' => $proof->id,
-        ]);
-        $request->requiredEvidences()->attach($evidence->id);
-        $request->requiredCharacters()->attach($character->id);
 
         $this->getJson('/api/cases')->assertUnauthorized();
         $this->withToken($host->createToken('contract-test')->plainTextToken);
@@ -147,8 +142,9 @@ final class PlayerContractTest extends TestCase
             ->assertJsonMissingPath('room.accumulated_characters.0.is_guilty')
             ->assertJsonMissingPath('room.accumulated_characters.0.charge')
             ->assertJsonMissingPath("{$area}.0.choices.0.outcomes")
-            ->assertJsonMissingPath('room.procedural_requests.0.required_evidence_refs')
-            ->assertJsonMissingPath('room.procedural_requests.0.required_character_refs')
+            ->assertJsonPath('room.procedural_requests', [])
+            ->assertJsonPath('room.completed_requests', [])
+            ->assertJsonPath('room.filed_requests', [])
             ->assertJsonCount(1, 'room.accumulated_evidences')
             ->assertJsonCount(1, $area)
             ->assertJsonPath("{$area}.0.choices.0.next_question_id", null)
@@ -161,17 +157,14 @@ final class PlayerContractTest extends TestCase
         $pointUnlock = Event::dispatched(ItemsUnlocked::class)->sole()[0]->broadcastWith();
         $this->getJson($url)->assertOk()
             ->assertJsonPath("{$area}.0.choices.0.next_question_id", $nextQuestion->id)
-            ->assertJsonPath("{$area}.1.choices.0.id", $hidden->id);
+            ->assertJsonPath("{$area}.1.choices.0.id", $hidden->id)
+            ->assertJsonMissingPath("{$area}.1.choices.0.outcomes");
 
-        $approval = $this->postJson("{$url}/investigate", [
-            'request_id' => $request->id, 'evidence_ids' => [$evidence->id], 'character_ids' => [$character->id],
-        ])->assertOk()->assertJsonPath('status', 'success')
-            ->assertJsonMissingPath('unlocked_evidence.0.is_vital_for_conviction')->json();
-        $requestEvent = Event::dispatched(RequestFiled::class)->sole()[0]->broadcastWith();
+        $this->postJson("{$url}/inspect", ['choice_id' => $hidden->id])
+            ->assertOk()->assertJsonPath('duplicate', false);
         $unlock = Event::dispatched(ItemsUnlocked::class)->last()[0]->broadcastWith();
         $this->assertSame([$proof->id], array_column($unlock['unlocked_evidences'], 'id'));
         $this->assertArrayNotHasKey('is_vital_for_conviction', $unlock['unlocked_evidences'][0]);
-        $this->assertSame($request->id, $requestEvent['request_id']);
 
         $this->travel(1)->minutes();
         $verdict = $this->postJson("{$url}/suspects/submit", ['guilty_character_ids' => []])
@@ -196,7 +189,7 @@ final class PlayerContractTest extends TestCase
         $payloads = [
             'discovery' => $discovery, 'acknowledgement' => $acknowledgement, 'active' => $active,
             'inspection' => $inspection, 'inspectionEvent' => $inspectionEvent, 'pointUnlock' => $pointUnlock,
-            'approval' => $approval, 'requestEvent' => $requestEvent, 'unlock' => $unlock,
+            'unlock' => $unlock,
             'verdict' => $verdict, 'trust' => $trust, 'terminal' => $terminal, 'transition' => $transition,
         ];
         $path = base_path('../investigation-game-frontend/src/services/fixtures/player-contract.json');
