@@ -5,14 +5,13 @@ import { useObjectUrl } from '@/pages/Admin/hooks/useObjectUrl';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import MediaUploader from '@/pages/Admin/components/MediaUploader';
 import EntityDashboard from '@/pages/Admin/components/EntityDashboard';
-import { getInvestigationRequestLabel } from '@/types';
 import type { Level } from '@/types';
 import { AdminRow, AdminInput, AdminSelect, AdminTextarea, AdminCheckbox } from '@/pages/Admin/components/AdminUI';
 import { validateLevelForm } from '../utils/validators';
 import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
-const initialFormState = { zone_id: '', title: '', details: '', order_index: '1', store_locally: false, is_initial: true, presentation_type: 'location', required_request_id: '' };
+const initialFormState = { zone_id: '', title: '', details: '', order_index: '1', store_locally: false, is_initial: true, presentation_type: 'location' };
 
 export default function LevelForm() {
   const { zoneId, selectedCase, availableZones } = useAdminContext();
@@ -38,13 +37,10 @@ export default function LevelForm() {
     }
   }, [zoneId, editingId, formData.zone_id, updateField]);
 
-  const availableRequests = selectedCase?.investigation_requests || [];
-  const requestOptions = [{ value: '', label: t.noRequirementOption }, ...availableRequests.map((req) => ({ value: req.id.toString(), label: `REQ-${req.id}: ${getInvestigationRequestLabel(req.request_type)}` }))];
-
   const onEdit = (level: Level, parentZoneId: number) => {
     handleEditInit(level, (l) => ({
       zone_id: parentZoneId.toString(),
-      title: l.title, details: l.details || '', order_index: l.order_index.toString(), is_initial: !!l.is_initial, presentation_type: l.presentation_type ?? initialFormState.presentation_type, required_request_id: l.required_request_id?.toString() || '', store_locally: false
+      title: l.title, details: l.details || '', order_index: l.order_index.toString(), is_initial: !!l.is_initial, presentation_type: l.presentation_type ?? initialFormState.presentation_type, store_locally: false
     }));
     setImage(null);
   };
@@ -87,10 +83,6 @@ export default function LevelForm() {
           <AdminInput label={t.orderIndexLabel} type="number" min="1" required value={formData.order_index} onChange={(e) => updateField('order_index', e.target.value)} />
         </AdminRow>
 
-        <AdminRow>
-          <AdminSelect label={t.gatekeeperLabel} value={formData.required_request_id} onChange={(e) => updateField('required_request_id', e.target.value)} options={requestOptions} />
-        </AdminRow>
-        
         <AdminCheckbox checked={formData.is_initial} onChange={(e) => updateField('is_initial', e.target.checked)} labelTitle={t.initialLevelLabel} description={t.initialLevelDesc} className={adminForms['status-live']} />
         <AdminInput label={t.levelTitleLabel} type="text" required value={formData.title} onChange={(e) => updateField('title', e.target.value)} />
         <AdminTextarea label={t.levelDetailsLabel} required value={formData.details} onChange={(e) => updateField('details', e.target.value)} />

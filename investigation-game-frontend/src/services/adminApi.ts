@@ -1,7 +1,7 @@
 import { type Result } from '@/utils/Result';
 import { request, requestBlob } from './request';
 import { messageResponse } from './accountContract';
-import { adminCaseRow, adminChoiceRow, adminInvestigationRow, adminLevelRow, adminQuestionRow, adminZoneRow, importResponse } from './adminContract';
+import { adminCaseRow, adminChoiceRow, adminLevelRow, adminQuestionRow, adminZoneRow, importResponse } from './adminContract';
 import { id, isRecord, invalid, list, nonempty, nullable, object, string, type Decoder } from './decode';
 import { authorCharacter, authorEvidence, reference } from './roomContract';
 
@@ -38,7 +38,6 @@ export const fetchAdminLevels = (caseId: string) => pageReader('/cases/' + caseI
 export const fetchAdminZoneLevels = (zoneId: string) => pageReader('/zones/' + zoneId + '/levels', 'levels', adminLevelRow);
 export const fetchAdminEvidences = (caseId: string) => pageReader('/cases/' + caseId + '/evidences', 'evidences', authorEvidence);
 export const fetchAdminCharacters = (caseId: string) => pageReader('/cases/' + caseId + '/characters', 'characters', authorCharacter);
-export const fetchAdminRequests = (caseId: string) => pageReader('/cases/' + caseId + '/investigation-requests', 'investigation_requests', adminInvestigationRow);
 export const fetchAdminLocationChoices = (caseId: string) => pageReader('/cases/' + caseId + '/location-choices', 'choices', object({ id, text: string }));
 export const fetchAdminQuestions = (levelId: string) => pageReader('/levels/' + levelId + '/questions', 'questions', adminQuestionRow);
 export const fetchAdminChoices = (levelId: string) => pageReader('/levels/' + levelId + '/choices', 'choices', adminChoiceRow);
@@ -89,13 +88,6 @@ export const deleteAdminQuestion = (id: number) => adminRequest(`/questions/${id
 export const createAdminEvidence = (fd: FormData) => adminRequest('/evidences', entityWrite('evidence'), { method: 'POST', body: fd });
 export const updateAdminEvidence = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/evidences/${id}`, entityWrite('evidence'), { method: 'POST', body: fd }); };
 export const deleteAdminEvidence = (id: number) => adminRequest(`/evidences/${id}`, messageResponse, { method: 'DELETE' });
-
-// ==========================================
-// INVESTIGATION REQUESTS (Combos)
-// ==========================================
-export const createAdminInvestigationRequest = (fd: FormData) => adminRequest('/investigation-requests', entityWrite('investigation_request'), { method: 'POST', body: fd });
-export const updateAdminInvestigationRequest = (id: number, fd: FormData) => { fd.set('_method', 'PUT'); return adminRequest(`/investigation-requests/${id}`, entityWrite('investigation_request'), { method: 'POST', body: fd }); };
-export const deleteAdminInvestigationRequest = (id: number) => adminRequest(`/investigation-requests/${id}`, messageResponse, { method: 'DELETE' });
 
 // ==========================================
 // CHARACTERS

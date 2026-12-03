@@ -18,7 +18,6 @@ export const translations = {
     locationTab: "🎯 Location Sweeps",
     evidencesTab: "🔍 Evidence Locker",
     charactersTab: "👤 Roster / Characters",
-    requestsTab: "⚖️ Procedural Combos"
   },
   component: {
     adminFormLayout: {
@@ -106,38 +105,11 @@ export const translations = {
       deleteConfirm: (title: string) => `Are you absolutely sure you want to delete "${title}"?`,
       targetCaseHeader: (title: string) => `Targeting Case: ${title}`
     },
-    investigationRequestForm: {
-      entityName: "Request Protocol",
-      missingContextTitle: "[ MISSING CONTEXT: NO CASE SELECTED ]",
-      missingContextDesc: "Please select a Target Case from the Global Directory to map Procedural Combos.",
-      minTwoEvidenceAlert: "At least two items (evidences and/or characters) are required to build a combo.",
-      rewardRequiredAlert: "The request must yield at least one reward (Evidence or Level).",
-      requestCategoryLabel: "Request Category",
-      puzzleHeader: "[ THE PUZZLE ] Required Evidence Combination",
-      puzzleHint: "Players must submit ALL selected evidence items in the tray to get approval. (Hold Ctrl/Cmd to multi-select).",
-      charactersHeader: "[ THE PUZZLE ] Required Characters",
-      charactersHint: "Combine evidences and/or characters; at least two items in total are required. (Hold Ctrl/Cmd to multi-select).",
-      rewardEvidenceLabel: "[ THE REWARD ] Unlocks Evidence",
-      noEvidenceReward: "-- No Evidence Reward --",
-      rewardLevelLabel: "[ THE REWARD ] Unlocks Lead/Level",
-      noLevelReward: "-- No Level Reward --",
-      processingData: "Processing Data...",
-      updateProtocol: "Update Protocol",
-      commitProtocol: "Commit Protocol to Database",
-      manageTitle: "Active Request Protocols",
-      emptyMessage: "No request protocols built for this case.",
-      requiresCount: (count: number) => `Requires ${count} items`,
-      hasReward: "• 🎁 Has Reward",
-      deleteConfirm: (label: string) => `Are you sure you want to delete this ${label} protocol?`,
-      targetCaseHeader: (title: string) => `Targeting Case: ${title}`
-    },
     levelForm: {
       entityName: "Level",
       missingContextTitle: "[ MISSING CONTEXT: TARGET ZONE REQUIRED ]",
       missingContextDesc: "Please select a Case and a Zone from the sidebar to manage Levels.",
-      noRequirementOption: "-- No Requirement --",
       orderIndexLabel: "Zone Order Index",
-      gatekeeperLabel: "Required Combo (Gatekeeper)",
       initialLevelLabel: "Initial Lead",
       initialLevelDesc: "Visible on the roadmap immediately. (Uncheck if it must be unlocked via a specific choice).",
       levelTitleLabel: "Level / Lead Title",

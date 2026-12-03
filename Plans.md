@@ -234,8 +234,8 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 
 | Sprint | Status | Handoff |
 | --- | --- | --- |
-| 1 · Bundle fields and fixtures | Complete, awaiting review and commit | Bundle checks and the common gate passed. Pint exit 1 matches all baseline findings. Review with `git diff -- Plans.md investigation-game-backend`. |
-| 2 · Admin authoring | Pending | Requires Sprint 1 review, user commit and explicit approval. |
+| 1 · Bundle fields and fixtures | Complete and committed | User committed Sprint 1 in `308ad4e`. |
+| 2 · Admin authoring | Complete, awaiting review and commit | Focused checks and the common gate passed. Admin procedure routes count 0. Review the uncommitted diff and new test. User browser checkpoint pending. |
 | 3A · Player verification preparation | Pending | Requires Sprint 2 review, user commit and explicit approval. |
 | 3B · Player cutover | Pending | Requires Sprint 3A review, user commit and explicit approval. |
 | 4 · Schema and final verification | Pending | Requires Sprint 3B review, user commit and explicit approval. |
@@ -275,6 +275,35 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 
 - Manual UI checks remain pending at the checkpoints listed above. Backend results are SQLite results. The install tests used synthetic fixtures.
 - The sprint is uncommitted for user review. Next command is `git diff -- Plans.md investigation-game-backend`. After the user commits Sprint 1 and explicitly approves Sprint 2, its first target is `investigation-game-backend/routes/api.php`.
+
+### 2026-12-03 · Sprint 2 · Admin authoring
+
+- The user explicitly approved Sprint 2 on `codex/procedural-requests-removal`. HEAD and graph matched `308ad4ef5825997854051a1edafae264d4f8b330`. Initial `git status --short` and `git diff --stat` had no output.
+- Removed the four admin procedure routes, dedicated controller and form requests, the admin Requests tab and authoring flow, and the Level form's gate selector. Removed the private catalog projection callback after deleting its only caller. The admin Level write boundary rejects `required_request_id` as a populated ID, null, or an empty string. The new test verifies rejected writes leave rows alone, valid writes succeed, and updating a pre-existing gated level preserves its gate. The player tray, route, and wire contract remain available.
+- Changed paths under `investigation-game-backend/`:
+  - Modified `routes/api.php`, `app/Http/Controllers/Admin/AdminCatalogController.php`, `app/Http/Controllers/Admin/AdminLevelController.php`, `app/Http/Requests/Admin/LevelRequestTrait.php`.
+  - Deleted `app/Http/Controllers/Admin/AdminInvestigationRequestController.php`, `app/Http/Requests/Admin/InvestigationRequestRequestTrait.php`, `app/Http/Requests/Admin/StoreInvestigationRequestRequest.php`, `app/Http/Requests/Admin/UpdateInvestigationRequestRequest.php`, `tests/Feature/Admin/AdminInvestigationRequestValidationTest.php`.
+  - Added `tests/Feature/Admin/AdminLevelProcedureRemovalTest.php`. This is the one untracked sprint file.
+- Changed paths under `investigation-game-frontend/src/`:
+  - Modified `pages/Admin/AdminDashboard.tsx`, `pages/Admin/context/AdminContext.tsx`, `pages/Admin/forms/LevelForm.tsx`, `pages/Admin/forms/QuestionForm/AdminLocationForm.test.tsx`, `pages/Admin/forms/Shared/AdminForms.module.css`, `pages/Admin/hooks/useAdminMutations.ts`, `pages/Admin/utils/validators.ts`.
+  - Modified `services/adminApi.ts`, `services/adminContract.ts`, `locales/en/translationAdmin.ts`, `locales/ar/translationAdmin.ts`, `types/index.ts`. Deleted `pages/Admin/forms/InvestigationRequestForm.tsx`.
+- Ran verification from a disposable sibling-app copy using installed dependencies, scratch storage, a generated test application key, in-memory SQLite 3.39.2, PHP 8.2.12, Node 24.15.0, and Vitest 5.0.4. The first room-route listing exited 1 when Laravel could not rename the scratch package cache during concurrent bootstrap. The rerun exited 0 after bootstrap completed. The first frontend build exited 2 with three TypeScript errors covering the retired mutation union member and three fixture arrays removed on the same line as the retired field. Corrected both and reran the frontend checks.
+
+| Check | Exact result |
+| --- | --- |
+| Focused backend `php artisan test --no-ansi --filter 'AdminLevelProcedureRemovalTest\|CatalogPaginationTest\|AdminQuestionUpdateTest\|CaseImportValidationTest'` | Exit 0. 194 passed, 1,271 assertions, 0 skipped, 26.81 s. |
+| Backend `php artisan route:list --path=investigation-requests --no-ansi` | Exit 0. 0 matching routes. Laravel printed its no-match diagnostic. |
+| Backend `php artisan route:list --path=api/rooms --no-ansi` | Exit 0. 10 routes, including `POST api/rooms/{room}/investigate`. |
+| Focused frontend `npm test -- src/pages/Admin/forms/QuestionForm/AdminLocationForm.test.tsx src/pages/Admin/forms/CharacterForm.test.tsx src/pages/Admin/components/CaseBundleDropzone.integration.test.tsx src/services/roomContract.test.ts` | Exit 0. 4 files, 39 tests passed, 0 skipped, 3.32 s on final run. |
+| Full backend `php artisan test --no-ansi` | Exit 0. 472 passed, 4,194 assertions, 2 skipped, 61.14 s. The skips cover Windows symlink permission and the optional MySQL payment race test. |
+| Backend `php vendor/laravel/pint/builds/pint --test --format=json` | Baseline exit 1 with 115 files and 322 path-and-fixer pairs. Sprint exit 1 with 114 files and 320 pairs. The two removed findings were `concat_space` and `not_operator_with_successor_space` in the deleted request trait. Zero new findings. Running the command against the new PHP test alone exited 0. |
+| Frontend `npm test` | Exit 0. 62 files, 439 tests passed, 0 skipped, 50.97 s. Existing jsdom `Window.scrollTo` diagnostic. |
+| Frontend `npm run lint` | Exit 0. |
+| Frontend `npm run build` | Exit 0. Vite build 20.51 s. |
+| Repository `git diff --check` and `git status --short` | Both exit 0. Reviewed 23 changed tracked paths including this plan, plus the one untracked PHP test listed above. |
+
+- Rendered the admin surface with a synthetic browser fixture. At 1280 × 900 in English and 430 × 860 in Arabic, checked the surviving tabs, Level form fields, keyboard activation, and long titles. Created and edited a level through the mocked API and opened the Location Sweeps point editor with its lead and evidence outcome controls. The user's separate end-to-end browser checkpoint remains pending.
+- Sprint 2 is uncommitted for user review. Next commands are `git diff -- Plans.md investigation-game-backend investigation-game-frontend` and `git status --short` to see the new test. After the user commits Sprint 2 and explicitly approves Sprint 3A, its first target is `investigation-game-backend/tests/Feature/PlayerContractTest.php`.
 
 ### Entry format for each implementation session
 

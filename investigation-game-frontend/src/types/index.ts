@@ -225,13 +225,3 @@ export const InvestigationRequestType = {
 } as const;
 
 export type InvestigationRequestType = typeof InvestigationRequestType[keyof typeof InvestigationRequestType];
-
-export const getInvestigationRequestLabel = (type: string): string => {
-  const labels: Record<string, string> = {
-    search_warrant: 'Search Warrant',
-    financial_records: 'Retrieve financial records',
-    dna_test: 'DNA test',
-    phone_records: 'phone records',
-  };
-  return labels[type] || 'Procedural Request';
-};

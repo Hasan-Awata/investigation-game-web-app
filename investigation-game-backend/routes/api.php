@@ -14,7 +14,6 @@ use App\Http\Controllers\Admin\AdminLevelController;
 use App\Http\Controllers\Admin\AdminEvidenceController;
 use App\Http\Controllers\Admin\AdminQuestionController;
 use App\Http\Controllers\Admin\AdminCharacterController;
-use App\Http\Controllers\Admin\AdminInvestigationRequestController;
 use App\Http\Middleware\IsAdmin;
 use App\Http\Middleware\EnsureRoomParticipant;
 
@@ -103,7 +102,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/zones/{zone}/levels', [AdminCatalogController::class, 'zoneLevels']);
         Route::get('/cases/{case}/evidences', [AdminCatalogController::class, 'evidences']);
         Route::get('/cases/{case}/characters', [AdminCatalogController::class, 'characters']);
-        Route::get('/cases/{case}/investigation-requests', [AdminCatalogController::class, 'investigationRequests']);
         Route::get('/cases/{case}/location-choices', [AdminCatalogController::class, 'locationChoices']);
         Route::get('/levels/{level}/questions', [AdminCatalogController::class, 'questions']);
         Route::get('/levels/{level}/choices', [AdminCatalogController::class, 'choices']);
@@ -116,7 +114,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/evidences', [AdminEvidenceController::class, 'store']);
         Route::post('/questions', [AdminQuestionController::class, 'store']);
         Route::post('/characters', [AdminCharacterController::class, 'store']);
-        Route::post('/investigation-requests', [AdminInvestigationRequestController::class, 'store']);
 
         // Media assets owned by a document block rather than an evidence column
 
@@ -127,7 +124,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/evidences/{evidence}', [AdminEvidenceController::class, 'update']);
         Route::put('/questions/{question}', [AdminQuestionController::class, 'update']);
         Route::put('/characters/{character}', [AdminCharacterController::class, 'update']);
-        Route::put('/investigation-requests/{investigationRequest}', [AdminInvestigationRequestController::class, 'update']);
 
         // DELETE (Destroy)
         Route::delete('/cases/{case}', [AdminCaseController::class, 'destroy']);
@@ -136,6 +132,5 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/evidences/{evidence}', [AdminEvidenceController::class, 'destroy']);
         Route::delete('/questions/{question}', [AdminQuestionController::class, 'destroy']);
         Route::delete('/characters/{character}', [AdminCharacterController::class, 'destroy']);
-        Route::delete('/investigation-requests/{investigationRequest}', [AdminInvestigationRequestController::class, 'destroy']);
     });
 });

@@ -35,7 +35,6 @@ class AdminLevelController extends Controller
             'order_index' => $validated['order_index'],
             'is_initial' => $request->boolean('is_initial'),
             'presentation_type' => $validated['presentation_type'],
-            'required_request_id' => $validated['required_request_id'] ?? null,
             'img_url' => $imageUrl,
         ]));
 
@@ -52,7 +51,6 @@ class AdminLevelController extends Controller
             'order_index' => $validated['order_index'],
             'is_initial' => $request->boolean('is_initial'),
             'presentation_type' => $validated['presentation_type'],
-            'required_request_id' => $validated['required_request_id'] ?? null,
         ];
 
         $level = $this->authoring->update($level, $updateData, $request->file('image'), $request->boolean('store_locally'));

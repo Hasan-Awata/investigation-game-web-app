@@ -35,15 +35,13 @@ export function AdminProvider({ children, tab }: { children: ReactNode; tab: str
   const building = tab === 'location';
   const zones = useAdminRows('zones', activeCase, api.fetchAdminZones(activeCase));
   const activeZone = zones.data?.some(zone => String(zone.id) === zoneId) ? zoneId : '';
-  const needsLevels = tab === 'levels' || tab === 'requests' || building;
+  const needsLevels = tab === 'levels' || building;
   const levels = useAdminRows('levels', activeCase, api.fetchAdminLevels(activeCase), needsLevels);
   const zoneLevels = useAdminRows('zoneLevels', activeZone, api.fetchAdminZoneLevels(activeZone), !needsLevels);
   const evidence = useAdminRows('evidences', activeCase, api.fetchAdminEvidences(activeCase),
-    tab === 'evidences' || tab === 'requests' || building);
+    tab === 'evidences' || building);
   const characters = useAdminRows('characters', activeCase, api.fetchAdminCharacters(activeCase),
-    tab === 'characters' || tab === 'requests' || tab === 'evidences' || building);
-  const requests = useAdminRows('requests', activeCase, api.fetchAdminRequests(activeCase),
-    tab === 'requests' || tab === 'levels');
+    tab === 'characters' || tab === 'evidences' || building);
   const levelRows = needsLevels ? levels.data : zoneLevels.data;
   const levelRow = levelRows?.find(row => String(row.id) === levelId && String(row.zone_id) === activeZone);
   const builderLevel = building && levelRow?.presentation_type === 'location' ? levelId : '';
@@ -82,8 +80,7 @@ export function AdminProvider({ children, tab }: { children: ReactNode; tab: str
     zones: availableZones,
     evidences: evidence.data ?? [],
     characters: characters.data ?? [],
-    investigation_requests: requests.data ?? [],
-  }), [caseRow, availableZones, evidence.data, characters.data, requests.data]);
+  }), [caseRow, availableZones, evidence.data, characters.data]);
   const selectedZone = useMemo(() => availableZones.find(z => z.id.toString() === zoneId), [availableZones, zoneId]);
   const selectedLevel = useMemo(() => {
     if (!levelRow) return undefined;
@@ -101,9 +98,8 @@ export function AdminProvider({ children, tab }: { children: ReactNode; tab: str
 
   const scoped = [
     zones, ...(needsLevels ? [levels] : [zoneLevels]),
-    ...(tab === 'evidences' || tab === 'requests' || building ? [evidence] : []),
-    ...(tab === 'characters' || tab === 'requests' || tab === 'evidences' || building ? [characters] : []),
-    ...(tab === 'requests' || tab === 'levels' ? [requests] : []),
+    ...(tab === 'evidences' || building ? [evidence] : []),
+    ...(tab === 'characters' || tab === 'evidences' || building ? [characters] : []),
     ...(builderLevel ? [questions, choices, locationChoices] : []),
   ];
   const failed = scoped.find(query => query.isError);

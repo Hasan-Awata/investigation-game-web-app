@@ -11,7 +11,6 @@ export type AdminEntityType =
   | 'level'
   | 'question'
   | 'evidence'
-  | 'request'
   | 'character';
 
 interface ApiMethods {
@@ -36,7 +35,6 @@ export function useAdminMutations(entityType: AdminEntityType) {
     'level': { create: adminApi.createAdminLevel, update: adminApi.updateAdminLevel, del: adminApi.deleteAdminLevel, name: 'Level' },
     'question': { create: adminApi.createAdminQuestion, update: adminApi.updateAdminQuestion, del: adminApi.deleteAdminQuestion, name: 'Node' },
     'evidence': { create: adminApi.createAdminEvidence, update: adminApi.updateAdminEvidence, del: adminApi.deleteAdminEvidence, name: 'Evidence' },
-    'request': { create: adminApi.createAdminInvestigationRequest, update: adminApi.updateAdminInvestigationRequest, del: adminApi.deleteAdminInvestigationRequest, name: 'Request protocol' },
     'character': { create: adminApi.createAdminCharacter, update: adminApi.updateAdminCharacter, del: adminApi.deleteAdminCharacter, name: 'Character' },
   };
 
@@ -48,13 +46,12 @@ export function useAdminMutations(entityType: AdminEntityType) {
       void queryClient.invalidateQueries({ queryKey: ['cases'] });
     }
     const affected = {
-      case: ['zones', 'levels', 'zoneLevels', 'questions', 'choices', 'locationChoices', 'evidences', 'characters', 'requests'],
+      case: ['zones', 'levels', 'zoneLevels', 'questions', 'choices', 'locationChoices', 'evidences', 'characters'],
       zone: ['zones', 'levels', 'zoneLevels', 'questions', 'choices', 'locationChoices'],
-      level: ['levels', 'zoneLevels', 'questions', 'choices', 'locationChoices', 'requests'],
+      level: ['levels', 'zoneLevels', 'questions', 'choices', 'locationChoices'],
       question: ['questions', 'choices', 'locationChoices'],
-      evidence: ['evidences', 'requests', 'choices'],
-      character: ['characters', 'requests', 'choices'],
-      request: ['requests', 'levels', 'zoneLevels'],
+      evidence: ['evidences', 'choices'],
+      character: ['characters', 'choices'],
     };
     for (const name of affected[entityType]) {
       void queryClient.invalidateQueries({ queryKey: ['adminAuthoring', name] });

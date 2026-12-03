@@ -33,7 +33,7 @@ it('links a point to another saved area in the selected location', async () => {
       id: 1, title: 'Case', story: '', XP_on_solve: 10, is_published: true, price_usd_cents: null,
       img_url: null, rating_stars: null, age_rating: null, estimated_playtime: null,
       difficulty: null, tags: null, author_name: null,
-      zones: [], evidences: [], characters: [], investigation_requests: [],
+      zones: [], evidences: [], characters: [],
     },
     selectedZone: undefined,
     selectedLevel: {

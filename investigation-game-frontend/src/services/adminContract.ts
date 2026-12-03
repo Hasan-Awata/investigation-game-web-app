@@ -1,9 +1,9 @@
 import { boolean, id, list, nullable, object, oneOf, optional, string } from './decode';
 import {
   authoredFlag, authoredId, authorCharacter, authorEvidence, caseFields, choiceRequirements, emptyPhpObject, levelFields,
-  optionalAuthoredField, optionalId, optionalText, questionFields, zoneFields,
+  optionalAuthoredField, optionalText, questionFields, zoneFields,
 } from './roomContract';
-import { CharacterStatus, InvestigationRequestType } from '@/types';
+import { CharacterStatus } from '@/types';
 
 const ids = optionalAuthoredField(list(authoredId));
 const outcomes = object({
@@ -23,20 +23,13 @@ export const adminZoneRow = object(zoneFields);
 export const adminQuestionRow = object(questionFields);
 export const adminChoiceRow = choice;
 export type AdminChoice = ReturnType<typeof adminChoiceRow>;
-export const adminInvestigationRow = object({
-  id, case_id: id, request_type: oneOf(...Object.values(InvestigationRequestType)),
-  unlocks_evidence_id: optionalId, unlocks_level_id: optionalId,
-  required_evidence_ids: list(id), required_character_ids: list(id),
-});
 export const adminCaseRow = object({ ...caseFields, map_url: optionalText, is_published: boolean });
 export type AdminCaseRow = ReturnType<typeof adminCaseRow>;
 
-export type AdminInvestigationRequest = ReturnType<typeof adminInvestigationRow>;
 export type AdminCase = AdminCaseRow & {
   zones: (ReturnType<typeof adminZoneRow> & { levels: ReturnType<typeof adminLevelRow>[] })[];
   evidences: ReturnType<typeof authorEvidence>[];
   characters: ReturnType<typeof authorCharacter>[];
-  investigation_requests: AdminInvestigationRequest[];
 };
 
 export const importResponse = object({ message: string, case_id: id });

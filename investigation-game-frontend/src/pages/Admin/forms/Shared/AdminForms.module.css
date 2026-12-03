@@ -120,39 +120,6 @@
 
 
 /* ==========================================
-   3. CUSTOM FORM GROUPS & SECTIONS
-   ========================================== */
-.admin-multiselect-group {
-  margin-top: var(--space-5);
-}
-
-.admin-multiselect-label {
-  color: var(--accent-amber);
-}
-
-.admin-multiselect-hint {
-  margin: 0 0 var(--space-2) 0;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  font-family: var(--font-terminal);
-}
-
-.admin-multiselect-box {
-  height: 120px;
-  padding: var(--space-2);
-  border-color: var(--accent-amber);
-}
-
-.admin-reward-container {
-  margin-top: var(--space-5);
-  background: rgba(var(--accent-cyan-rgb), 0.05);
-  padding: var(--space-4);
-  border-radius: var(--radius-xl);
-  border: 1px solid rgba(var(--accent-cyan-rgb), 0.2);
-}
-
-
-/* ==========================================
    4. CHECKBOX CARDS
    ========================================== */
 .admin-checkbox-card {

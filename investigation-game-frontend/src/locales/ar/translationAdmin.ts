@@ -18,7 +18,6 @@ export const translations = {
     locationTab: "🎯 مسح الموقع",
     evidencesTab: "🔍 خزانة الأدلة",
     charactersTab: "👤 قائمة الأشخاص / السجل",
-    requestsTab: "⚖️ التجميعات الإجرائية"
   },
   component: {
     adminFormLayout: {
@@ -106,38 +105,11 @@ export const translations = {
       deleteConfirm: (title: string) => `هل أنت متأكد تماماً من رغبتك في حذف "${title}"؟`,
       targetCaseHeader: (title: string) => `استهداف القضية: ${title}`
     },
-    investigationRequestForm: {
-      entityName: "بروتوكول التحقيق",
-      missingContextTitle: "[ سياق مفقود: لم يتم تحديد قضية ]",
-      missingContextDesc: "يرجى تحديد قضية مستهدفة من الدليل العام لتعيين مجموعات الإجراءات.",
-      minTwoEvidenceAlert: "مطلوب عنصران على الأقل (أدلة و/أو شخصيات) بناءً على المجموعة.",
-      rewardRequiredAlert: "يجب أن ينتج عن الطلب مكافأة واحدة على الأقل (دليل أو مستوى).",
-      requestCategoryLabel: "فئة الطلب",
-      puzzleHeader: "[ اللغز ] مجموعة الأدلة المطلوبة",
-      puzzleHint: "يجب على اللاعبين إرسال جميع عناصر الأدلة المحددة في الدرج للحصول على الموافقة. (اضغط مع الاستمرار على Ctrl/Cmd لتحديد متعدد).",
-      charactersHeader: "[ اللغز ] الشخصيات المطلوبة",
-      charactersHint: "ادمج الأدلة و/أو الشخصيات؛ مطلوب عنصران إجمالاً على الأقل. (اضغط مع الاستمرار على Ctrl/Cmd لتحديد متعدد).",
-      rewardEvidenceLabel: "[ المكافأة ] فتح دليل",
-      noEvidenceReward: "-- لا توجد مكافأة دليل --",
-      rewardLevelLabel: "[ المكافأة ] فتح خيط / مستوى",
-      noLevelReward: "-- لا توجد مكافأة مستوى --",
-      processingData: "جاري معالجة البيانات...",
-      updateProtocol: "تحديث البروتوكول",
-      commitProtocol: "اعتماد البروتوكول في قاعدة البيانات",
-      manageTitle: "بروتوكولات الطلبات النشطة",
-      emptyMessage: "لم يتم بناء بروتوكولات طلبات لهذه القضية.",
-      requiresCount: (count: number) => `يتطلب ${count} عناصر`,
-      hasReward: "• 🎁 توجد مكافأة",
-      deleteConfirm: (label: string) => `هل أنت متأكد من رغبتك في حذف بروتوكول ${label}؟`,
-      targetCaseHeader: (title: string) => `استهداف القضية: ${title}`
-    },
     levelForm: {
       entityName: "المستوى",
       missingContextTitle: "[ سياق مفقود: المنطقة المستهدفة مطلوبة ]",
       missingContextDesc: "يرجى تحديد قضية ومنطقة من الشريط الجانبي لإدارة المستويات.",
-      noRequirementOption: "-- بدون متطلبات --",
       orderIndexLabel: "ترتيب فهرس المنطقة",
-      gatekeeperLabel: "الطلب المطلوب (مذكرة التفتيش/البواب)",
       initialLevelLabel: "خيط أولي",
       initialLevelDesc: "مرئي على الخريطة فوراً. (قم بإلغاء التحديد إذا كان يجب اكتشافه عبر خيار معين).",
       levelTitleLabel: "عنوان المستوى / الخيط",

@@ -17,7 +17,7 @@ trait LevelRequestTrait
             'order_index' => ['required', 'integer', 'min:1'],
             'is_initial' => ['required', 'boolean'],
             'presentation_type' => ['required', new Enum(LevelPresentationType::class)],
-            'required_request_id' => ['nullable', 'exists:investigation_requests,id'],
+            'required_request_id' => ['missing'],
             'image' => ['nullable', ...MediaValidationRules::IMAGE],
             'store_locally' => ['required', 'boolean'],
         ];

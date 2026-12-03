@@ -14,11 +14,10 @@ import LevelForm from './forms/LevelForm';
 import EvidenceForm from './forms/EvidenceForm';
 import CharacterForm from './forms/CharacterForm'; 
 import AdminLocationBuilder from './forms/QuestionForm/AdminLocationBuilder';
-import InvestigationRequestForm from './forms/InvestigationRequestForm';
 import { useAdminTranslation } from '@/pages/Admin/hooks/useAdminTranslation';
 import adminDashboardStyles from './AdminDashboard.module.css';
 
-type AdminTab = 'cases' | 'zones' | 'levels' | 'location' | 'evidences' | 'characters' | 'requests';
+type AdminTab = 'cases' | 'zones' | 'levels' | 'location' | 'evidences' | 'characters';
 
 function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTab; setActiveTab: (tab: AdminTab) => void }) {
   const catalog = useAdminCases();
@@ -133,7 +132,6 @@ function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTa
           <nav className={adminDashboardStyles['admin-nav-menu']}>
             <button className={`${adminDashboardStyles['admin-tab-btn']} ${activeTab === 'evidences' ? adminDashboardStyles['active'] : ''}`} onClick={() => handleTabChange('evidences')}>{t.evidencesTab}</button>
             <button className={`${adminDashboardStyles['admin-tab-btn']} ${activeTab === 'characters' ? adminDashboardStyles['active'] : ''}`} onClick={() => handleTabChange('characters')}>{t.charactersTab}</button>
-            <button className={`${adminDashboardStyles['admin-tab-btn']} ${activeTab === 'requests' ? adminDashboardStyles['active'] : ''}`} onClick={() => handleTabChange('requests')}>{t.requestsTab}</button>
           </nav>
         </div>
       </aside>
@@ -146,7 +144,6 @@ function AdminDashboardContent({ activeTab, setActiveTab }: { activeTab: AdminTa
         {activeTab === 'location' && <AdminLocationBuilder />}
         {activeTab === 'evidences' && <EvidenceForm />}
         {activeTab === 'characters' && <CharacterForm key={caseId} />}
-        {activeTab === 'requests' && <InvestigationRequestForm />}
       </main>
     </div>
   );
