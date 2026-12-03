@@ -5,9 +5,7 @@ namespace Tests\Feature;
 use App\Models\Choice;
 use App\Models\GameCase;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Collection;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
 use Tests\TestCase;
@@ -66,7 +64,6 @@ class CasePlayabilityTest extends TestCase
                 $this->play($fixture, [
                     ['action' => 'inspect', 'index' => 1],
                     ['action' => 'inspect', 'index' => 2],
-                    ['action' => 'investigate', 'index' => 1],
                 ]);
             } finally {
                 unlink($fixture);
@@ -102,28 +99,18 @@ class CasePlayabilityTest extends TestCase
         $room = "/api/rooms/{$roomId}";
         $choices = Choice::query()->whereHas('question.level.zone', fn ($zone) => $zone->where('case_id', $case->id))
             ->orderBy('id')->get();
-        $requests = $case->investigationRequests()->with('requiredEvidences', 'requiredCharacters')->orderBy('id')->get();
 
         foreach ($steps as $offset => $step) {
             $number = $offset + 1;
             $this->assertIsArray($step, "Step {$number} must be an object.");
             $action = $step['action'] ?? null;
             $index = $step['index'] ?? null;
-            $this->assertContains($action, ['inspect', 'investigate'], "Invalid action at step {$number}.");
+            $this->assertSame('inspect', $action, "Invalid action at step {$number}.");
             $this->assertIsInt($index, "Invalid index at step {$number}.");
 
-            if ($action === 'investigate') {
-                $request = $this->itemAt($requests, $index, $number);
-                $this->postJson("{$room}/investigate", [
-                    'request_id' => $request->id,
-                    'evidence_ids' => $request->requiredEvidences->modelKeys(),
-                    'character_ids' => $request->requiredCharacters->modelKeys(),
-                ])->assertOk()->assertJsonPath('status', 'success');
-
-                continue;
-            }
-
-            $choice = $this->itemAt($choices, $index, $number);
+            $this->assertGreaterThanOrEqual(1, $index, "Invalid index at step {$number}.");
+            $choice = $choices->get($index - 1);
+            $this->assertNotNull($choice, "No item {$index} at step {$number}.");
             $this->postJson("{$room}/inspect", ['choice_id' => $choice->id])->assertOk();
         }
 
@@ -135,21 +122,6 @@ class CasePlayabilityTest extends TestCase
         $this->assertDatabaseHas('case_user', ['case_id' => $case->id, 'user_id' => $player->id, 'status' => 'solved_perfect']);
         $this->assertSame((int) $case->XP_on_solve, (int) $player->fresh()->XP);
         $this->assertDatabaseCount('failed_jobs', 0);
-    }
-
-    /**
-     * @template TModel of Model
-     *
-     * @param  Collection<int, TModel>  $items
-     * @return TModel
-     */
-    private function itemAt(Collection $items, int $index, int $step): Model
-    {
-        $this->assertGreaterThanOrEqual(1, $index, "Invalid index at step {$step}.");
-        $item = $items->get($index - 1);
-        $this->assertNotNull($item, "No item {$index} at step {$step}.");
-
-        return $item;
     }
 
     private function fixtureManifest(): array
@@ -164,11 +136,6 @@ class CasePlayabilityTest extends TestCase
             ['ref_id' => 'clue', 'title' => 'Clue', 'evidence_type' => 'image'],
             ['ref_id' => 'proof', 'title' => 'Proof', 'evidence_type' => 'image', 'is_vital_for_conviction' => true],
         ];
-        $manifest['investigation_requests'] = [[
-            'ref_id' => 'request', 'request_type' => 'search_warrant',
-            'required_evidence_refs' => ['clue'], 'required_character_refs' => ['suspect'],
-            'unlocks_evidence_ref' => 'proof',
-        ]];
         $manifest['zones'][0]['levels'] = [[
             'ref_id' => 'scene', 'title' => 'Scene', 'details' => 'Search the scene.',
             'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location',
@@ -185,7 +152,10 @@ class CasePlayabilityTest extends TestCase
                 ['text' => 'Storage alcove', 'choices' => [[
                     'ref_id' => 'locker', 'text' => '20,25|Check the locker',
                     'requirements' => ['required_evidence_refs' => ['clue']],
-                    'outcomes' => ['character_updates' => [['ref_id' => 'suspect', 'is_unlocked' => true]]],
+                    'outcomes' => [
+                        'unlock_evidence_refs' => ['proof'],
+                        'character_updates' => [['ref_id' => 'suspect', 'is_unlocked' => true]],
+                    ],
                 ]]],
             ],
         ]];

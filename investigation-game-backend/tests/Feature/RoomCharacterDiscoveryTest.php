@@ -33,11 +33,8 @@ final class RoomCharacterDiscoveryTest extends TestCase
         $guard = $case->characters()->where('name', 'Vault guard')->sole();
         $portrait = $culprit->getRawOriginal('img_url');
         $zone = $case->zones()->findOrFail($culprit->zone_id);
-        $level = $zone->levels()->orderBy('id')->firstOrFail();
+        $vaultLevelIds = $zone->levels()->orderBy('id')->pluck('id')->all();
         $choices = $case->levels()->where('levels.is_initial', true)->sole()->questions()->sole()->choices()->pluck('id', 'text');
-        $evidenceIds = $case->evidences()->where('is_initial', true)->orderBy('id')->pluck('id')->all();
-        $requestId = $case->investigationRequests()->where('request_type', 'search_warrant')->sole()->id;
-        $accessRequestId = $case->investigationRequests()->where('request_type', 'phone_records')->sole()->id;
         Event::fake([ItemsUnlocked::class]);
 
         $this->asPlayer($hostToken);
@@ -65,6 +62,7 @@ final class RoomCharacterDiscoveryTest extends TestCase
             ['id' => $witness->id, 'status' => 'fled'],
         ]);
 
+        $locateVault = $choices['40,40|Locate the vault'];
         if ($choiceFirst) {
             $reveal = $choices['20,20|Read the ledger'];
             $this->postJson("{$url}/inspect", ['choice_id' => $reveal])->assertOk()->assertJsonPath('duplicate', false);
@@ -78,33 +76,34 @@ final class RoomCharacterDiscoveryTest extends TestCase
             $this->assertSame([], $event->broadcastWith()['character_updates']);
             $this->assertRoster($url, [$witness->id], $culprit->name);
         } else {
-            $this->postJson("{$url}/inspect", ['choice_id' => $choices['40,40|Locate the vault']])->assertOk();
+            $this->postJson("{$url}/inspect", ['choice_id' => $locateVault])->assertOk();
             $this->assertRoster($url, [$witness->id, $guard->id], $culprit->name);
-            // An unlocked level still discovers its zone while its warrant is outstanding.
-            $this->getJson($url)->assertOk()->assertJsonPath('room.game_case.zones.1.levels.0.questions', [])
-                ->assertJsonPath('room.game_case.zones.1.levels.0.required_request_id', $accessRequestId);
+            $this->getJson($url)->assertOk()
+                ->assertJsonPath('room.game_case.zones.1.levels.0.questions.0.text', 'Locked lead');
         }
 
         $this->getJson($media)->assertNotFound();
         $verdict = $this->postJson("{$url}/suspects/submit", ['guilty_character_ids' => [$culprit->id]])->assertUnprocessable();
         $this->postJson("{$url}/suspects/submit", ['guilty_character_ids' => [999999]])
             ->assertUnprocessable()->assertExactJson($verdict->json());
-        $this->postJson("{$url}/investigate", [
-            'request_id' => $requestId, 'evidence_ids' => [$evidenceIds[0]], 'character_ids' => [$culprit->id],
-        ])->assertUnprocessable()->assertJsonPath('message', 'Unauthorized: You cannot file a request using a character you have not yet discovered.');
         $this->assertSame(100, $room->fresh()->management_trust);
 
         if ($choiceFirst) {
-            $this->postJson("{$url}/investigate", ['request_id' => $requestId, 'evidence_ids' => $evidenceIds])
-                ->assertOk()->assertJsonPath('status', 'success');
-            Event::assertDispatched(ItemsUnlocked::class, fn (ItemsUnlocked $event) => $event->broadcastWith()['unlocked_levels'] === [['id' => $level->id]]
-                && $event->broadcastWith()['character_updates'] === []);
+            $this->postJson("{$url}/inspect", ['choice_id' => $locateVault])->assertOk();
         } else {
             $this->postJson("{$url}/inspect", ['choice_id' => $choices['30,30|Check the list']])->assertOk();
             Event::assertDispatched(ItemsUnlocked::class, fn (ItemsUnlocked $event) => $event->broadcastWith()['character_updates'] === [
                 ['id' => $culprit->id, 'status' => 'deceased', 'is_unlocked' => true],
             ]);
         }
+
+        Event::assertDispatched(ItemsUnlocked::class, function (ItemsUnlocked $event) use ($vaultLevelIds): bool {
+            $payload = $event->broadcastWith();
+            $unlockedLevelIds = array_column($payload['unlocked_levels'], 'id');
+            sort($unlockedLevelIds);
+
+            return $unlockedLevelIds === $vaultLevelIds && $payload['character_updates'] === [];
+        });
 
         $eventCount = Event::dispatched(ItemsUnlocked::class)->count();
         $otherReveal = $choices[$choiceFirst ? '30,30|Check the list' : '20,20|Read the ledger'];
@@ -126,9 +125,6 @@ final class RoomCharacterDiscoveryTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertStringContainsString('private', $download->headers->get('Cache-Control'));
         $this->assertStringContainsString('no-store', $download->headers->get('Cache-Control'));
-        $this->postJson("{$url}/investigate", [
-            'request_id' => $accessRequestId, 'evidence_ids' => [$evidenceIds[0]], 'character_ids' => [$culprit->id],
-        ])->assertOk()->assertJsonPath('status', 'success');
         $solution = ['attempt_id' => (string) Str::uuid(), 'guilty_character_ids' => [$culprit->id, $guard->id]];
         $this->postJson("{$url}/suspects/submit", $solution)->assertForbidden();
 
@@ -156,8 +152,8 @@ final class RoomCharacterDiscoveryTest extends TestCase
     public static function discoveryOrder(): array
     {
         return [
-            'choice first, procedural level unlock' => [true],
-            'zone first, alternate location reveal' => [false],
+            'ledger reveal before vault discovery' => [true],
+            'vault discovery before list reveal' => [false],
         ];
     }
 

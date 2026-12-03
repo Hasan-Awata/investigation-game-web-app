@@ -6,7 +6,6 @@ use App\Models\Character;
 use App\Models\Choice;
 use App\Models\Evidence;
 use App\Models\GameCase;
-use App\Models\InvestigationRequest;
 use App\Models\Level;
 use App\Models\Question;
 use App\Models\Zone;
@@ -28,8 +27,8 @@ use ZipArchive;
  *
  * The whole graph is written in a single transaction. Reference ids that live
  * only inside the manifest are resolved to real database ids in a fixed pass
- * order, so forward references (a choice requirement pointing at a choice in a
- * later node, a level gated behind a later request) always resolve.
+ * order, so forward references such as a point unlock targeting a later choice
+ * always resolve.
  */
 class CaseImportService
 {
@@ -429,7 +428,6 @@ class CaseImportService
             'character' => [],
             'zone' => [],
             'level' => [],
-            'request' => [],
             'choice' => [],
         ];
 
@@ -458,8 +456,7 @@ class CaseImportService
             $this->mapRef($maps, 'evidence', $evidenceData['ref_id'] ?? null, $evidence->id);
         }
 
-        // PASS 2: zones, levels and characters (required_request_id is patched in PASS 4).
-        $levelRequiredRefs = [];
+        // PASS 2: zones, levels and characters.
         $levelNodes = [];
 
         foreach ($manifest['zones'] ?? [] as $zoneData) {
@@ -483,12 +480,10 @@ class CaseImportService
                     'order_index' => $levelData['order_index'],
                     'is_initial' => (bool) ($levelData['is_initial'] ?? false),
                     'presentation_type' => $levelData['presentation_type'],
-                    'required_request_id' => null,
                     'img_url' => $this->resolve($extractDir, $levelData['img'] ?? null, $caseData['title'], 'Levels', $storeLocally, $case->id),
                 ]);
 
                 $this->mapRef($maps, 'level', $levelData['ref_id'] ?? null, $level->id);
-                $levelRequiredRefs[$level->id] = $levelData['required_request_ref'] ?? null;
                 $levelNodes[$level->id] = $levelData;
             }
         }
@@ -509,31 +504,7 @@ class CaseImportService
             $this->mapRef($maps, 'character', $characterData['ref_id'], $character->id);
         }
 
-        // PASS 3: investigation requests (unlocks point at evidences/levels above).
-        foreach ($manifest['investigation_requests'] ?? [] as $requestData) {
-            $request = InvestigationRequest::create([
-                'case_id' => $case->id,
-                'request_type' => $requestData['request_type'],
-                'unlocks_evidence_id' => $this->lookup($maps['evidence'], $requestData['unlocks_evidence_ref'] ?? null),
-                'unlocks_level_id' => $this->lookup($maps['level'], $requestData['unlocks_level_ref'] ?? null),
-            ]);
-
-            $this->mapRef($maps, 'request', $requestData['ref_id'] ?? null, $request->id);
-
-            $request->requiredEvidences()->sync($this->lookupMany($maps['evidence'], $requestData['required_evidence_refs'] ?? []));
-            $request->requiredCharacters()->sync($this->lookupMany($maps['character'], $requestData['required_character_refs'] ?? []));
-        }
-
-        // PASS 4: patch level gates now that requests exist.
-        foreach ($levelRequiredRefs as $levelId => $requestRef) {
-            $requestId = $this->lookup($maps['request'], $requestRef);
-
-            if ($requestId !== null) {
-                Level::whereKey($levelId)->update(['required_request_id' => $requestId]);
-            }
-        }
-
-        // PASS 5: questions and choices. Point unlocks wait for the full choice ref map.
+        // PASS 3: questions and choices. Point unlocks wait for the full choice ref map.
         $pendingPointUnlocks = [];
 
         foreach ($levelNodes as $levelId => $levelData) {

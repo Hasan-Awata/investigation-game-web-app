@@ -111,7 +111,6 @@ class CaseImportValidationTest extends TestCase
     {
         $manifest = CaseBundleFactory::characterManifest([
             'evidences' => [['title' => 'Photo', 'evidence_type' => 'image']],
-            'investigation_requests' => [['request_type' => 'dna_test']],
         ]);
         data_set($manifest, $field, $value);
         GameCase::creating(fn () => $this->fail('Malformed manifests must not reach persistence.'));
@@ -130,21 +129,20 @@ class CaseImportValidationTest extends TestCase
     public static function malformedFields(): iterable
     {
         $choice = 'zones.0.levels.0.nodes.0.choices.0';
-        foreach (['evidences.0.ref_id', 'characters.0.ref_id', 'investigation_requests.0.ref_id',
+        foreach (['evidences.0.ref_id', 'characters.0.ref_id',
             'zones.0.levels.0.ref_id', "{$choice}.ref_id"] as $field) {
             foreach ([['bad'], 42, true] as $value) {
                 yield $field.' '.json_encode($value) => [$field, $value];
             }
         }
-        foreach (['evidences', 'characters', 'investigation_requests', 'zones', 'zones.0.levels',
+        foreach (['evidences', 'characters', 'zones', 'zones.0.levels',
             'zones.0.levels.0.nodes', 'zones.0.levels.0.nodes.0.choices',
-            'investigation_requests.0.required_evidence_refs', 'investigation_requests.0.required_character_refs',
             "{$choice}.outcomes.unlock_evidence_refs", "{$choice}.outcomes.unlock_levels_refs",
             "{$choice}.outcomes.unlock_location_point_refs", "{$choice}.outcomes.character_updates",
             "{$choice}.requirements.required_evidence_refs"] as $field) {
             yield $field => [$field, 'invalid collection'];
         }
-        foreach (['case', 'evidences.0', 'characters.0', 'investigation_requests.0', 'zones.0',
+        foreach (['case', 'evidences.0', 'characters.0', 'zones.0',
             'zones.0.levels.0', 'zones.0.levels.0.nodes.0', $choice,
             "{$choice}.outcomes", "{$choice}.requirements", "{$choice}.outcomes.character_updates.0"] as $field) {
             yield $field => [$field, 'invalid object'];
@@ -153,7 +151,7 @@ class CaseImportValidationTest extends TestCase
             'characters.0.is_guilty', 'evidences.0.evidence_type',
             "{$choice}.text", "{$choice}.outcomes.feedback",
             "{$choice}.outcomes.character_updates.0.ref_id", "{$choice}.outcomes.character_updates.0.is_unlocked",
-            "{$choice}.outcomes.character_updates.0.status", 'investigation_requests.0.required_evidence_refs.0',
+            "{$choice}.outcomes.character_updates.0.status",
             "{$choice}.requirements.required_evidence_refs.0"] as $field) {
             yield $field => [$field, ['invalid value']];
         }
@@ -470,28 +468,28 @@ class CaseImportValidationTest extends TestCase
         $this->assertDatabaseMissing('cases', ['title' => 'Factory Case']);
     }
 
-    public function test_unresolved_request_unlock_reference_returns_422(): void
-    {
-        $manifest = CaseBundleFactory::minimalManifest([
-            'investigation_requests' => [
-                ['ref_id' => 'req_lab', 'request_type' => 'dna_test', 'unlocks_evidence_ref' => 'ev_ghost'],
-            ],
-        ]);
-
-        $this->importBundle(CaseBundleFactory::build($manifest))
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('investigation_requests.0.unlocks_evidence_ref');
-    }
-
-    public function test_unresolved_level_gate_returns_422(): void
+    #[DataProvider('retiredProcedureFields')]
+    public function test_retired_procedure_fields_are_rejected_before_persistence(string $field, mixed $value): void
     {
         $manifest = CaseBundleFactory::minimalManifest();
+        data_set($manifest, $field, $value);
+        $bundle = CaseBundleFactory::build($manifest);
 
-        $manifest['zones'][0]['levels'][0]['required_request_ref'] = 'req_missing';
+        try {
+            $this->importBundle($bundle)->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->assertDatabaseCount('cases', 0);
+        } finally {
+            unlink($bundle);
+        }
+    }
 
-        $this->importBundle(CaseBundleFactory::build($manifest))
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('zones.0.levels.0.required_request_ref');
+    public static function retiredProcedureFields(): iterable
+    {
+        yield 'populated procedure list' => ['investigation_requests', [['ref_id' => 'request', 'request_type' => 'search_warrant']]];
+        yield 'empty procedure list' => ['investigation_requests', []];
+        yield 'null procedure list' => ['investigation_requests', null];
+        yield 'string gate ref' => ['zones.0.levels.0.required_request_ref', 'request'];
+        yield 'null gate ref' => ['zones.0.levels.0.required_request_ref', null];
     }
 
     public function test_choice_cannot_reference_existing_evidence_from_another_case(): void
@@ -528,9 +526,6 @@ class CaseImportValidationTest extends TestCase
                 ['ref_id' => 'ch_twin', 'name' => 'Twin'],
                 ['ref_id' => 'ch_twin', 'zone_ref' => 'zone_one', 'name' => 'Twin Two', 'statement' => 'I saw my twin.'],
             ],
-            'investigation_requests' => [
-                ['ref_id' => 'req_x', 'request_type' => 'dna_test', 'unlocks_evidence_ref' => 'ev_unknown'],
-            ],
         ]);
 
         // Also inject an unresolved ref inside a choice outcome.
@@ -543,7 +538,6 @@ class CaseImportValidationTest extends TestCase
             ->assertJsonValidationErrors([
                 'evidences.0.metadata.template',
                 'characters.1.ref_id',
-                'investigation_requests.0.unlocks_evidence_ref',
                 'zones.0.levels.0.nodes.0.choices.0.outcomes.unlock_levels_refs.0',
             ]);
 
@@ -563,18 +557,8 @@ class CaseImportValidationTest extends TestCase
             'characters' => [
                 ['ref_id' => 'ch_ana', 'name' => 'Ana', 'statement' => "\n {$statement} \n"],
             ],
-            'investigation_requests' => [
-                [
-                    'ref_id' => 'req_lab',
-                    'request_type' => 'dna_test',
-                    'unlocks_evidence_ref' => 'ev_note',
-                    'required_evidence_refs' => ['ev_note'],
-                    'required_character_refs' => ['ch_ana'],
-                ],
-            ],
         ]);
 
-        $manifest['zones'][0]['levels'][0]['required_request_ref'] = 'req_lab';
         $manifest['zones'][0]['levels'][0]['nodes'][0]['choices'][0]['outcomes'] = [
             'unlock_evidence_refs' => ['ev_note'],
         ];
@@ -586,7 +570,10 @@ class CaseImportValidationTest extends TestCase
         $character = $case->characters()->sole();
         $this->assertSame($case->zones()->sole()->id, $character->zone_id);
         $this->assertSame($statement, $character->statement);
-        $this->assertSame([$character->id], $case->investigationRequests()->sole()->requiredCharacters()->get()->modelKeys());
+        $evidenceId = $case->evidences()->sole()->id;
+        $choice = $case->levels()->sole()->questions()->sole()->choices()->sole();
+        $this->assertSame([$evidenceId], $choice->outcomes['unlock_evidence']);
+        $this->assertSame([$evidenceId], $choice->requirements['required_evidence']);
     }
 
     public function test_missing_case_json_returns_422(): void

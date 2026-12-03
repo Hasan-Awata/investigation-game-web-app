@@ -5,7 +5,6 @@ namespace App\Support\Case;
 use App\Enums\CharacterCharge;
 use App\Enums\CharacterStatus;
 use App\Enums\EvidenceType;
-use App\Enums\InvestigationRequestType;
 use App\Services\Case\CaseBundleMediaResolver;
 use App\Services\MediaService;
 use App\Support\EvidenceTemplateCatalog;
@@ -115,16 +114,7 @@ class CaseManifestValidator
             'characters.*.charge' => ['nullable', new Enum(CharacterCharge::class)],
             'characters.*.img' => ['nullable', 'string'],
 
-            'investigation_requests' => ['nullable', 'array', 'list'],
-            'investigation_requests.*' => ['array'],
-            'investigation_requests.*.ref_id' => ['nullable', 'string'],
-            'investigation_requests.*.request_type' => ['required', new Enum(InvestigationRequestType::class)],
-            'investigation_requests.*.unlocks_evidence_ref' => ['nullable', 'string'],
-            'investigation_requests.*.unlocks_level_ref' => ['nullable', 'string'],
-            'investigation_requests.*.required_evidence_refs' => ['nullable', 'array', 'list'],
-            'investigation_requests.*.required_evidence_refs.*' => ['required', 'string'],
-            'investigation_requests.*.required_character_refs' => ['nullable', 'array', 'list'],
-            'investigation_requests.*.required_character_refs.*' => ['required', 'string'],
+            'investigation_requests' => ['missing'],
 
             'zones' => ['nullable', 'array', 'list'],
             'zones.*' => ['array'],
@@ -142,7 +132,7 @@ class CaseManifestValidator
             'zones.*.levels.*.order_index' => ['required', 'integer', 'min:1'],
             'zones.*.levels.*.is_initial' => ['nullable', 'boolean'],
             'zones.*.levels.*.presentation_type' => ['required', Rule::in(['location'])],
-            'zones.*.levels.*.required_request_ref' => ['nullable', 'string'],
+            'zones.*.levels.*.required_request_ref' => ['missing'],
             'zones.*.levels.*.img' => ['nullable', 'string'],
             'zones.*.levels.*.nodes' => ['nullable', 'array', 'list'],
             'zones.*.levels.*.nodes.*' => ['array'],
@@ -381,7 +371,6 @@ class CaseManifestValidator
             'character' => [],
             'zone' => [],
             'level' => [],
-            'request' => [],
             'choice' => [],
             'location_choice' => [],
         ];
@@ -408,10 +397,6 @@ class CaseManifestValidator
 
         foreach ($manifest['characters'] ?? [] as $i => $character) {
             $register($character, "characters.{$i}", 'character');
-        }
-
-        foreach ($manifest['investigation_requests'] ?? [] as $i => $request) {
-            $register($request, "investigation_requests.{$i}", 'request');
         }
 
         foreach ($manifest['zones'] ?? [] as $z => $zone) {
@@ -454,7 +439,7 @@ class CaseManifestValidator
      * Verify every cross-`*_ref` in the manifest resolves to the entity it
      * names. Unresolved references are hard validation errors keyed by their
      * exact JSON path (E-03) — never warnings — because a dropped link would
-     * otherwise persist as a broken choice, request, or level gate.
+     * otherwise persist as a broken authored link.
      *
      * @param  array<string, array<string, string>>  $refs
      * @return array<int, array<int, string>>
@@ -483,24 +468,6 @@ class CaseManifestValidator
             $check($character['zone_ref'], 'zone', "characters.{$i}.zone_ref");
         }
 
-        foreach ($manifest['investigation_requests'] ?? [] as $i => $request) {
-            if (! is_array($request)) {
-                continue;
-            }
-
-            $base = "investigation_requests.{$i}";
-
-            $check($request['unlocks_evidence_ref'] ?? null, 'evidence', "{$base}.unlocks_evidence_ref");
-            $check($request['unlocks_level_ref'] ?? null, 'level', "{$base}.unlocks_level_ref");
-
-            foreach ($request['required_evidence_refs'] ?? [] as $j => $ref) {
-                $check($ref, 'evidence', "{$base}.required_evidence_refs.{$j}");
-            }
-            foreach ($request['required_character_refs'] ?? [] as $j => $ref) {
-                $check($ref, 'character', "{$base}.required_character_refs.{$j}");
-            }
-        }
-
         foreach ($manifest['zones'] ?? [] as $z => $zone) {
             if (! is_array($zone)) {
                 continue;
@@ -512,8 +479,6 @@ class CaseManifestValidator
                 }
 
                 $levelBase = "zones.{$z}.levels.{$l}";
-
-                $check($level['required_request_ref'] ?? null, 'request', "{$levelBase}.required_request_ref");
 
                 foreach ($level['nodes'] ?? [] as $n => $node) {
                     if (! is_array($node)) {

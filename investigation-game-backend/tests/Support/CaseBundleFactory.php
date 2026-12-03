@@ -56,7 +56,6 @@ class CaseBundleFactory
             ],
             'evidences' => [],
             'characters' => [],
-            'investigation_requests' => [],
             'zones' => [
                 [
                     'title' => 'Zone',
@@ -120,17 +119,6 @@ class CaseBundleFactory
             'evidences' => [
                 ['ref_id' => 'logs', 'title' => 'Logs', 'evidence_type' => 'image', 'is_initial' => true],
                 ['ref_id' => 'slip', 'title' => 'Slip', 'evidence_type' => 'image', 'is_initial' => true],
-                ['ref_id' => 'call', 'title' => 'Vault Call', 'evidence_type' => 'image'],
-            ],
-            'investigation_requests' => [
-                [
-                    'ref_id' => 'warrant', 'request_type' => 'search_warrant',
-                    'unlocks_level_ref' => 'vault_desk', 'required_evidence_refs' => ['logs', 'slip'],
-                ],
-                [
-                    'ref_id' => 'access', 'request_type' => 'phone_records', 'unlocks_evidence_ref' => 'call',
-                    'required_evidence_refs' => ['logs'], 'required_character_refs' => ['suspect'],
-                ],
             ],
         ]);
         $manifest['zones'][0]['levels'][0]['is_initial'] = true;
@@ -145,9 +133,9 @@ class CaseBundleFactory
         ];
         $manifest['zones'][] = ['ref_id' => 'vault', 'title' => 'Vault', 'order_index' => 2, 'levels' => [
             ['ref_id' => 'vault_desk', 'title' => 'Desk', 'details' => 'Search the desk.', 'order_index' => 1,
-                'presentation_type' => 'location', 'required_request_ref' => 'access', 'nodes' => [['text' => 'Locked lead']]],
+                'presentation_type' => 'location', 'nodes' => [['text' => 'Locked lead']]],
             ['ref_id' => 'vault_door', 'title' => 'Door', 'details' => 'Search the door.', 'order_index' => 2,
-                'presentation_type' => 'location', 'required_request_ref' => 'access'],
+                'presentation_type' => 'location'],
         ]];
         $portrait = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
 

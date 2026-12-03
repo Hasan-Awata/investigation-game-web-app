@@ -91,7 +91,6 @@ class CaseBundleRoundTripTest extends TestCase
         $this->assertSame(2, $case->evidences()->count());
         $this->assertSame(2, $case->characters()->count());
         $this->assertSame(2, $case->zones()->count());
-        $this->assertSame(1, $case->investigationRequests()->count());
         $this->assertSame(2, $case->levels()->count());
         $location = $case->levels()->where('levels.title', 'Records Office')->with('questions.choices')->firstOrFail();
         $areas = $location->questions->sortBy('order_index')->values();
@@ -142,6 +141,12 @@ class CaseBundleRoundTripTest extends TestCase
         try {
             $manifest = json_decode((string) $archive->getFromName('case.json'), true, flags: JSON_THROW_ON_ERROR);
             $this->assertSame(4, $manifest['format_version']);
+            $this->assertArrayNotHasKey('investigation_requests', $manifest);
+            foreach ($manifest['zones'] as $zone) {
+                foreach ($zone['levels'] as $level) {
+                    $this->assertArrayNotHasKey('required_request_ref', $level);
+                }
+            }
             $zones = array_column($manifest['zones'], 'title', 'ref_id');
 
             return array_map(function (array $character) use ($archive, $zones): array {
@@ -283,15 +288,12 @@ class CaseBundleRoundTripTest extends TestCase
             'zones.levels.questions.choices',
             'evidences',
             'characters',
-            'investigationRequests.requiredEvidences',
-            'investigationRequests.requiredCharacters',
         ]);
 
         $evidenceRef = fn ($id) => $id ? $case->evidences->firstWhere('id', $id)?->title : null;
         $characterRef = fn ($id) => $id ? $case->characters->firstWhere('id', $id)?->name : null;
         $levels = $case->zones->flatMap->levels;
         $levelRef = fn ($id) => $id ? $levels->firstWhere('id', $id)?->title : null;
-        $requestRef = fn ($id) => $id ? $case->investigationRequests->firstWhere('id', $id)?->request_type?->value : null;
         $choices = $levels->flatMap->questions->flatMap->choices;
         $choiceRef = fn ($id) => $id ? $choices->firstWhere('id', $id)?->text : null;
         $normalizeMediaPath = fn (?string $path) => $path === null
@@ -339,20 +341,13 @@ class CaseBundleRoundTripTest extends TestCase
                 'charge' => $c->charge?->value,
                 'status' => $c->default_status?->value,
             ])->values()->all(),
-            'requests' => $case->investigationRequests->map(fn ($r) => [
-                'type' => $r->request_type->value,
-                'unlocks_evidence' => $evidenceRef($r->unlocks_evidence_id),
-                'unlocks_level' => $levelRef($r->unlocks_level_id),
-                'required_evidences' => $r->requiredEvidences->map(fn ($e) => $e->title)->sort()->values()->all(),
-                'required_characters' => $r->requiredCharacters->map(fn ($c) => $c->name)->sort()->values()->all(),
-            ])->sortBy('type')->values()->all(),
-            'zones' => $case->zones->sortBy('order_index')->map(function ($zone) use ($evidenceRef, $characterRef, $levelRef, $requestRef, $choiceRef, $normalizeMediaPath) {
+            'zones' => $case->zones->sortBy('order_index')->map(function ($zone) use ($evidenceRef, $characterRef, $levelRef, $choiceRef, $normalizeMediaPath) {
                 return [
                     'title' => $zone->title,
                     'order' => (int) $zone->order_index,
                     'coord_x' => $zone->coord_x !== null ? (float) $zone->coord_x : null,
                     'coord_y' => $zone->coord_y !== null ? (float) $zone->coord_y : null,
-                    'levels' => $zone->levels->sortBy('order_index')->map(function ($level) use ($evidenceRef, $characterRef, $levelRef, $requestRef, $choiceRef, $normalizeMediaPath) {
+                    'levels' => $zone->levels->sortBy('order_index')->map(function ($level) use ($evidenceRef, $characterRef, $levelRef, $choiceRef, $normalizeMediaPath) {
                         $questions = $level->questions->values();
                         $indexByQuestionId = array_flip($questions->pluck('id')->all());
 
@@ -362,7 +357,6 @@ class CaseBundleRoundTripTest extends TestCase
                             'order' => (int) $level->order_index,
                             'is_initial' => (bool) $level->is_initial,
                             'presentation_type' => $level->presentation_type->value,
-                            'required_request' => $requestRef($level->required_request_id),
                             'img' => $normalizeMediaPath($level->getRawOriginal('img_url')),
                             'nodes' => $questions->map(function ($question) use ($indexByQuestionId, $evidenceRef, $characterRef, $levelRef, $choiceRef, $normalizeMediaPath) {
                                 return [

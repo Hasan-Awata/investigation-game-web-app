@@ -19,6 +19,8 @@ Character bundles require format v4 and the current character schema. An empty `
 
 Character-free bundles use v2 for standard evidence and v3 for template evidence. V4 supports the same template validation as v3. Character-bearing v2 and v3 manifests return a `format_version` validation error.
 
+Omit `investigation_requests` at the root and `required_request_ref` on levels. Import rejects either key when present, including empty or null values. Use choice outcomes to navigate between nodes with `next_question_index` and release evidence, levels, location points, and characters with `unlock_evidence_refs`, `unlock_levels_refs`, `unlock_location_point_refs`, and `character_updates`. Set `requirements.required_evidence_refs` on points that require evidence.
+
 ### V4 character manifest
 
 Put each zone's unique `ref_id` in the same manifest as the characters. Each character has its own `ref_id`, a `zone_ref` that names one declared zone, and a required nonblank plain-text `statement`. Import trims outer whitespace and preserves paragraphs. `background` is separate and optional. A portrait path names an image packaged inside the ZIP.
@@ -62,11 +64,13 @@ Put each zone's unique `ref_id` in the same manifest as the characters. Each cha
 }
 ```
 
-In choice outcomes, `"character_updates": [{"ref_id":"clerk","is_unlocked":true}]` delays the clerk's first appearance until a reveal resolves and the zone is discovered. A status-only update such as `{"ref_id":"clerk","status":"deceased"}` leaves discovery unchanged. Procedural requests use the same character reference in `required_character_refs`. The order of the top-level `characters` list becomes creation order on import.
+In choice outcomes, `"character_updates": [{"ref_id":"clerk","is_unlocked":true}]` delays the clerk's first appearance until a reveal resolves and the zone is discovered. A status-only update such as `{"ref_id":"clerk","status":"deceased"}` leaves discovery unchanged. The order of the top-level `characters` list becomes creation order on import.
 
 ### Verify case playability
 
-The backend suite plays a synthetic case through import, linked location inspections, a procedural request, and a perfect verdict. Run the same check against any publisher bundle by supplying the case ZIP and a private walkthrough JSON file. The check uses an isolated in-memory database and temporary media storage.
+The backend suite verifies a synthetic case through import, linked location inspections, evidence and character discovery, and a perfect verdict. Leave `CASE_PLAYABILITY_BUNDLE` and `CASE_PLAYABILITY_WALKTHROUGH` unset to run this synthetic check.
+
+To verify a publisher release separately, supply the release ZIP and its private inspection walkthrough. Both checks use an isolated in-memory SQLite database and temporary media storage.
 
 ```powershell
 $env:CASE_PLAYABILITY_BUNDLE = 'PATH_TO_PRIVATE_CASE.zip'
@@ -75,11 +79,11 @@ php vendor/phpunit/phpunit/phpunit --bootstrap vendor/autoload.php --do-not-cach
 Remove-Item Env:CASE_PLAYABILITY_BUNDLE, Env:CASE_PLAYABILITY_WALKTHROUGH
 ```
 
-The walkthrough is a JSON list such as `[{"action":"inspect","index":1},{"action":"inspect","index":2},{"action":"investigate","index":1}]`. For `inspect`, count points from 1 across the bundle's zones, levels, nodes, and choices in manifest order. For `investigate`, count from 1 within `investigation_requests`. Order the inspection steps so that they release each linked area before visiting it. The test files each request with its authored prerequisites and submits all authored guilty suspects and vital evidence at the end. The gameplay API must accept each step and record a perfect solve. Update the walkthrough if the bundle's order changes. This verifies the supplied route through the case.
+The walkthrough is a JSON list such as `[{"action":"inspect","index":1},{"action":"inspect","index":2}]`. Count choices from 1 across the bundle's zones, levels, nodes, and choices in manifest order. Order the inspections to release linked areas and points and acquire any required evidence before visiting them. The test submits all authored guilty suspects and vital evidence at the end. The gameplay API must accept each inspection and record a perfect solve. Update the walkthrough when the bundle's order changes.
 
 ### Install Glasshouse locally
 
-Use an independently approved location-only Glasshouse bundle and the corresponding private walkthrough. Author the release with location inspections and procedural requests, export it, and run the playability test above before installation.
+Use an independently approved location-only Glasshouse bundle and the corresponding private walkthrough. Author the release with location inspections and choice outcomes, then export it and verify it using the workflow above.
 
 Create a dedicated empty local MySQL database, set its name in local `.env`, keep `APP_ENV=local`, `QUEUE_CONNECTION=database`, `CACHE_STORE=database` and `BROADCAST_CONNECTION=reverb`, and ensure stale configuration caches cannot override these settings. Never print credentials. The installed local target is `investigation_game_local_release`; previous databases and source archives are retained.
 

@@ -51,8 +51,6 @@ class CaseExportService
             'zones.levels.questions.choices',
             'evidences',
             'characters' => fn ($query) => $query->orderBy('id'),
-            'investigationRequests.requiredEvidences',
-            'investigationRequests.requiredCharacters',
         ]);
 
         $archive = app(ZipArchive::class);
@@ -153,7 +151,6 @@ class CaseExportService
             ],
             'evidences' => [],
             'characters' => [],
-            'investigation_requests' => [],
             'zones' => [],
         ];
 
@@ -191,17 +188,6 @@ class CaseExportService
                 'charge' => $character->charge?->value,
                 'default_status' => $character->default_status?->value,
                 'img' => $this->addMedia($archive, $character->getRawOriginal('img_url'), "media/characters/{$ref}", "characters.{$index}.img"),
-            ];
-        }
-
-        foreach ($case->investigationRequests as $request) {
-            $manifest['investigation_requests'][] = [
-                'ref_id' => $this->requestRef($request->id),
-                'request_type' => $request->request_type->value,
-                'unlocks_evidence_ref' => $request->unlocks_evidence_id ? $this->evidenceRef($request->unlocks_evidence_id) : null,
-                'unlocks_level_ref' => $request->unlocks_level_id ? $this->levelRef($request->unlocks_level_id) : null,
-                'required_evidence_refs' => $request->requiredEvidences->map(fn ($e) => $this->evidenceRef($e->id))->values()->all(),
-                'required_character_refs' => $request->requiredCharacters->map(fn ($c) => $this->characterRef($c->id))->values()->all(),
             ];
         }
 
@@ -287,7 +273,6 @@ class CaseExportService
             'order_index' => (int) $level->order_index,
             'is_initial' => (bool) $level->is_initial,
             'presentation_type' => $level->presentation_type->value,
-            'required_request_ref' => $level->required_request_id ? $this->requestRef($level->required_request_id) : null,
             'img' => $this->addMedia($archive, $level->getRawOriginal('img_url'), "media/levels/{$levelRef}", "{$field}.img"),
             'nodes' => $nodes,
         ];
@@ -444,11 +429,6 @@ class CaseExportService
     private function levelRef(int $id): string
     {
         return "lvl_{$id}";
-    }
-
-    private function requestRef(int $id): string
-    {
-        return "req_{$id}";
     }
 
     private function choiceRef(int $id): string
