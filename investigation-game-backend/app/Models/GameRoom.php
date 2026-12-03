@@ -36,9 +36,6 @@ class GameRoom extends Model
     public function gameCase(): BelongsTo { return $this->belongsTo(GameCase::class, 'case_id'); }
     public function host(): BelongsTo { return $this->belongsTo(User::class, 'host_user_id'); }
     public function users(): HasMany { return $this->hasMany(RoomUser::class, 'room_id'); }
-    public function votes(): HasMany { return $this->hasMany(RoomVote::class, 'room_id'); }
-    public function encounterGroups(): HasMany { return $this->hasMany(EncounterGroup::class, 'room_id'); }
-    public function questionResolutions(): HasMany { return $this->hasMany(RoomQuestionResolution::class, 'room_id'); }
 
     public function inspections(): HasMany {
         return $this->hasMany(RoomInspection::class, 'room_id');
@@ -49,7 +46,6 @@ class GameRoom extends Model
 
     public function unlockedEvidences() { return $this->belongsToMany(Evidence::class, 'room_evidences', 'room_id', 'evidence_id')->withTimestamps(); }
     public function unlockedLevels() { return $this->belongsToMany(Level::class, 'room_unlocked_levels', 'room_id', 'level_id')->withTimestamps(); }
-    public function completedLevels() { return $this->belongsToMany(Level::class, 'room_completed_levels', 'room_id', 'level_id')->withTimestamps(); }
     public function completedRequests() { return $this->belongsToMany(InvestigationRequest::class, 'room_investigation_requests', 'room_id', 'request_id')->withTimestamps(); }
 
     public function characters(): BelongsToMany {

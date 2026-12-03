@@ -26,11 +26,6 @@ class LevelTransitioned implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
-        // 1 query to gather the newly updated completed levels state
-        $caseId = $this->room->case_id;
-        $completedLevels = $this->room->completedLevels()
-            ->whereHas('zone', fn ($zone) => $zone->where('case_id', $caseId))->get();
-
         return [
             'room_id' => $this->room->id,
             'status' => $this->room->status->value,
@@ -38,10 +33,8 @@ class LevelTransitioned implements ShouldBroadcastNow
             'stats' => $this->stats,
             // The precise state patch to synchronize TanStack's cache
             'room_patch' => [
-                'active_encounter_groups' => $this->room->encounterGroups()->where('status', 'active')
-                    ->whereHas('level.zone', fn ($zone) => $zone->where('case_id', $caseId))->with('members')->get(),
                 'status' => $this->room->status->value,
-                'completed_levels' => $completedLevels->toArray(),
+                'completed_levels' => [],
             ]
         ];
     }

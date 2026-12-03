@@ -125,7 +125,7 @@ class AdminQuestionController extends Controller
     /**
      * Reconcile a question's choices by id: update rows that still exist, create
      * new ones, and delete the ones that were removed. Choice ids are preserved
-     * so `requirements.required_choices` references never dangle.
+     * so saved inspections and location point references stay valid.
      *
      * @param  array<int, array<string, mixed>>  $choices
      */
@@ -138,20 +138,16 @@ class AdminQuestionController extends Controller
             $id = isset($choiceData['id']) ? (int) $choiceData['id'] : null;
             $outcomes = $choiceData['outcomes'] ?? [];
             $requirements = $choiceData['requirements'] ?? [];
-            foreach (['next_question_id', 'trust_loss'] as $field) {
-                if (isset($outcomes[$field])) {
-                    $outcomes[$field] = (int) $outcomes[$field];
-                }
+            if (isset($outcomes['next_question_id'])) {
+                $outcomes['next_question_id'] = (int) $outcomes['next_question_id'];
             }
             foreach (['unlock_evidence', 'unlock_levels', 'unlock_location_points'] as $field) {
                 if (isset($outcomes[$field])) {
                     $outcomes[$field] = array_map(intval(...), $outcomes[$field]);
                 }
             }
-            foreach (['required_evidence', 'required_choices'] as $field) {
-                if (isset($requirements[$field])) {
-                    $requirements[$field] = array_map(intval(...), $requirements[$field]);
-                }
+            if (isset($requirements['required_evidence'])) {
+                $requirements['required_evidence'] = array_map(intval(...), $requirements['required_evidence']);
             }
             foreach ($outcomes['character_updates'] ?? [] as $index => $update) {
                 $update['id'] = (int) $update['id'];

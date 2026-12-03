@@ -12,9 +12,7 @@ use App\Models\GameRoom;
 use App\Models\Level;
 use App\Models\Question;
 use App\Models\RoomInspection;
-use App\Models\RoomVote;
 use App\Models\User;
-use App\Models\EncounterGroupMember;
 use App\Events\ItemsUnlocked;
 use App\Events\LocationInspected;
 use App\Support\Concerns\BroadcastsAfterCommit;
@@ -28,16 +26,14 @@ class LocationInspectionService
     public function inspect(GameRoom $room, int $choiceId, User $user): Result
     {
         return DB::transaction(function () use ($room, $choiceId, $user): Result {
-            $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            // Match authoring's case-before-room lock order.
             GameCase::query()->whereKey($room->case_id)->sharedLock()->firstOrFail();
+            $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
             if ($room->status !== RoomStatus::Active) {
                 return Result::failure('This investigation has already concluded.');
             }
             if (!$room->isParticipant((int) $user->id)) {
                 return Result::failure('You are not a participant in this room.');
-            }
-            if (EncounterGroupMember::query()->where('user_id', $user->id)->whereNull('left_at')->exists()) {
-                return Result::failure('Finish your active interrogation before inspecting a location.');
             }
             $choice = Choice::query()->with('question.level.zone')->find($choiceId);
             $level = $choice?->question?->level;
@@ -58,13 +54,6 @@ class LocationInspectionService
             if (! empty($requirements['required_evidence'])
                 && array_diff($requirements['required_evidence'], $room->getPossessedEvidenceIds())) {
                 return Result::failure('You do not possess the evidence required to inspect this point.');
-            }
-            if (!empty($requirements['required_choices'])) {
-                $priorChoiceIds = RoomVote::query()->where('room_id', $room->id)->where('user_id', $user->id)
-                    ->whereIn('choice_id', $requirements['required_choices'])->pluck('choice_id')->all();
-                if (array_diff($requirements['required_choices'], $priorChoiceIds)) {
-                    return Result::failure('Prerequisite choice was not selected in earlier questioning.');
-                }
             }
             $targetedPointIds = Choice::query()->whereHas('question.level.zone', fn ($query) => $query->where('case_id', $room->case_id))
                 ->get(['id', 'outcomes'])->flatMap(fn (Choice $authorChoice) => $authorChoice->outcomes['unlock_location_points'] ?? [])->map(fn ($id) => (int) $id)->unique();

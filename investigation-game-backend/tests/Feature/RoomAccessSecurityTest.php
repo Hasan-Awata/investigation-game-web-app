@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\GameCase;
 use App\Models\User;
-use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
 use App\Support\RoomBroadcastChannels;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -141,20 +140,16 @@ class RoomAccessSecurityTest extends TestCase
         $host = User::factory()->create(['is_admin' => true]);
         $member = User::factory()->create();
         $case = $this->createCase('Roster investigation');
-        $zone = $case->zones()->create(['title' => 'District', 'order_index' => 1]);
-        $level = $zone->levels()->create(['title' => 'Interview', 'details' => 'Brief', 'order_index' => 1, 'is_initial' => true]);
-        $level->questions()->create(['text' => 'Current question', 'order_index' => 1]);
         $service = app(GameRoomService::class);
         $room = $service->createRoom($case, $host)->value;
         $service->joinRoom($room->invite_code, $member);
-        $this->assertTrue(app(EncounterGroupService::class)->start($room, $level, $host)->isSuccess);
         $token = $member->createToken('test-room');
         $membership = $room->users()->where('user_id', $member->id)->firstOrFail();
 
         $response = $this->withToken($token->plainTextToken)->getJson("/api/rooms/{$room->id}")
             ->assertOk()->assertJsonPath('room.host.username', $host->username)
             ->assertJsonPath('room.realtime_channel', RoomBroadcastChannels::name($room->id, $membership->id, $token->accessToken->id));
-        foreach (['room.host', 'room.users.0.user', 'room.users.1.user', 'room.encounter_groups.0.members.0.user'] as $path) {
+        foreach (['room.host', 'room.users.0.user', 'room.users.1.user'] as $path) {
             $response->assertJsonStructure(['id', 'name'], $response->json($path))
                 ->assertJsonMissingPath("{$path}.email")
                 ->assertJsonMissingPath("{$path}.email_verified_at")
@@ -197,6 +192,10 @@ class RoomAccessSecurityTest extends TestCase
         $view = 'room.game_case.zones.0.levels';
 
         $this->actingAs($host)->getJson("/api/rooms/{$room->id}")->assertOk()
+            ->assertJsonPath('room.completed_levels', [])
+            ->assertJsonPath('room.votes', [])
+            ->assertJsonPath('room.encounter_groups', [])
+            ->assertJsonPath('room.question_resolutions', [])
             ->assertJsonPath("{$view}.0.questions.0.choices.0.id", $rootPoint->id)
             ->assertJsonPath("{$view}.0.questions.0.choices.0.next_question_id", null)
             ->assertJsonMissingPath("{$view}.0.questions.0.choices.0.outcomes")
@@ -211,29 +210,10 @@ class RoomAccessSecurityTest extends TestCase
         $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $rootPoint->id])->assertOk();
         $this->getJson("/api/rooms/{$room->id}")->assertOk()
             ->assertJsonCount(2, "{$view}.0.questions.0.choices")
+            ->assertJsonPath("{$view}.0.questions.0.choices.1.next_question_id", $followUp->id)
             ->assertJsonPath("{$view}.0.questions.1.id", $followUp->id)
             ->assertJsonPath("{$view}.1.title", $hiddenLevel->title)
             ->assertJsonPath('room.available_location_point_ids', [$hiddenPoint->id, $rootPoint->id, $followUpPoint->id, $remoteUnlock->id]);
-    }
-
-    public function test_snapshot_releases_only_reached_interrogation_questions(): void
-    {
-        $host = User::factory()->create();
-        $case = $this->createCase('Interrogation investigation');
-        $level = $case->zones()->create(['title' => 'District', 'order_index' => 1])->levels()
-            ->create(['title' => 'Interview', 'details' => 'Brief', 'order_index' => 1, 'is_initial' => true]);
-        $first = $level->questions()->create(['text' => 'Opening question', 'order_index' => 1]);
-        $followUp = $level->questions()->create(['text' => 'Unrevealed question', 'order_index' => 2]);
-        $first->choices()->create(['text' => 'Opening answer', 'outcomes' => ['next_question_id' => $followUp->id]]);
-        $room = app(GameRoomService::class)->createRoom($case, $host)->value;
-        $view = 'room.game_case.zones.0.levels.0.questions';
-
-        $this->actingAs($host)->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonCount(0, $view);
-        $this->postJson("/api/rooms/{$room->id}/levels/{$level->id}/start")->assertCreated();
-        $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonCount(1, $view)
-            ->assertJsonPath("{$view}.0.id", $first->id)
-            ->assertJsonPath("{$view}.0.choices.0.next_question_id", null)
-            ->assertJsonMissingPath("{$view}.0.choices.0.outcomes");
     }
 
     public function test_snapshot_and_unlock_lookups_keep_stale_pivots_scoped_to_the_case(): void
@@ -246,7 +226,6 @@ class RoomAccessSecurityTest extends TestCase
         $evidence = $otherCase->evidences()->create(['title' => 'Foreign evidence', 'evidence_type' => 'document']);
 
         $room->unlockedLevels()->attach($level->id);
-        $room->completedLevels()->attach($level->id);
         $room->unlockedEvidences()->attach($evidence->id);
 
         $this->assertFalse($room->isLevelUnlocked($level->id));

@@ -78,12 +78,12 @@ The pre-change audit ran 52 focused Laravel tests with 638 assertions and 74 foc
 | Sprint | Status | Exit evidence |
 | --- | --- | --- |
 | 1 · Verdict gate | Complete | The API and UI block an empty released board and allow an empty Guilty list after discovery. Request replay and the no-foul-play outcome passed. |
-| 2 · Screens | Incomplete | Frontend changes and isolated API smoke passed automated verification. The browser could not reach the disposable preview, so rendered acceptance checks are pending. |
-| 3A · Backend runtime and authoring | Pending | Runtime, routes, and default updated. Focused backend and Sprint 2 frontend compatibility checks pass. Bundle and contract fixture work is recorded for 3B. |
-| 3B · Contracts and fixtures | Pending | Retired fields are gone from both ends of the wire. Bundles and fixtures are aligned, and full suites pass. |
+| 2 · Screens | Complete | Frontend changes are committed in `39bf56d`. Automated verification and isolated API smoke passed. The user accepted the remaining rendered browser checks on 2026-12-03. |
+| 3A · Backend runtime and authoring | Complete | Location-only runtime and authoring, forward schema default, focused backend suites, route audit, Sprint 2 compatibility, and MariaDB lock checks passed. The remaining bundle, playability, and wire fixture failures are listed below for 3B. |
+| 3B · Contracts and fixtures | Blocked | Sprint 3A is complete in the handoff but still uncommitted. Sprint 3B implementation and acceptance checks are pending. |
 | 4 · Schema and verification | Pending | Fresh and upgraded schemas, orphan-column audit, suite results, benchmark comparison, browser smoke test, and reference audit recorded. |
 
-**Next session** Resume Sprint 2 browser verification with a reachable disposable Vite and Laravel preview. Start with `npm run dev` in the frontend and a location-only case that has linked areas, an undiscovered lead, and a request-gated lead. Finish the rendered checks before marking Sprint 2 complete.
+**Next session** After the user reviews and commits Sprint 3A separately, verify the commit with `git log -1 --oneline` and `git status --short --branch`. Begin Sprint 3B with the compatibility arrays in `GameRoomController.php` and `LevelTransitioned.php` and the matching decoders in `roomContract.ts`. Use the fixture failures below for the bundle and contract work.
 
 ### Session log
 
@@ -106,3 +106,49 @@ The pre-change audit ran 52 focused Laravel tests with 638 assertions and 74 foc
 - The temporary Laravel integration command `php artisan test .sprint2-smoke/Sprint2SmokeTest.php` passed 1 test with 18 assertions using in-memory SQLite, a synchronous queue, and fake media storage. It created a location through the admin API, created and linked two areas, checked the hidden and request-gated leads and the four retained room keys in the room snapshot, and verified a successful inspection released the linked area.
 - Earlier automated runs caught optional presentation-type values and incomplete test fixture fields in TypeScript, an unused import and temporary-preview lint violations, and a missing `store_locally` field in the API smoke fixture. The default sandbox could not open PHPUnit's bootstrap path. The corrected checks passed and the API smoke ran with the approved sandbox escalation.
 - Browser verification remains pending. The disposable Vite and Laravel listeners started on loopback ports 4179 and 8189, but the in-app browser returned `net::ERR_CONNECTION_TIMED_OUT` and local HTTP probes returned curl errors 7 and 28. Map navigation and focus in the browser, English and Arabic rendering at narrow widths, and rendered comparison of the shared card states remain unverified. Stopped the temporary servers and removed the preview, credentials, test fixture, and disposable database and storage.
+
+#### 2026-12-03 · Sprint 3A prerequisite check
+
+- Base and graph commit `39bf56dd3609979841150595bc6f027ca8be268e`. `git status --short --branch` showed a clean `codex/character-authoring-sprint-1` branch ahead of origin by two commits. `git status --short`, `git diff --stat`, and `git diff --cached --stat` returned no entries at the start. `git show --stat --format=fuller HEAD` confirmed that Sprint 2's implementation and handoff are committed.
+- Sprint 2 remains the first incomplete sprint because its rendered acceptance checks are pending. The current request is limited to Sprint 3A, which depends on completed Sprint 2 acceptance. Sprint 3A implementation and automated checks did not run. `PLANS.md` is the only file changed and is left uncommitted.
+- The prerequisite is to finish the Sprint 2 rendered checks using the disposable frontend and backend preview described above. Start with `npm run dev` in `investigation-game-frontend` once work on Sprint 2 is authorized.
+
+#### 2026-12-03 · Sprint 3A complete
+
+- Base and graph commit `39bf56dd3609979841150595bc6f027ca8be268e`. `git status --short` showed only the earlier prerequisite note in this plan at the start. The user instructed us to consider Sprint 2's rendered checks completed. Sprint 2's implementation was already committed. No additional Sprint 2 browser checks were run.
+- Deleted `EncounterGroupService.php`, `EncounterGroup.php`, `EncounterGroupMember.php`, `RoomQuestionResolution.php`, `RoomVote.php`, `VoteController.php`, `EncounterGroupUpdated.php`, `VoteLockedIn.php`, `FinalizeEncounterQuestion.php`, and `ReleaseConcludedEncounters.php`. Removed their route and limiter registrations from `routes/api.php` and `AppServiceProvider.php`.
+- Updated `GameRoomController.php`, `GameRoom.php`, `GameRoomService.php`, `AssessmentService.php`, and `LevelTransitioned.php`. The room snapshot returns four empty compatibility arrays and the terminal event returns an empty `room_patch.completed_levels`. None require retired relations. Inspection, unlock, request, and terminal deliveries remain post-commit.
+- Updated `LocationInspectionService.php`, `QuestionAuthoring.php`, `ActiveInvestigationAuthoring.php`, `AdminQuestionController.php`, `QuestionRequestTrait.php`, `LevelPresentationType.php`, and `CaseManifestValidator.php`. Location inspection takes the shared case lock before the exclusive room lock, matching the authoring order. Admin and bundle validation reject retired input. The migration `2026_12_03_000001_default_levels_to_location.php` changes the default. The case and media pipelines still use their existing storage paths and link fields.
+- Removed `EncounterGroupLifecycleTest.php` and `EncounterQueueDeliveryTest.php`. Replaced `ConcludedEncounterTest.php` with `VerdictReplayTest.php`. Updated `AdminIndexTest.php`, `AdminQuestionUpdateTest.php`, `CatalogPaginationTest.php`, `ConcludedRoomIntegrityTest.php`, `RoomAccessSecurityTest.php`, `RoomParticipantRemovalTest.php`, `RoomRestartTest.php`, `SoloContinuityTest.php`, and `TerminalSnapshotRecoveryTest.php`. Adapted `scripts/benchmark-backend.php`, `scripts/operations-status.php`, `tests/Operations/fixture.php`, and `tests/Operations/RecoveryTest.php` to remove retired runtime calls and retain queue health and restore coverage.
+
+##### Automated checks
+
+- Backend `php artisan test --filter 'GameplaySecurityTest|ConcludedRoomIntegrityTest|AdminQuestionUpdateTest|RoomAccessSecurityTest|RoomRestartTest|RoomParticipantRemovalTest|SoloContinuityTest|TerminalSnapshotRecoveryTest'` exited 0 with 57 tests and 729 assertions. `php artisan test --filter 'VerdictReplayTest|InvestigationRequestSubmissionTest'` exited 0 with 33 tests and 231 assertions. `php artisan test tests/Operations/RecoveryTest.php` exited 0 with 1 test and 18 assertions.
+- Backend `php artisan route:list --path=api/rooms` exited 0 and showed 10 routes. The level start, encounter join, and vote routes were absent. Inspection, procedural requests, verdicts, and invite-based room join were present.
+- Backend `php .sprint3a-check/smoke.php` exited 0 with 49 checks in SQLite. An isolated HTTP-kernel flow verified bundle rejection for the removed level type, empty `required_choice_refs`, and zero choice-level `trust_loss` before persistence. A location bundle correctly resolved its linked area index. The gameplay flow verified locked content, linked inspections, duplicate inspections and requests, and solved and failed terminal snapshots and post-commit events.
+- Frontend `npm test -- sprint3aCompatibility roomContract CampaignTab LocationPhase` exited 0 with 52 tests across four files. The temporary smoke used the actual Laravel response bodies with the Sprint 2 API client and campaign components in jsdom. It opened the location from the map, exercised a request gate, loaded the newly released area, restored map focus, and decoded actual solved, failed, inspection, unlock, request, and trust events.
+- Backend `php .sprint3a-check/race.php` exited 0 using a disposable MariaDB 10.4.32 database on loopback. With authoring first, deletion returned HTTP 200 and the waiting inspection returned 403 with no inspection row. With inspection first, the waiting authoring request returned 422 and one inspection row remained. InnoDB deadlock and lock-timeout counters stayed at zero. Each waiting actor completed one case-lock query. This exercised local InnoDB row locks.
+- Backend `php scripts/benchmark-backend.php` exited 0. The fresh fixture returned 7,457 bytes in 21 snapshot queries. The eight-player fixture with 30 linked inspections returned 178,930 bytes in 21 snapshot queries. One inspection used 19 queries. These location measurements have a different fixture from the old group baseline.
+- `php -l` exited 0 for all 29 changed or new PHP files. `git -c core.safecrlf=false diff --check` exited 0. The default sandbox could not open PHPUnit's bootstrap, so the final Laravel suite and operations commands ran with approved escalation. The isolated MariaDB instance, temporary tests, database, queue, and media directories were removed. All Sprint 3A changes are uncommitted.
+- Preliminary runs caught a verdict comparison against an unrefreshed fixture, a missing nonzero exit in the failed-job report, and temporary compatibility fixtures missing an explicit hidden-level flag and simulated frontend session. The first MariaDB check used an unavailable status counter. The final reruns used refreshed state, the restored failed-job exit, corrected fixtures, and MariaDB's InnoDB metrics.
+
+##### Full backend suite and Sprint 3B fixture handoff
+
+`php artisan test --log-junit .sprint3a-check/full.xml` exited 2 with 463 passed, 19 failed, 2 skipped, and 4,027 assertions. The 19 failures were confined to the bundle, playability, and wire fixtures below. The unrelated environment skips were `MediaOwnershipTest::test_symlink_escape_cannot_authorize_reads_or_deletes` and `PaymentMySqlRaceTest::test_checkout_settlement_and_refund_races_across_independent_mysql_connections`.
+
+- `CaseBundleRoundTripTest::test_full_bundle_import_export_reimport_round_trips`
+- `CaseExportTest::test_export_includes_all_media_and_resolvable_refs`
+- `CaseExportTest::test_missing_local_media_reports_all_affected_fields_and_removes_the_archive`
+- `CaseImportValidationTest::test_interrogation_cycles_are_rejected_but_location_navigation_remains_revisitable`, datasets `self` and `return branch`
+- `CaseImportValidationTest::test_malformed_fields_are_rejected_before_persistence`, datasets `zones.0.levels.0.nodes.0.choices.0.outcomes.trust_loss`, `zones.0.levels.0.nodes.0.choices.0.requirements.required_choice_refs.0`, `invalid trust loss -1`, `invalid trust loss 101`, `invalid trust loss 2.5`, `invalid trust loss "5"`, `invalid trust loss true`, `invalid trust loss null`, and `positive trust loss on a location choice`
+- `CaseImportValidationTest::test_unresolved_choice_requirement_reference_returns_422`
+- `CasePlayabilityTest::test_an_imported_case_can_be_solved_through_its_walkthrough`
+- `PlayerContractTest::test_location_and_encounter_broadcast_only_final_visible_character_changes`
+- `PlayerContractTest::test_player_http_and_event_payloads_match_the_frontend_fixture`
+- `PlayerContractTest::test_admin_multipart_authoring_round_trips_through_the_frontend_fixture`
+
+#### 2026-12-03 · Sprint 3B prerequisite check
+
+- Sprint 3B was authorized. `git rev-parse HEAD` and `graphify-out/graph.json` both identified `39bf56dd3609979841150595bc6f027ca8be268e`, the Sprint 2 commit. `git log -5 --oneline` confirmed Sprint 2 is still at HEAD. `git status --short --branch` showed `codex/character-authoring-sprint-1` ahead of its upstream by two commits, with the Sprint 3A backend runtime, authoring, tests, and handoff still in the working tree. `git status --porcelain=v1` also showed the new location-default migration and `VerdictReplayTest.php` as untracked. `git diff --cached --stat` returned no entries.
+- Sprint 3B requires a separate Sprint 3A commit by the user. This session updated only the handoff table and Session Log in `Plans.md`. Sprint 3B implementation, `php artisan test`, `npm test`, `npm run lint`, and `npm run build` are pending. Sprint 4 remains pending.
+- After the Sprint 3A commit, start with the room snapshot and terminal event compatibility fields and their frontend decoders. The Sprint 3A fixture handoff above records the known backend failures to address in Sprint 3B.

@@ -4,15 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Jobs\FinalizeEncounterQuestion;
 use App\Models\GameCase;
 use App\Models\User;
-use App\Models\Zone;
 use App\Services\AssessmentService;
-use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -37,11 +33,9 @@ final class TerminalSnapshotRecoveryTest extends TestCase
             'case_id' => $case->id, 'user_id' => $viewer->id, 'status' => 'solved_perfect',
             'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
-        if ($status === 'solved') {
-            $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
-            $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location']);
-            $zone->characters()->create(['case_id' => $case->id, 'name' => 'Witness', 'statement' => 'I found a note.']);
-        }
+        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
+        $zone->levels()->create(['title' => 'Station', 'details' => '', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location']);
+        $zone->characters()->create(['case_id' => $case->id, 'name' => 'Witness', 'statement' => 'I found a note.']);
         $rooms = app(GameRoomService::class);
         $room = $rooms->createRoom($case, $host)->value;
         $rooms->joinRoom($room->invite_code, $viewer);
@@ -49,20 +43,8 @@ final class TerminalSnapshotRecoveryTest extends TestCase
         $this->withToken($token)->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonPath('room.final_stats', null);
 
         if ($status === 'failed') {
-            $zone = Zone::create(['case_id' => $case->id, 'title' => 'Interview', 'order_index' => 1]);
-            $level = $zone->levels()->create(['title' => 'Interview', 'details' => 'Synthetic', 'order_index' => 1, 'presentation_type' => 'interrogation']);
-            $question = $level->questions()->create(['text' => 'Question', 'order_index' => 1]);
-            $choice = $question->choices()->create(['text' => 'Lose all trust', 'outcomes' => ['trust_loss' => 100]]);
-            $room->unlockedLevels()->attach($level->id);
-            $encounters = app(EncounterGroupService::class);
-            $group = $encounters->start($room, $level, $viewer)->value;
-            $this->assertTrue($encounters->vote($room, $question, $choice->id, $viewer)->isSuccess);
-            $deadline = $group->fresh()->finalizes_at->toISOString();
-            $this->travel(6)->seconds();
-            $this->assertSame(0, Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 1]));
-            (new FinalizeEncounterQuestion($group->id, $question->id, $deadline))->handle($encounters);
-            $this->assertSame(1, $room->questionResolutions()->count());
-            $this->assertSame(0, $group->members()->whereNull('left_at')->count());
+            $room->update(['management_trust' => 25]);
+            $this->assertTrue(app(AssessmentService::class)->evaluateFinalVerdict($room, [$zone->characters()->sole()->id])->isSuccess);
         } else {
             $this->assertTrue(app(AssessmentService::class)->evaluateFinalVerdict($room, [])->isSuccess);
         }

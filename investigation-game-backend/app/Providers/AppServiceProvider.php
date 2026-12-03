@@ -45,7 +45,6 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by('user:'.$request->user()->id),
             Limit::perMinute(120)->by('ip:'.$identifier((string) $request->ip())),
         ]);
-        RateLimiter::for('room-vote', static fn (Request $request) => Limit::perMinute(60)->by($request->user()->id));
         RateLimiter::for('admin-verification', static fn (Request $request): array => [
             Limit::perMinute(5)->by('user:'.$request->user()->id),
             Limit::perMinute(20)->by('ip:'.$identifier((string) $request->ip())),

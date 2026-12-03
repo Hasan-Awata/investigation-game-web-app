@@ -173,7 +173,7 @@ class CaseManifestValidator
             'zones.*.levels.*.details' => ['required', 'string'],
             'zones.*.levels.*.order_index' => ['required', 'integer', 'min:1'],
             'zones.*.levels.*.is_initial' => ['nullable', 'boolean'],
-            'zones.*.levels.*.presentation_type' => ['required', Rule::in(['interrogation', 'location'])],
+            'zones.*.levels.*.presentation_type' => ['required', Rule::in(['location'])],
             'zones.*.levels.*.required_request_ref' => ['nullable', 'string'],
             'zones.*.levels.*.img' => ['nullable', 'string'],
             'zones.*.levels.*.nodes' => ['nullable', 'array', 'list'],
@@ -186,9 +186,8 @@ class CaseManifestValidator
             'zones.*.levels.*.nodes.*.choices.*' => ['array'],
             'zones.*.levels.*.nodes.*.choices.*.ref_id' => ['nullable', 'string'],
             'zones.*.levels.*.nodes.*.choices.*.text' => ['required', 'string', 'max:255'],
-            'zones.*.levels.*.nodes.*.choices.*.outcomes' => ['nullable', 'array:feedback,trust_loss,next_question_index,unlock_evidence_refs,unlock_levels_refs,unlock_location_point_refs,character_updates'],
+            'zones.*.levels.*.nodes.*.choices.*.outcomes' => ['nullable', 'array:feedback,next_question_index,unlock_evidence_refs,unlock_levels_refs,unlock_location_point_refs,character_updates'],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.feedback' => ['nullable', 'string'],
-            'zones.*.levels.*.nodes.*.choices.*.outcomes.trust_loss' => ['sometimes', 'integer:strict', 'between:0,100'],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.next_question_index' => ['nullable', 'integer:strict', 'min:0'],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.unlock_evidence_refs' => ['nullable', 'array', 'list'],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.unlock_evidence_refs.*' => ['required', 'string'],
@@ -208,8 +207,7 @@ class CaseManifestValidator
             'zones.*.levels.*.nodes.*.choices.*.requirements' => ['nullable', 'array'],
             'zones.*.levels.*.nodes.*.choices.*.requirements.required_evidence_refs' => ['nullable', 'array', 'list'],
             'zones.*.levels.*.nodes.*.choices.*.requirements.required_evidence_refs.*' => ['required', 'string'],
-            'zones.*.levels.*.nodes.*.choices.*.requirements.required_choice_refs' => ['nullable', 'array', 'list'],
-            'zones.*.levels.*.nodes.*.choices.*.requirements.required_choice_refs.*' => ['required', 'string'],
+            'zones.*.levels.*.nodes.*.choices.*.requirements.required_choice_refs' => ['missing'],
         ];
     }
 

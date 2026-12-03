@@ -28,7 +28,7 @@ final class ActiveInvestigationAuthoring
     /**
      * @param  iterable<Choice>  $choices
      * @param  callable(Choice): ?Level  $levelFor
-     * @return array<int, array<string, array{choice: ?int, question: ?int, level: int, location: bool}>>
+     * @return array<int, array<string, array{choice: ?int, level: int}>>
      */
     public function revealSources(iterable $choices, callable $levelFor): array
     {
@@ -36,13 +36,12 @@ final class ActiveInvestigationAuthoring
         foreach ($choices as $index => $choice) {
             $level = $levelFor($choice);
             foreach ($choice->outcomes['character_updates'] ?? [] as $update) {
-                if (! $level || ! RoomCharacterOutcomes::isReveal($update)) {
+                if ($level?->presentation_type !== LevelPresentationType::Location || ! RoomCharacterOutcomes::isReveal($update)) {
                     continue;
                 }
-                $location = $level->presentation_type === LevelPresentationType::Location;
-                $key = implode(':', [$choice->id ?? "new-$index", $choice->question_id, $level->id, (int) $location]);
+                $key = implode(':', [$choice->id ?? "new-$index", $choice->question_id, $level->id]);
                 $sources[(int) $update['id']][$key] = [
-                    'choice' => $choice->id, 'question' => $choice->question_id, 'level' => $level->id, 'location' => $location,
+                    'choice' => $choice->id, 'level' => $level->id,
                 ];
             }
         }
@@ -66,32 +65,20 @@ final class ActiveInvestigationAuthoring
         }
 
         $roomIds = $pending->pluck('room_id')->unique();
-        $choiceIds = $questionIds = $levelIds = [];
+        $choiceIds = [];
         foreach (array_keys($affected) as $id) {
             foreach ($before[$id] + ($after[$id] ?? []) as $source) {
-                if ($source['location']) {
+                if ($source['choice'] !== null) {
                     $choiceIds[] = $source['choice'];
-                } else {
-                    $questionIds[] = $source['question'];
-                    $levelIds[] = $source['level'];
                 }
             }
         }
-        $inspected = $this->consumed('room_inspections', 'choice_id', $roomIds, $choiceIds);
-        $resolutions = DB::table('room_question_resolutions')->whereIntegerInRaw('room_id', $roomIds)
-            ->whereIntegerInRaw('question_id', array_unique(array_filter($questionIds)))
-            ->get(['room_id', 'level_id', 'question_id']);
-        $resolved = $resolutions->groupBy('room_id')->map(
-            fn ($rows) => $rows->keyBy(fn ($row) => "$row->level_id:$row->question_id")->all(),
-        )->all();
-        $completed = $this->consumed('room_completed_levels', 'level_id', $roomIds, $levelIds);
+        $inspected = DB::table('room_inspections')->whereIntegerInRaw('room_id', $roomIds)
+            ->whereIntegerInRaw('choice_id', array_unique($choiceIds))->get(['room_id', 'choice_id'])
+            ->groupBy('room_id')->map(fn ($rows) => $rows->pluck('choice_id')->flip()->all())->all();
 
         foreach ($pending as $pivot) {
-            $room = $pivot->room_id;
-            $available = fn (array $source) => $source['location']
-                ? ! isset($inspected[$room][$source['choice']])
-                : ! isset($resolved[$room][$source['level'].':'.$source['question']])
-                    && ! isset($completed[$room][$source['level']]);
+            $available = fn (array $source) => ! isset($inspected[$pivot->room_id][$source['choice']]);
             $id = $pivot->character_id;
             if (array_filter($before[$id], $available) !== [] && array_filter($after[$id] ?? [], $available) === []) {
                 throw ValidationException::withMessages([$field => 'Keep a usable way to reveal the culprit in active investigations.']);
@@ -123,12 +110,5 @@ final class ActiveInvestigationAuthoring
         if ($withdrawsCharacter) {
             throw ValidationException::withMessages([$field => 'Keep a discovered level in this zone for active investigations.']);
         }
-    }
-
-    private function consumed(string $table, string $column, Collection $roomIds, array $ids): array
-    {
-        return DB::table($table)->whereIntegerInRaw('room_id', $roomIds)
-            ->whereIntegerInRaw($column, array_unique(array_filter($ids)))->get(['room_id', $column])
-            ->groupBy('room_id')->map(fn ($rows) => $rows->pluck($column)->flip()->all())->all();
     }
 }

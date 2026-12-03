@@ -9,8 +9,6 @@ use App\Models\Evidence;
 use App\Models\Level;
 use App\Models\RoomUser;
 use App\Models\User;
-use App\Models\EncounterGroupMember;
-use App\Models\EncounterGroup;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Enums\RoomStatus;
@@ -120,10 +118,6 @@ class GameRoomService
             }
             $player = User::query()->whereKey($player->id)->lockForUpdate()->firstOrFail();
             $this->requireOwnership($gameCase, $player);
-            if (EncounterGroupMember::query()->where('user_id', $player->id)->whereNull('left_at')
-                ->whereHas('group', fn ($query) => $query->where('room_id', '!=', $source->id))->exists()) {
-                return Result::failure('Leave your encounter in the other investigation before restarting this one.');
-            }
 
             // Explicit departure abandons an empty room without recording a verdict or XP penalty.
             // In shared rooms it releases only this player and preserves the remaining investigation.
@@ -245,7 +239,7 @@ class GameRoomService
                 return Result::success(['message' => 'Session preserved for resumption.']);
             }
 
-            $this->removeMembership($room, $roomUser);
+            $roomUser->delete();
             $this->broadcastAfterCommit(new RoomParticipantRemoved($room->id, $roomUser->id, $roomUser->user_id));
 
             // 2. Handle Host Migration
@@ -289,45 +283,11 @@ class GameRoomService
                 'room_id' => $room->id,
                 'user_id' => $member->user_id,
             ]);
-            $this->removeMembership($room, $member);
+            $member->delete();
             $this->broadcastAfterCommit(new RoomParticipantRemoved($room->id, $member->id, $member->user_id));
 
             return true;
         }, 3);
-    }
-
-    private function removeMembership(GameRoom $room, RoomUser $roomUser): void
-    {
-        $roomUser->delete();
-
-        $membership = EncounterGroupMember::query()
-            ->where('user_id', $roomUser->user_id)
-            ->whereHas('group', fn ($query) => $query->where('room_id', $room->id))
-            ->whereNull('left_at')
-            ->lockForUpdate()
-            ->first();
-        if ($membership) {
-            $membership->update(['left_at' => now(), 'active_user_id' => null]);
-            $group = EncounterGroup::query()->whereKey($membership->encounter_group_id)->lockForUpdate()->first();
-            if ($group) {
-                DB::table('encounter_question_voters')
-                    ->where('encounter_group_id', $group->id)
-                    ->where('question_id', $group->current_question_id)
-                    ->where('user_id', $roomUser->user_id)
-                    ->whereNull('left_at')
-                    ->update(['left_at' => now(), 'updated_at' => now()]);
-                \App\Models\RoomVote::query()
-                    ->where('encounter_group_id', $group->id)
-                    ->where('question_id', $group->current_question_id)
-                    ->where('user_id', $roomUser->user_id)
-                    ->delete();
-                $group->update(['finalizes_at' => null]);
-                if (!$group->members()->whereNull('left_at')->exists()) {
-                    $group->update(['status' => 'abandoned', 'active_room_id' => null, 'active_level_id' => null, 'abandoned_at' => now()]);
-                }
-                app(EncounterGroupService::class)->membershipDeparted($group);
-            }
-        }
     }
 
     /**

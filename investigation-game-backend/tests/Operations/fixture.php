@@ -13,8 +13,9 @@ use App\Models\GameRoom;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\GameRoomService;
-use App\Services\EncounterGroupService;
+use App\Services\LocationInspectionService;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 $mode = $argv[1];
@@ -23,40 +24,34 @@ if ($mode === 'init') {
     $player = User::factory()->create(['username' => 'ops_player', 'email' => 'ops@example.test']);
     $case = GameCase::create(['title' => 'Operations fixture', 'story' => 'Synthetic', 'is_published' => true, 'XP_on_solve' => 10]);
     $zone = Zone::create(['case_id' => $case->id, 'title' => 'Zone', 'order_index' => 1]);
-    $level = $zone->levels()->create(['title' => 'Interview', 'details' => 'Synthetic', 'is_initial' => true, 'order_index' => 1, 'presentation_type' => 'interrogation']);
+    $level = $zone->levels()->create(['title' => 'Warehouse', 'details' => 'Synthetic', 'is_initial' => true, 'order_index' => 1, 'presentation_type' => 'location']);
     $first = $level->questions()->create(['text' => 'First', 'order_index' => 1]);
     $next = $level->questions()->create(['text' => 'Next', 'order_index' => 2]);
     $first->choices()->create(['text' => 'Continue', 'outcomes' => ['next_question_id' => $next->id]]);
     $next->choices()->create(['text' => 'Finish', 'outcomes' => []]);
     $room = app(GameRoomService::class)->createRoom($case, $player)->value;
-    app(EncounterGroupService::class)->start($room, $level, $player);
     mkdir(public_path('assets/cases'), 0770, true);
     file_put_contents(public_path('assets/cases/proof.txt'), 'synthetic evidence');
     $evidence = \App\Models\Evidence::create(['case_id' => $case->id, 'title' => 'Proof', 'evidence_type' => 'document', 'img_url' => '/assets/cases/proof.txt', 'is_initial' => true]);
     $room->unlockedEvidences()->attach($evidence->id);
-} elseif ($mode === 'vote') {
-    $group = \App\Models\EncounterGroup::firstOrFail();
-    $question = \App\Models\Question::findOrFail($group->current_question_id);
-    $result = app(EncounterGroupService::class)->vote(GameRoom::firstOrFail(), $question, $question->choices()->firstOrFail()->id, User::firstOrFail());
-    if ($result->isFailure()) { throw new RuntimeException('Synthetic vote failed'); }
-} elseif ($mode === 'race-clear' || $mode === 'race-finalize') {
-    // SQLite serializes writers. Acquire the test database's write reservation
-    // before reading inside a transaction so both independent actions complete.
-    config(['database.connections.sqlite.transaction_mode' => 'IMMEDIATE']);
-    $group = \App\Models\EncounterGroup::firstOrFail();
-    $question = \App\Models\Question::query()->latest('id')->firstOrFail();
-    $service = app(EncounterGroupService::class);
-    if ($mode === 'race-clear') {
-        $service->clearVote(GameRoom::firstOrFail(), $question, User::firstOrFail());
-    } elseif ($group->finalizes_at) {
-        $job = new \App\Jobs\FinalizeEncounterQuestion($group->id, $question->id, $group->finalizes_at->toISOString());
-        $job->handle($service);
+} elseif ($mode === 'inspect') {
+    $choice = \App\Models\Choice::query()->oldest('id')->firstOrFail();
+    $result = app(LocationInspectionService::class)->inspect(GameRoom::firstOrFail(), $choice->id, User::firstOrFail());
+    if ($result->isFailure()) {
+        throw new RuntimeException('Synthetic inspection failed');
     }
-} elseif ($mode === 'duplicate') {
-    $resolution = DB::table('room_question_resolutions')->first();
-    \App\Jobs\FinalizeEncounterQuestion::dispatch($resolution->encounter_group_id, $resolution->question_id, now()->subSeconds(10)->toISOString());
+    echo $result->value['duplicate'] ? 'duplicate' : 'inspected';
+} elseif ($mode === 'queue') {
+    dispatch(static function (): void {
+        Cache::store('database')->put('operations-job-completed', true, 60);
+    })->onQueue('ops')->delay(now()->addSeconds(6));
 } elseif ($mode === 'snapshot') {
-    echo json_encode(['resolutions' => DB::table('room_question_resolutions')->count(), 'jobs' => DB::table('jobs')->count(), 'failed' => DB::table('failed_jobs')->count(), 'completed' => DB::table('room_completed_levels')->count()]);
+    echo json_encode([
+        'inspections' => DB::table('room_inspections')->count(),
+        'jobs' => DB::table('jobs')->count(),
+        'failed' => DB::table('failed_jobs')->count(),
+        'job_completed' => (bool) Cache::store('database')->get('operations-job-completed'),
+    ]);
 } elseif ($mode === 'cache') {
     $limiter = new \Illuminate\Cache\RateLimiter(\Illuminate\Support\Facades\Cache::store('database'));
     $limiter->hit('operations-auth-budget', 60);

@@ -32,22 +32,16 @@ final class RecoveryTest extends TestCase
                 self::assertSame('401', $run([$fixture, 'login']));
             }
             self::assertSame('429', $run([$fixture, 'login']));
-            $run([$fixture, 'vote']);
+            $run([$fixture, 'queue']);
             $worker = new Process([PHP_BINARY, 'artisan', 'queue:work', 'database', '--queue=ops', '--sleep=1', '--tries=3', '--timeout=60'], $base, $env, null, 30);
             $worker->start();
             usleep(500000);
             $worker->stop(1);
-            self::assertSame(0, json_decode($run([$fixture, 'snapshot']), true)['resolutions']);
+            self::assertSame(1, json_decode($run([$fixture, 'snapshot']), true)['jobs']);
             sleep(6);
-            $overdue = new Process([PHP_BINARY, 'scripts/operations-status.php', '--overdue-seconds=0'], $base, $env, null, 30);
-            $overdue->run();
-            self::assertSame(1, $overdue->getExitCode());
-            self::assertSame(1, json_decode($overdue->getOutput(), true)['overdue_encounters']);
             $run(['artisan', 'queue:work', 'database', '--queue=ops', '--stop-when-empty', '--sleep=1', '--tries=3', '--timeout=60']);
-            self::assertSame(1, json_decode($run([$fixture, 'snapshot']), true)['resolutions']);
-            $run([$fixture, 'duplicate']);
-            $run(['artisan', 'queue:work', 'database', '--queue=ops', '--stop-when-empty', '--sleep=1', '--tries=3']);
-            self::assertSame(1, json_decode($run([$fixture, 'snapshot']), true)['resolutions']);
+            self::assertSame(['inspections' => 0, 'jobs' => 0, 'failed' => 0, 'job_completed' => true], json_decode($run([$fixture, 'snapshot']), true));
+            self::assertSame('inspected', $run([$fixture, 'inspect']));
             // With all writers stopped, copying SQLite and its media is a consistent synthetic backup.
             copy($root.'/source.sqlite', $root.'/backup/database.sqlite');
             copy($root.'/public/assets/cases/proof.txt', $root.'/backup/proof.txt');
@@ -59,34 +53,8 @@ final class RecoveryTest extends TestCase
             copy($root.'/backup/proof.txt', $env['OPS_ROOT'].'/public/assets/cases/proof.txt');
             self::assertSame('resumed', $run([$fixture, 'resume']));
             self::assertSame('resumed', $run([$fixture, 'resume']));
-            $run([$fixture, 'vote']);
-            sleep(6);
-            $actors = [
-                new Process([PHP_BINARY, $fixture, 'race-clear'], $base, $env, null, 30),
-                new Process([PHP_BINARY, $fixture, 'race-finalize'], $base, $env, null, 30),
-            ];
-            try {
-                foreach ($actors as $actor) {
-                    $actor->start();
-                }
-                foreach ($actors as $actor) {
-                    self::assertSame(0, $actor->wait(), $actor->getErrorOutput());
-                }
-            } finally {
-                foreach ($actors as $actor) {
-                    if ($actor->isRunning()) {
-                        $actor->stop(1);
-                    }
-                }
-            }
-            $afterRace = json_decode($run([$fixture, 'snapshot']), true);
-            self::assertContains($afterRace['resolutions'], [1, 2]);
-            if ($afterRace['resolutions'] === 1) {
-                $run([$fixture, 'vote']);
-                sleep(6);
-            }
-            $run(['artisan', 'queue:work', 'database', '--queue=ops', '--stop-when-empty', '--sleep=1', '--tries=3']);
-            self::assertSame(['resolutions' => 2, 'jobs' => 0, 'failed' => 0, 'completed' => 1], json_decode($run([$fixture, 'snapshot']), true));
+            self::assertSame('duplicate', $run([$fixture, 'inspect']));
+            self::assertSame(1, json_decode($run([$fixture, 'snapshot']), true)['inspections']);
             self::assertSame(0, json_decode($run(['scripts/operations-status.php']), true)['failed']);
             $run([$fixture, 'failed']);
             $check = new Process([PHP_BINARY, 'scripts/operations-status.php'], $base, $env, null, 30);

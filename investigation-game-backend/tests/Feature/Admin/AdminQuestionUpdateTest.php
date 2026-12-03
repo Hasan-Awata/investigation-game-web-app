@@ -2,20 +2,17 @@
 
 namespace Tests\Feature\Admin;
 
-use App\Jobs\FinalizeEncounterQuestion;
 use App\Models\Choice;
 use App\Models\GameCase;
 use App\Models\Level;
 use App\Models\Question;
 use App\Models\User;
 use App\Models\Zone;
-use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
 use App\Services\LocationInspectionService;
 use App\Services\MediaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Admin\Concerns\ActsAsAdmin;
 use Tests\TestCase;
@@ -49,7 +46,7 @@ class AdminQuestionUpdateTest extends TestCase
             'details' => 'Details',
             'order_index' => 1,
             'is_initial' => true,
-            'presentation_type' => 'interrogation',
+            'presentation_type' => 'location',
         ]);
 
         $this->question = Question::create([
@@ -58,13 +55,14 @@ class AdminQuestionUpdateTest extends TestCase
         ]);
     }
 
-    public function test_editing_a_question_preserves_choice_ids_and_their_requirement_references(): void
+    public function test_editing_a_question_preserves_choice_ids_and_evidence_requirements(): void
     {
         $choiceA = Choice::create(['question_id' => $this->question->id, 'text' => 'Choice A']);
+        $evidence = $this->level->zone->gameCase->evidences()->create(['title' => 'Proof', 'evidence_type' => 'document']);
         $choiceB = Choice::create([
             'question_id' => $this->question->id,
             'text' => 'Choice B',
-            'requirements' => ['required_choices' => [$choiceA->id]],
+            'requirements' => ['required_evidence' => [$evidence->id]],
         ]);
         $choiceRemoved = Choice::create(['question_id' => $this->question->id, 'text' => 'Remove me']);
 
@@ -74,7 +72,7 @@ class AdminQuestionUpdateTest extends TestCase
             'store_locally' => false,
             'choices' => [
                 ['id' => $choiceA->id, 'text' => 'Choice A (edited)'],
-                ['id' => $choiceB->id, 'text' => 'Choice B', 'requirements' => ['required_choices' => [$choiceA->id]]],
+                ['id' => $choiceB->id, 'text' => 'Choice B', 'requirements' => ['required_evidence' => [$evidence->id]]],
                 ['text' => 'Brand new choice'],
             ],
         ])->assertOk();
@@ -87,10 +85,10 @@ class AdminQuestionUpdateTest extends TestCase
         $this->assertDatabaseMissing('choices', ['id' => $choiceRemoved->id]);
         $this->assertSame(3, Choice::where('question_id', $this->question->id)->count());
 
-        // The requirement still points at the same, stable choice id.
+        // The edited choice still requires the same evidence.
         $this->assertSame(
-            [$choiceA->id],
-            $choiceB->fresh()->requirements['required_choices']
+            [$evidence->id],
+            $choiceB->fresh()->requirements['required_evidence']
         );
     }
 
@@ -102,7 +100,7 @@ class AdminQuestionUpdateTest extends TestCase
             'store_locally' => false,
             'choices' => [
                 ['text' => 'Yes'],
-                ['text' => 'No', 'outcomes' => ['feedback' => 'Denied', 'trust_loss' => 100]],
+                ['text' => 'No', 'outcomes' => ['feedback' => 'Denied']],
             ],
         ])->assertStatus(201);
 
@@ -113,7 +111,24 @@ class AdminQuestionUpdateTest extends TestCase
 
         $no = Choice::where('question_id', $questionId)->where('text', 'No')->firstOrFail();
         $this->assertSame('Denied', $no->outcomes['feedback']);
-        $this->assertSame(100, $no->outcomes['trust_loss']);
+    }
+
+    public function test_level_writes_accept_only_location_and_the_database_defaults_to_location(): void
+    {
+        $attributes = [
+            'zone_id' => $this->level->zone_id, 'title' => 'Warehouse', 'details' => 'Details',
+            'order_index' => 2, 'is_initial' => true,
+        ];
+        $defaulted = Level::create($attributes)->refresh();
+        $this->assertSame('location', $defaulted->presentation_type->value);
+
+        $payload = $attributes + ['presentation_type' => 'interrogation', 'store_locally' => true];
+        $this->postJson('/api/admin/levels', $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('presentation_type');
+        $this->putJson("/api/admin/levels/{$defaulted->id}", $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('presentation_type');
+        $this->assertDatabaseCount('levels', 2);
+        $this->assertSame('location', $defaulted->refresh()->presentation_type->value);
     }
 
     public function test_a_pending_culprit_keeps_a_usable_reveal_when_choices_are_updated(): void
@@ -134,12 +149,8 @@ class AdminQuestionUpdateTest extends TestCase
         $this->assertSame($reveal, $choice->fresh()->outcomes);
         $this->assertDatabaseHas('room_characters', ['room_id' => $room->id, 'character_id' => $culprit->id, 'is_unlocked' => false]);
 
-        Queue::fake();
-        $encounters = app(EncounterGroupService::class);
-        $group = $encounters->start($room, $this->level, $room->host)->value;
-        $this->assertTrue($encounters->vote($room, $this->question, $choice->id, $room->host)->isSuccess);
-        $this->travel(6)->seconds();
-        (new FinalizeEncounterQuestion($group->id, $this->question->id, $group->fresh()->finalizes_at->toISOString()))->handle($encounters);
+        $inspections = app(LocationInspectionService::class);
+        $this->assertTrue($inspections->inspect($room, $choice->id, $room->host)->isSuccess);
         $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
 
         $room = app(GameRoomService::class)->createRoom($case, User::factory()->create())->value;
@@ -147,10 +158,7 @@ class AdminQuestionUpdateTest extends TestCase
             ...$payload['choices'], ['text' => 'Replacement', 'outcomes' => $reveal],
         ]])->assertOk();
         $replacement = $this->question->choices()->where('text', 'Replacement')->firstOrFail();
-        $group = $encounters->start($room, $this->level, $room->host)->value;
-        $this->assertTrue($encounters->vote($room, $this->question, $replacement->id, $room->host)->isSuccess);
-        $this->travel(6)->seconds();
-        (new FinalizeEncounterQuestion($group->id, $this->question->id, $group->fresh()->finalizes_at->toISOString()))->handle($encounters);
+        $this->assertTrue($inspections->inspect($room, $replacement->id, $room->host)->isSuccess);
         $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
     }
 
@@ -173,7 +181,7 @@ class AdminQuestionUpdateTest extends TestCase
         $url = "/api/admin/levels/{$this->level->id}";
         $payload = [
             'zone_id' => $otherZone->id, 'title' => 'Moved', 'details' => 'Details', 'order_index' => 1,
-            'is_initial' => true, 'presentation_type' => 'interrogation', 'store_locally' => true,
+            'is_initial' => true, 'presentation_type' => 'location', 'store_locally' => true,
         ];
 
         $this->assertSame([$culprit->id], $room->getUnlockedCharacterIds());
@@ -270,44 +278,6 @@ class AdminQuestionUpdateTest extends TestCase
         $this->deleteJson($url)->assertOk();
     }
 
-    public function test_a_resolved_question_is_not_a_usable_reveal_in_an_ongoing_interview(): void
-    {
-        Queue::fake();
-        $case = $this->level->zone->gameCase;
-        $culprit = $case->characters()->create([
-            'zone_id' => $this->level->zone_id, 'name' => 'Culprit', 'statement' => 'Statement', 'is_guilty' => true,
-        ]);
-        $reveal = ['character_updates' => [['id' => $culprit->id, 'is_unlocked' => true]]];
-        $source = $this->question->choices()->create(['text' => 'Reveal', 'outcomes' => $reveal]);
-        $interview = $this->level->zone->levels()->create([
-            'title' => 'Other interview', 'details' => 'Details', 'order_index' => 2, 'is_initial' => true, 'presentation_type' => 'interrogation',
-        ]);
-        $first = $interview->questions()->create(['text' => 'First', 'order_index' => 1]);
-        $next = $interview->questions()->create(['text' => 'Follow-up', 'order_index' => 2]);
-        $next->choices()->create(['text' => 'Finish']);
-        $answer = $first->choices()->create(['text' => 'Continue', 'outcomes' => ['next_question_id' => $next->id]]);
-        $room = app(GameRoomService::class)->createRoom($case, User::factory()->create())->value;
-        $encounters = app(EncounterGroupService::class);
-        $group = $encounters->start($room, $interview, $room->host)->value;
-        $this->assertTrue($encounters->vote($room, $first, $answer->id, $room->host)->isSuccess);
-        $this->travel(6)->seconds();
-        (new FinalizeEncounterQuestion($group->id, $first->id, $group->fresh()->finalizes_at->toISOString()))->handle($encounters);
-        $this->assertSame($next->id, $group->fresh()->current_question_id);
-        $this->assertFalse($room->completedLevels()->whereKey($interview->id)->exists());
-
-        $this->putJson("/api/admin/questions/{$first->id}", [
-            'level_id' => $interview->id, 'text' => $first->text, 'store_locally' => false,
-            'choices' => [['id' => $answer->id, 'text' => $answer->text, 'outcomes' => [...$answer->outcomes, ...$reveal]]],
-        ])->assertOk();
-        $this->putJson("/api/admin/questions/{$this->question->id}", [
-            'level_id' => $this->level->id, 'text' => $this->question->text, 'store_locally' => false,
-            'choices' => [['id' => $source->id, 'text' => 'Report', 'outcomes' => [
-                'character_updates' => [['id' => $culprit->id, 'status' => 'deceased']],
-            ]]],
-        ])->assertUnprocessable()->assertJsonValidationErrors('choices');
-        $this->assertSame($reveal, $source->fresh()->outcomes);
-    }
-
     public function test_character_reveal_and_deceased_outcomes_are_independent(): void
     {
         $character = $this->level->zone->gameCase->characters()->create([
@@ -394,7 +364,8 @@ class AdminQuestionUpdateTest extends TestCase
             ['outcomes' => ['unlock_evidence' => [$evidence->id]], 'field' => 'outcomes.unlock_evidence.0'],
             ['outcomes' => ['unlock_levels' => [9999]], 'field' => 'outcomes.unlock_levels.0'],
             ['outcomes' => ['character_updates' => [['id' => 9999, 'status' => 'available']]], 'field' => 'outcomes.character_updates.0.id'],
-            ['requirements' => ['required_choices' => [9999]], 'field' => 'requirements.required_choices.0'],
+            ['requirements' => ['required_choices' => []], 'field' => 'requirements'],
+            ['outcomes' => ['trust_loss' => 0], 'field' => 'outcomes'],
             ['id' => $foreign->id, 'field' => 'id'],
         ];
         foreach ($invalid as $row) {
@@ -405,9 +376,6 @@ class AdminQuestionUpdateTest extends TestCase
             $this->putJson($updatePath, $payload)->assertUnprocessable()->assertJsonValidationErrors("choices.0.$field");
         }
         $this->putJson($updatePath, $base + ['choices' => [
-            ['id' => $choice->id, 'text' => 'Cycle', 'outcomes' => ['next_question_id' => $neighbor->id]],
-        ]])->assertUnprocessable()->assertJsonValidationErrors('choices.0.outcomes.next_question_id');
-        $this->putJson($updatePath, $base + ['choices' => [
             ['id' => $choice->id, 'text' => 'First'],
             ['id' => (string) $choice->id, 'text' => 'Duplicate'],
         ]])->assertUnprocessable()->assertJsonValidationErrors('choices.1.id');
@@ -416,9 +384,8 @@ class AdminQuestionUpdateTest extends TestCase
         $this->assertSame(2, $this->level->questions()->count());
     }
 
-    public function test_question_edits_preserve_saved_links_and_pending_encounters(): void
+    public function test_question_edits_preserve_saved_links_and_active_inspections(): void
     {
-        Queue::fake();
         $disk = Storage::fake('local');
         $answer = $this->question->choices()->create(['text' => 'Answer']);
         $other = $this->level->questions()->create(['text' => 'Neighbor', 'order_index' => 2]);
@@ -432,10 +399,7 @@ class AdminQuestionUpdateTest extends TestCase
 
         $player = User::factory()->create();
         $room = app(GameRoomService::class)->createRoom($this->level->zone->gameCase, $player)->value;
-        $encounters = app(EncounterGroupService::class);
-        $group = $encounters->start($room, $this->level, $player)->value;
-        $this->assertTrue($encounters->vote($room, $this->question, $answer->id, $player)->isSuccess);
-        $deadline = $group->fresh()->finalizes_at->toISOString();
+        $this->assertTrue(app(LocationInspectionService::class)->inspect($room, $answer->id, $player)->isSuccess);
         $this->putJson($path, ['level_id' => $this->level->id, 'text' => 'Remove', 'store_locally' => true, 'choices' => []])
             ->assertUnprocessable()->assertJsonValidationErrors('choices');
         $image = UploadedFile::fake()->createWithContent('fixture.png', base64_decode(
@@ -444,8 +408,7 @@ class AdminQuestionUpdateTest extends TestCase
         $this->post($path, ['_method' => 'PUT', 'level_id' => $this->level->id, 'text' => 'Remove', 'store_locally' => '1', 'image' => $image],
             ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('choices');
         $this->deleteJson($path)->assertUnprocessable()->assertJsonValidationErrors('choices');
-        $this->assertSame($deadline, $group->fresh()->finalizes_at->toISOString());
-        $this->assertDatabaseHas('room_votes', ['room_id' => $room->id, 'choice_id' => $answer->id]);
+        $this->assertDatabaseHas('room_inspections', ['room_id' => $room->id, 'choice_id' => $answer->id]);
         $this->assertSame('Answer', $answer->fresh()->text);
         $this->assertSame([], $disk->allFiles('case-media'));
     }

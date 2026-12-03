@@ -2,19 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\LevelPresentationType;
 use App\Enums\RoomLeaveReason;
 use App\Enums\RoomStatus;
 use App\Exceptions\PurchaseRequired;
 use App\Models\Character;
 use App\Models\Choice;
-use App\Models\EncounterGroup;
 use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\Level;
-use App\Models\Question;
 use App\Models\Zone;
-use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
 use App\Services\InvestigationRequestService;
 use App\Services\LocationInspectionService;
@@ -33,7 +29,6 @@ class GameRoomController extends Controller
 
     public function __construct(
         private readonly GameRoomService $roomService,
-        private readonly EncounterGroupService $encounterGroups,
         private readonly LocationInspectionService $locationInspections,
         private readonly InvestigationRequestService $investigationRequests
     ) {}
@@ -170,26 +165,6 @@ class GameRoomController extends Controller
         return response()->json(['message' => 'Player removed from the session.']);
     }
 
-    public function startLevel(Request $request, GameRoom $room, Level $level): JsonResponse
-    {
-        $result = $this->encounterGroups->start($room, $level, $request->user());
-        if ($result->isFailure()) {
-            return response()->json(['error' => 'Start Failed', 'message' => $result->errorMessage], 422);
-        }
-
-        return response()->json(['message' => 'Encounter group started.', 'group' => $result->value], 201);
-    }
-
-    public function joinEncounterGroup(Request $request, GameRoom $room, EncounterGroup $group): JsonResponse
-    {
-        $result = $this->encounterGroups->join($room, $group, $request->user());
-        if ($result->isFailure()) {
-            return response()->json(['error' => 'Join Failed', 'message' => $result->errorMessage], 422);
-        }
-
-        return response()->json(['message' => 'Joined encounter group.', 'group' => $result->value], 200);
-    }
-
     public function inspect(Request $request, GameRoom $room): JsonResponse
     {
         $validated = $request->validate([
@@ -218,15 +193,8 @@ class GameRoomController extends Controller
             ])->orderBy('characters.id'),
             'unlockedLevels' => fn ($query) => $query->select('levels.id')
                 ->whereHas('zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
-            'completedLevels' => fn ($query) => $query->select('levels.id')
-                ->whereHas('zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
             'completedRequests' => fn ($query) => $query->select('investigation_requests.id')
                 ->where('investigation_requests.case_id', $room->case_id),
-            'encounterGroups' => fn ($query) => $query->whereHas('level.zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
-            'encounterGroups.members' => fn ($query) => $query->whereNull('left_at')->with('user:id,username,name,XP'),
-            'encounterGroups.level',
-            'questionResolutions',
-            'votes',
             'inspections',
             'filedRequests',
         ]);
@@ -237,35 +205,12 @@ class GameRoomController extends Controller
             return response()->json(['message' => 'You are not a participant in this room.'], 403);
         }
 
-        $votersByGroup = DB::table('encounter_question_voters as voters')
-            ->join('encounter_groups as groups', 'groups.id', '=', 'voters.encounter_group_id')
-            ->where('groups.room_id', $room->id)
-            ->whereColumn('voters.question_id', 'groups.current_question_id')
-            ->whereNull('voters.left_at')
-            ->orderBy('voters.id')
-            ->get(['voters.encounter_group_id', 'voters.user_id'])
-            ->groupBy('encounter_group_id');
-        $votesByGroup = $room->votes->groupBy('encounter_group_id');
-
-        $room->encounterGroups->each(function (EncounterGroup $group) use ($votersByGroup, $votesByGroup): void {
-            $voterIds = $votersByGroup->get($group->id, collect())->pluck('user_id');
-            $group->setRelation('votes', $votesByGroup->get($group->id, new Collection()));
-            $currentVotes = $group->votes->where('question_id', $group->current_question_id)->whereIn('user_id', $voterIds);
-            $tally = [];
-            foreach ($currentVotes as $vote) {
-                $weight = (int) $vote->user_id === (int) $group->creator_user_id ? 2 : 1;
-                $tally[$vote->choice_id] = ($tally[$vote->choice_id] ?? 0) + $weight;
-            }
-            $group->setAttribute('required_voter_ids', $voterIds->values());
-            $group->setAttribute('tally', $tally);
-        });
-
         $token = $user->currentAccessToken();
         if ($token instanceof PersonalAccessToken && $token->exists) {
             $room->setAttribute('realtime_channel', RoomBroadcastChannels::name($room->id, $membership->id, $token->id));
         }
 
-        $this->projectPlayerLevels($room, (int) $user->id);
+        $this->projectPlayerLevels($room);
 
         $room->setAttribute('procedural_requests', $this->investigationRequests->availableRequests($room));
 
@@ -296,10 +241,17 @@ class GameRoomController extends Controller
         $room->unsetRelation('unlockedEvidences');
         $room->unsetRelation('unlockedCharacters');
 
-        return response()->json(['room' => $room], 200);
+        return response()->json(['room' => [
+            ...$room->toArray(),
+            // Required by the Sprint 2 snapshot decoder.
+            'completed_levels' => [],
+            'votes' => [],
+            'encounter_groups' => [],
+            'question_resolutions' => [],
+        ]], 200);
     }
 
-    private function projectPlayerLevels(GameRoom $room, int $viewerId): void
+    private function projectPlayerLevels(GameRoom $room): void
     {
         $case = $room->gameCase;
         if (!$case) {
@@ -310,30 +262,19 @@ class GameRoomController extends Controller
 
         $discoveredLevels = array_fill_keys($room->unlockedLevels->modelKeys(), true);
         $completedRequests = array_fill_keys($room->completedRequests->modelKeys(), true);
-        $reachedQuestions = array_fill_keys($room->questionResolutions->pluck('question_id')
-            ->merge($room->encounterGroups->where('status', 'active')->pluck('current_question_id'))
-            ->filter()->all(), true);
         $eligibleLevels = new Collection($case->zones->flatMap->levels->filter(fn (Level $level) => isset($discoveredLevels[$level->id])
             && (! $level->required_request_id || isset($completedRequests[$level->required_request_id]))
         )->all());
-        $locationIds = $eligibleLevels->filter(fn (Level $level) => $level->presentation_type === LevelPresentationType::Location)->modelKeys();
-        $eligibleLevels->load(['questions' => function ($questions) use ($locationIds, $reachedQuestions): void {
-            $questions->where(fn ($released) => $released
-                ->whereIntegerInRaw('level_id', $locationIds)
-                ->orWhereIntegerInRaw('questions.id', array_keys($reachedQuestions)))
-                ->with('choices');
-        }]);
-
-        $targetedPoints = $locationIds === [] ? collect() : Choice::query()
+        $eligibleLevels->load('questions.choices');
+        $targetedPoints = $eligibleLevels->isEmpty() ? collect() : Choice::query()
             ->whereHas('question.level.zone', fn ($zone) => $zone->where('case_id', $room->case_id))
             ->whereNotNull('outcomes->unlock_location_points')
             ->get(['outcomes'])
             ->flatMap(fn (Choice $choice) => $choice->outcomes['unlock_location_points'] ?? [])->flip();
-        $unlockedPoints = $locationIds === [] ? collect() : DB::table('room_unlocked_location_points')
+        $unlockedPoints = $eligibleLevels->isEmpty() ? collect() : DB::table('room_unlocked_location_points')
             ->where('room_id', $room->id)->pluck('choice_id')->flip();
         $inspectedPoints = $room->inspections->pluck('choice_id')->flip();
         $possessedEvidence = $room->unlockedEvidences->modelKeys();
-        $priorChoices = $room->votes->where('user_id', $viewerId)->pluck('choice_id')->all();
         $availablePoints = [];
 
         $case->setRelation('zones', $case->zones->filter(fn (Zone $zone) => $zone->levels
@@ -355,23 +296,18 @@ class GameRoomController extends Controller
                 continue;
             }
 
-            if ($level->presentation_type === LevelPresentationType::Location) {
-                $questions = $this->locationInspections->openQuestions($level, $room->inspections);
-                foreach ($questions as $question) {
-                    $choices = $question->choices->filter(function (Choice $choice) use ($targetedPoints, $unlockedPoints, $inspectedPoints, $possessedEvidence, $priorChoices) {
-                        if (isset($targetedPoints[$choice->id]) && !isset($unlockedPoints[$choice->id])) {
-                            return false;
-                        }
+            $questions = $this->locationInspections->openQuestions($level, $room->inspections);
+            foreach ($questions as $question) {
+                $choices = $question->choices->filter(function (Choice $choice) use ($targetedPoints, $unlockedPoints, $inspectedPoints, $possessedEvidence) {
+                    if (isset($targetedPoints[$choice->id]) && !isset($unlockedPoints[$choice->id])) {
+                        return false;
+                    }
 
-                        return isset($inspectedPoints[$choice->id])
-                            || (!array_diff($choice->requirements['required_evidence'] ?? [], $possessedEvidence)
-                                && !array_diff($choice->requirements['required_choices'] ?? [], $priorChoices));
-                    })->values();
-                    array_push($availablePoints, ...$choices->modelKeys());
-                    $question->setRelation('choices', $choices);
-                }
-            } else {
-                $questions = $level->questions->filter(fn (Question $question) => isset($reachedQuestions[$question->id]));
+                    return isset($inspectedPoints[$choice->id])
+                        || !array_diff($choice->requirements['required_evidence'] ?? [], $possessedEvidence);
+                })->values();
+                array_push($availablePoints, ...$choices->modelKeys());
+                $question->setRelation('choices', $choices);
             }
 
             $this->sanitizePlayerChoices($questions);
@@ -390,6 +326,9 @@ class GameRoomController extends Controller
                 ? (int) $nextQuestionId
                 : null;
             $choice->setAttribute('next_question_id', $releasedNextId);
+            if ($choice->requirements !== null) {
+                $choice->setAttribute('requirements', array_intersect_key($choice->requirements, ['required_evidence' => true]));
+            }
             $choice->makeHidden(['outcomes']);
         });
     }

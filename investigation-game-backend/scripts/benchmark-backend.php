@@ -68,7 +68,7 @@ $makeCase = function (int $sequence): GameCase {
     foreach (range(1, 2) as $levelIndex) {
         $level = $zone->levels()->create([
             'title' => "Level $levelIndex", 'details' => str_repeat('Details ', 12),
-            'order_index' => $levelIndex, 'is_initial' => true, 'presentation_type' => 'interrogation',
+            'order_index' => $levelIndex, 'is_initial' => true, 'presentation_type' => 'location',
         ]);
         foreach (range(1, 3) as $questionIndex) {
             $question = $level->questions()->create(['text' => "Question $questionIndex", 'order_index' => $questionIndex]);
@@ -159,21 +159,12 @@ foreach (range(2, 100) as $i) {
     }
 }
 $room = $app->make(GameRoomService::class)->createRoom($firstCase, $admin)->value;
-$level = $firstCase->levels()->firstOrFail();
-foreach (range(1, 30) as $i) {
-    $room->encounterGroups()->create([
-        'level_id' => $level->id, 'creator_user_id' => $admin->id,
-        'status' => 'abandoned', 'abandoned_at' => now(),
-    ]);
-    if ($i === 1 || $i === 30) {
-        $measure("/api/rooms/{$room->id}", "$i historical groups");
-    }
-}
+$measure("/api/rooms/{$room->id}", 'fresh location-only room');
 
 $deep = GameCase::create(['title' => 'Deep synthetic case', 'story' => 'Synthetic', 'XP_on_solve' => 10, 'is_published' => true]);
 $zone = $deep->zones()->create(['title' => 'Active zone', 'order_index' => 1]);
-$interview = $zone->levels()->create([
-    'title' => 'Interview', 'order_index' => 1, 'details' => 'Synthetic', 'is_initial' => true, 'presentation_type' => 'interrogation',
+$linkedLocation = $zone->levels()->create([
+    'title' => 'Linked location', 'order_index' => 1, 'details' => 'Synthetic', 'is_initial' => true, 'presentation_type' => 'location',
 ]);
 $location = $zone->levels()->create([
     'title' => 'Location', 'order_index' => 2, 'details' => 'Synthetic', 'is_initial' => true, 'presentation_type' => 'location',
@@ -182,19 +173,19 @@ $point = $location->questions()->create(['text' => 'Scene', 'order_index' => 1])
     ->choices()->create(['text' => '20,30 | Scene point']);
 $history = [];
 foreach (range(1, 31) as $i) {
-    $question = $interview->questions()->create(['text' => "Interview question $i", 'order_index' => $i]);
-    $choice = $question->choices()->create(['text' => "Answer $i"]);
+    $question = $linkedLocation->questions()->create(['text' => "Area $i", 'order_index' => $i]);
+    $choice = $question->choices()->create(['text' => "20,30 | Point $i"]);
     if ($history !== []) {
-        $history[array_key_last($history)][1]->update(['outcomes' => ['next_question_id' => $question->id]]);
+        $history[array_key_last($history)]->update(['outcomes' => ['next_question_id' => $question->id]]);
     }
-    $history[] = [$question, $choice];
+    $history[] = $choice;
 }
 foreach (range(2, 5) as $z) {
     $zone = $deep->zones()->create(['title' => "Hidden zone $z", 'order_index' => $z]);
     foreach (range(1, 5) as $l) {
         $level = $zone->levels()->create([
             'title' => "Hidden level $l", 'details' => 'Synthetic', 'order_index' => $l,
-            'presentation_type' => $l % 2 === 0 ? 'location' : 'interrogation',
+            'presentation_type' => 'location',
         ]);
         foreach (range(1, 8) as $q) {
             $question = $level->questions()->create(['text' => "Hidden question $q", 'order_index' => $q]);
@@ -216,27 +207,11 @@ foreach (range(2, 8) as $i) {
     $joinMs[] = (hrtime(true) - $start) / 1e6;
 }
 $inspect = $request("/api/rooms/{$room->id}/inspect", 'POST', ['choice_id' => $point->id]);
-foreach (array_slice($history, 0, 30) as [$question, $choice]) {
-    $group = $room->encounterGroups()->create([
-        'level_id' => $interview->id, 'creator_user_id' => $admin->id,
-        'status' => 'abandoned', 'abandoned_at' => now(),
-    ]);
-    $room->questionResolutions()->create([
-        'level_id' => $interview->id, 'question_id' => $question->id, 'choice_id' => $choice->id,
-        'encounter_group_id' => $group->id, 'resolved_at' => now(),
-    ]);
-    $room->votes()->create([
-        'question_id' => $question->id, 'choice_id' => $choice->id,
-        'encounter_group_id' => $group->id, 'user_id' => $admin->id,
-    ]);
+foreach (array_slice($history, 0, 30) as $linkedPoint) {
+    $request("/api/rooms/{$room->id}/inspect", 'POST', ['choice_id' => $linkedPoint->id]);
 }
-$resume = $request("/api/rooms/{$room->id}/levels/{$interview->id}/start", 'POST', [], 201);
-[$lastQuestion, $lastChoice] = $history[30];
-$votePath = "/api/rooms/{$room->id}/questions/{$lastQuestion->id}/vote";
-$vote = $request($votePath, 'POST', ['choice_id' => $lastChoice->id]);
-$measure("/api/rooms/{$room->id}", 'deep case, 8 players, 30 resolved questions, one active vote');
-$clear = $request($votePath, 'DELETE');
-foreach (compact('create', 'inspect', 'resume', 'vote', 'clear') as $action => $stats) {
+$measure("/api/rooms/{$room->id}", 'deep case, 8 players, 30 inspected linked areas');
+foreach (compact('create', 'inspect') as $action => $stats) {
     unset($stats['cursor']);
     echo json_encode(['action' => $action, ...$stats], JSON_THROW_ON_ERROR).PHP_EOL;
 }

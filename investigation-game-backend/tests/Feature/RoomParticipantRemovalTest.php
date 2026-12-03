@@ -8,11 +8,9 @@ use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\User;
 use App\Models\Zone;
-use App\Services\EncounterGroupService;
 use App\Services\GameRoomService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class RoomParticipantRemovalTest extends TestCase
@@ -54,35 +52,29 @@ class RoomParticipantRemovalTest extends TestCase
         $this->assertSame(1, $otherRoom->users()->count());
     }
 
-    public function test_removal_revokes_room_access_and_clears_the_members_active_encounter_vote(): void
+    public function test_removal_revokes_inspection_and_snapshot_access_and_preserves_room_progress(): void
     {
         Event::fake([RoomParticipantRemoved::class]);
-        Queue::fake();
         [$case, $room, $host, $member, $membershipId] = $this->roomWithMember();
         $zone = Zone::create(['case_id' => $case->id, 'title' => 'Zone', 'order_index' => 1]);
         $level = $zone->levels()->create([
-            'title' => 'Interview', 'details' => 'Details', 'order_index' => 1,
-            'is_initial' => true, 'presentation_type' => 'interrogation',
+            'title' => 'Warehouse', 'details' => 'Details', 'order_index' => 1,
+            'is_initial' => true, 'presentation_type' => 'location',
         ]);
         $question = $level->questions()->create(['text' => 'Question', 'order_index' => 1]);
-        $choice = $question->choices()->create(['text' => 'Answer']);
+        $choice = $question->choices()->create(['text' => '30,40 | Cabinet']);
         $room->unlockedLevels()->attach($level->id);
-        $encounters = app(EncounterGroupService::class);
-        $start = $encounters->start($room, $level, $member);
-        $this->assertTrue($start->isSuccess, $start->errorMessage ?? '');
-        $group = $start->value;
-        $this->assertTrue($encounters->join($room, $group, $host)->isSuccess);
-        $this->assertTrue($encounters->vote($room, $question, $choice->id, $member)->isSuccess);
-        $this->assertSame(1, $room->votes()->where('user_id', $member->id)->count());
+        $path = "/api/rooms/{$room->id}/inspect";
+        $payload = ['choice_id' => $choice->id];
+        $this->actingAs($member)->postJson($path, $payload)->assertOk();
 
         $this->actingAs($host)->deleteJson("/api/rooms/{$room->id}/members/{$membershipId}")->assertOk();
         $this->assertSame($host->id, $room->fresh()->host_user_id);
         $this->assertFalse($room->users()->whereKey($membershipId)->exists());
-        $this->assertSame('active', $group->fresh()->status);
-        $this->assertNotNull($group->members()->where('user_id', $member->id)->firstOrFail()->left_at);
-        $this->assertSame(0, $room->votes()->where('user_id', $member->id)->count());
         Event::assertDispatched(RoomParticipantRemoved::class, fn ($event) => $event->roomId === $room->id);
         $this->actingAs($member)->getJson("/api/rooms/{$room->id}")->assertForbidden();
+        $this->postJson($path, $payload)->assertForbidden();
+        $this->assertSame([$choice->id], $room->inspections()->pluck('choice_id')->all());
         $this->actingAs($host)->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonCount(1, 'room.users');
     }
 }

@@ -16,8 +16,6 @@ class AssessmentService
 {
     use BroadcastsAfterCommit;
 
-    public function __construct(private readonly EncounterGroupService $encounters) {}
-
     /** The caller holds the room lock inside its gameplay transaction. */
     public function deductManagementTrust(
         GameRoom $room,
@@ -224,7 +222,6 @@ class AssessmentService
     private function conclude(GameRoom $room, RoomStatus $status, array $stats, CaseUserStatus $result, int $xp): array
     {
         $room->update(['status' => $status, 'final_stats' => $stats]);
-        $this->encounters->closeForConcludedRoom($room);
         $stats['xp_awards'] = $this->finalizeCaseForParticipants($room, $result->value, $xp);
         $room->update(['final_stats' => $stats]);
         return $stats;

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\GameCase;
 use App\Models\User;
-use App\Services\GameRoomService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Admin\Concerns\ActsAsAdmin;
@@ -60,35 +59,6 @@ class CatalogPaginationTest extends TestCase
             ->assertJsonPath('next_cursor', null)->assertJsonMissing(['title' => 'Foreign zone']);
         $this->getJson("/api/admin/cases/{$other->id}/zones?cursor=$cursor")->assertUnprocessable()
             ->assertJsonValidationErrors('cursor');
-    }
-
-    public function test_room_snapshot_voter_query_count_is_independent_of_history(): void
-    {
-        $host = User::factory()->create();
-        $this->withToken($host->createToken('fixture')->plainTextToken);
-        $case = $this->makeCase('History');
-        $zone = $case->zones()->create(['title' => 'Zone', 'order_index' => 1]);
-        $level = $zone->levels()->create(['title' => 'Interview', 'details' => '', 'order_index' => 1, 'is_initial' => true]);
-        $room = app(GameRoomService::class)->createRoom($case, $host)->value;
-        $countQueries = function (int $expectedGroups) use ($room): int {
-            $this->app['auth']->forgetGuards();
-            DB::flushQueryLog();
-            DB::enableQueryLog();
-            try {
-                $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonCount($expectedGroups, 'room.encounter_groups');
-
-                return collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'encounter_question_voters'))->count();
-            } finally {
-                DB::disableQueryLog();
-                DB::flushQueryLog();
-            }
-        };
-        foreach (range(1, 30) as $i) {
-            $room->encounterGroups()->create(['level_id' => $level->id, 'creator_user_id' => $host->id, 'status' => 'abandoned']);
-            if ($i === 1 || $i === 30) {
-                $this->assertSame(1, $countQueries($i));
-            }
-        }
     }
 
     public function test_price_agrees_between_catalog_and_detail_with_bounded_queries(): void

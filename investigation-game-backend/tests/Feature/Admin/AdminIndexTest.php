@@ -34,7 +34,7 @@ class AdminIndexTest extends TestCase
             'details' => 'Details',
             'order_index' => 1,
             'is_initial' => true,
-            'presentation_type' => 'interrogation',
+            'presentation_type' => 'location',
         ]);
 
         $question = Question::create(['level_id' => $level->id, 'text' => 'Where were you?']);
