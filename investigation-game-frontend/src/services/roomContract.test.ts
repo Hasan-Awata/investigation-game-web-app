@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoom, fetchRoomState, submitInvestigationRequest } from './api';
 import { login } from './auth';
 import { createAdminQuestion, exportAdminCase, fetchAdminCases, fetchAdminEvidences, fetchAdminCharacters, fetchAdminChoices, fetchAdminQuestions } from './adminApi';
-import { caseDiscovery, evidence, groupResponse, investigationResponse, roomEvents, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
+import { caseDiscovery, evidence, inspectionResponse, investigationResponse, roomEvents, roomSnapshot, verdictResponse } from './roomContract';
 import { authorCharacter, authorEvidence } from './roomContract';
 import fixture from './fixtures/player-contract.json';
 import adminFixture from './fixtures/admin-contract.json';
@@ -21,13 +21,9 @@ describe('Laravel-produced player payloads', () => {
     expect(result.user.is_admin).toBe(false);
   });
 
-  it('preserves legacy solved statuses and room votes that predate encounter groups', () => {
+  it('preserves legacy solved statuses in case discovery', () => {
     const cases = [{ ...fixture.discovery.cases[0], user_status: 'solved' }];
     expect(caseDiscovery({ ...fixture.discovery, cases }).cases[0].user_status).toBe('solved');
-    const votes = [{ ...fixture.vote.vote, encounter_group_id: null }];
-    const { room } = roomSnapshot({ room: { ...fixture.active.room, votes } });
-    expect(room.votes[0].encounter_group_id).toBeNull();
-    expect(() => roomEvents.VoteLockedIn({ vote: votes[0] })).toThrow('invalid response');
   });
 
   it('uses a room reference for membership acknowledgements and the projection for state', async () => {
@@ -50,22 +46,32 @@ describe('Laravel-produced player payloads', () => {
     expect(result.value.game_case?.zones?.[0].levels?.[0].questions?.[0].choices?.[0]).not.toHaveProperty('outcomes');
   });
 
-  it('agrees on encounter and terminal state across HTTP and realtime', () => {
-    const { room: active } = roomSnapshot(fixture.active);
-    const { group } = groupResponse(fixture.encounter);
-    const { group_id, resolution, ...updated } = roomEvents.EncounterGroupUpdated(fixture.groupEvent);
-    expect(group.id).toBe(group_id);
-    expect(resolution).toBeNull();
-    expect(updated).toMatchObject({ current_question_id: active.encounter_groups[0].current_question_id, tally: {} });
-    expect(updated.required_voter_ids).toEqual(active.encounter_groups[0].required_voter_ids);
-    expect(roomEvents.ItemsUnlocked(fixture.unlock).unlocked_evidences[0]).not.toHaveProperty('is_vital_for_conviction');
-    expect(voteResponse(fixture.vote).vote?.encounter_group_id).toBe(group_id);
-    expect(verdictResponse(fixture.verdict).status).toBe('failed');
+  it('agrees on inspections, unlocks, and requests across HTTP and realtime', () => {
+    const { inspection } = inspectionResponse(fixture.inspection);
+    expect(roomEvents.LocationInspected(fixture.inspectionEvent).inspection).toEqual(inspection);
+    expect(roomEvents.ItemsUnlocked(fixture.pointUnlock).unlocked_location_point_ids).toEqual([2]);
+
+    const approval = investigationResponse(fixture.approval);
+    if (approval.status !== 'success') throw new Error('Expected request approval');
+    const filed = roomEvents.RequestFiled(fixture.requestEvent);
+    const unlock = roomEvents.ItemsUnlocked(fixture.unlock);
+    expect(filed.request_id).toBe(approval.request_id);
+    expect(unlock.unlocked_evidences).toEqual(approval.unlocked_evidence);
+    expect(unlock.unlocked_evidences[0]).not.toHaveProperty('is_vital_for_conviction');
+  });
+
+  it('agrees on Management Trust and terminal state across HTTP and realtime', () => {
+    const verdict = verdictResponse(fixture.verdict);
+    expect(verdict).toMatchObject({ status: 'failed', management_trust: 75, trust_loss: 25 });
+    expect(roomEvents.ManagementTrustChanged(fixture.trust)).toEqual({
+      management_trust: 75, trust_loss: 25, reason: 'verdict',
+    });
     const { room: terminal } = roomSnapshot(fixture.terminal);
     const transition = roomEvents.LevelTransitioned(fixture.transition);
     expect(transition.message).toBeNull();
     expect(transition.stats).toEqual(terminal.final_stats);
     expect(transition.status).toBe(terminal.status);
+    expect(transition.room_patch).toEqual({ status: 'failed' });
   });
 });
 
@@ -163,8 +169,8 @@ it('preserves private authoring fields and normalizes values round-tripped throu
   const form = buildNodeFormData({
     level_id: '1', text: 'Fixture question', store_locally: false,
     choices: [{
-      text: 'Continue', requirements: { required_evidence: [1] },
-      outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: true }] },
+      text: '10,20 | Continue', requirements: { required_evidence: [1] },
+      outcomes: { next_question_id: 1, character_updates: [{ id: 1, is_unlocked: true }] },
     }],
   });
   expect(form.get('choices[0][outcomes][character_updates][0][is_unlocked]')).toBe('1');
@@ -196,7 +202,7 @@ it('preserves private authoring fields and normalizes values round-tripped throu
   expect(questions.rows[0]).toMatchObject({ id: choices.rows[0].question_id });
   expect(choices.rows[0]).toMatchObject({
     requirements: { required_evidence: [1] },
-    outcomes: { next_question_id: 1, trust_loss: 5, character_updates: [{ id: 1, is_unlocked: true }] },
+    outcomes: { next_question_id: 1, character_updates: [{ id: 1, is_unlocked: true }] },
   });
 });
 

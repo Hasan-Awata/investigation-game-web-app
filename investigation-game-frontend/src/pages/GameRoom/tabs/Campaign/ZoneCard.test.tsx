@@ -18,7 +18,7 @@ const zone: Zone = {
   levels: [
     { id: 3, zone_id: 42, title: 'Hidden office', order_index: 3, presentation_type: 'location', is_initial: false, details: '' },
     { id: 2, zone_id: 42, title: 'Sealed records', order_index: 2, presentation_type: 'location', is_initial: false, required_request_id: 7, details: '' },
-    { id: 1, zone_id: 42, title: 'Night guard', order_index: 1, presentation_type: 'interrogation', is_initial: true, details: '' },
+    { id: 1, zone_id: 42, title: 'Guard station', order_index: 1, presentation_type: 'location', is_initial: true, details: '' },
   ],
 };
 
@@ -34,7 +34,7 @@ it('sorts lead previews and hides undiscovered titles', () => {
   const { dialog } = openZone();
   const rows = within(dialog).getAllByRole('listitem');
 
-  expect(rows[0]).toHaveTextContent(/^Night guard$/);
+  expect(rows[0]).toHaveTextContent(/^Guard station$/);
   expect(within(rows[1]).getByText('Sealed records')).toBeInTheDocument();
   const lock = within(rows[1]).getByRole('img', { name: 'Warrant required' });
   expect(lock).toBeVisible();

@@ -64,7 +64,7 @@ In choice outcomes, `"character_updates": [{"ref_id":"clerk","is_unlocked":true}
 
 ### Verify case playability
 
-The backend suite plays a synthetic case through import, inspection, interrogation, a procedural request, and a perfect verdict. Run the same check against any publisher bundle by supplying the case ZIP and a private walkthrough JSON file. The check uses an isolated in-memory database and temporary media storage.
+The backend suite plays a synthetic case through import, linked location inspections, a procedural request, and a perfect verdict. Run the same check against any publisher bundle by supplying the case ZIP and a private walkthrough JSON file. The check uses an isolated in-memory database and temporary media storage.
 
 ```powershell
 $env:CASE_PLAYABILITY_BUNDLE = 'PATH_TO_PRIVATE_CASE.zip'
@@ -73,20 +73,11 @@ php vendor/phpunit/phpunit/phpunit --bootstrap vendor/autoload.php --do-not-cach
 Remove-Item Env:CASE_PLAYABILITY_BUNDLE, Env:CASE_PLAYABILITY_WALKTHROUGH
 ```
 
-The walkthrough is a JSON list such as `[{"action":"inspect","index":1},{"action":"vote","index":2},{"action":"investigate","index":1}]`. For `inspect` and `vote`, count choices from 1 across the bundle's zones, levels, nodes, and choices in manifest order. For `investigate`, count from 1 within `investigation_requests`. The test starts the relevant interrogation on its first vote, files each request with its authored prerequisites, and submits all authored guilty suspects and vital evidence at the end. The gameplay API must accept each step and record a perfect solve. Update the walkthrough if the bundle's order changes. This verifies the supplied route through the case.
+The walkthrough is a JSON list such as `[{"action":"inspect","index":1},{"action":"inspect","index":2},{"action":"investigate","index":1}]`. For `inspect`, count points from 1 across the bundle's zones, levels, nodes, and choices in manifest order. For `investigate`, count from 1 within `investigation_requests`. Order the inspection steps so that they release each linked area before visiting it. The test files each request with its authored prerequisites and submits all authored guilty suspects and vital evidence at the end. The gameplay API must accept each step and record a perfect solve. Update the walkthrough if the bundle's order changes. This verifies the supplied route through the case.
 
-### Verified local Glasshouse installation
+### Install Glasshouse locally
 
-The local milestone uses MySQL, database queue/cache, Reverb and desktop Chromium. Glasshouse is published. VPS deployment remains a separate qualification.
-
-Publishers can build a new bundle from the separately supplied private release sources:
-
-```powershell
-$env:GLASSHOUSE_PRIVATE_RELEASE_SOURCE = 'PATH_TO_PRIVATE_RELEASE_SOURCES'
-php scripts/release-content/build-glasshouse-release.php PRIVATE_ORIGINAL.zip PRIVATE_RELEASE.zip --authoring
-```
-
-The adjacent provenance JSON records hashes. The exact reviewed-export input remains supported without `--authoring`. Unknown sources or differing media bytes are rejected.
+Use an independently approved location-only Glasshouse bundle and the corresponding private walkthrough. The previously reviewed Glasshouse archive contains retired interrogation content. A Glasshouse release for this version must be authored with location inspections and procedural requests, exported, and checked with the playability test above before installation.
 
 Create a dedicated empty local MySQL database, set its name in local `.env`, keep `APP_ENV=local`, `QUEUE_CONNECTION=database`, `CACHE_STORE=database` and `BROADCAST_CONNECTION=reverb`, and ensure stale configuration caches cannot override these settings. Never print credentials. The installed local target is `investigation_game_local_release`; previous databases and source archives are retained.
 
@@ -96,7 +87,7 @@ php artisan case:install-glasshouse PRIVATE_RELEASE.zip --approved-sha256=INDEPE
 composer run dev
 ```
 
-Installation verifies the approved manifest/media and rejects a nonempty catalog. It never resets a database. Open `http://localhost:5173/` and register a fresh account. API uses port 8000; Reverb uses 8080. Keep the development command running for delayed answers; stop its owned services together after play. Browser observations and remaining qualification limits are recorded in `Plans.md`. To inspect the production frontend separately, stop the development frontend, run `npm run build`, then `npm run preview -- --host 127.0.0.1 --port 5173 --strictPort` from the frontend directory. Keep API, queue and Reverb running and verify the preview origin is allowed by local API configuration. Explicit IPv4 binding avoids a localhost IPv6-only listener during local browser checks.
+Installation verifies the approved manifest/media and rejects a nonempty catalog. It never resets a database. Open `http://localhost:5173/` and register a fresh account. API uses port 8000; Reverb uses 8080. Stop the development command and its services together after play. Browser observations and remaining qualification limits are recorded in `Plans.md`. To inspect the production frontend separately, stop the development frontend, run `npm run build`, then `npm run preview -- --host 127.0.0.1 --port 5173 --strictPort` from the frontend directory. Keep API, queue and Reverb running and verify the preview origin is allowed by local API configuration. Explicit IPv4 binding avoids a localhost IPv6-only listener during local browser checks.
 
 For a local recovery drill, pause application writes, workers and maintenance first; capture MySQL with a protected credentials file and a transaction-consistent dump, plus required media and a checksum manifest. Restore into a separate empty database and media root, isolate queue/cache and provider writes, then resume saved progress through the UI. Do not overwrite the installed database or claim a dump import alone proves recovery. The 2026-11-03/04 local drill compared every restored table and 71 media checksums, then completed the saved game through the production frontend against the separate restored database/media root. The automated operational suite separately demonstrates isolated SQLite restoration.
 

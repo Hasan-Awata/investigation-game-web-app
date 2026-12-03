@@ -34,7 +34,6 @@ class LevelTransitioned implements ShouldBroadcastNow
             // The precise state patch to synchronize TanStack's cache
             'room_patch' => [
                 'status' => $this->room->status->value,
-                'completed_levels' => [],
             ]
         ];
     }

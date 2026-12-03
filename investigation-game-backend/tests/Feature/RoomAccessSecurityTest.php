@@ -192,10 +192,10 @@ class RoomAccessSecurityTest extends TestCase
         $view = 'room.game_case.zones.0.levels';
 
         $this->actingAs($host)->getJson("/api/rooms/{$room->id}")->assertOk()
-            ->assertJsonPath('room.completed_levels', [])
-            ->assertJsonPath('room.votes', [])
-            ->assertJsonPath('room.encounter_groups', [])
-            ->assertJsonPath('room.question_resolutions', [])
+            ->assertJsonMissingPath('room.completed_levels')
+            ->assertJsonMissingPath('room.votes')
+            ->assertJsonMissingPath('room.encounter_groups')
+            ->assertJsonMissingPath('room.question_resolutions')
             ->assertJsonPath("{$view}.0.questions.0.choices.0.id", $rootPoint->id)
             ->assertJsonPath("{$view}.0.questions.0.choices.0.next_question_id", null)
             ->assertJsonMissingPath("{$view}.0.questions.0.choices.0.outcomes")
@@ -232,7 +232,6 @@ class RoomAccessSecurityTest extends TestCase
         $this->assertSame([], $room->getPossessedEvidenceIds());
         $this->actingAs($host)->getJson("/api/rooms/{$room->id}")->assertOk()
             ->assertJsonCount(0, 'room.unlocked_levels')
-            ->assertJsonCount(0, 'room.completed_levels')
             ->assertJsonCount(0, 'room.accumulated_evidences');
     }
 

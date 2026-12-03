@@ -93,8 +93,13 @@ class CaseBundleRoundTripTest extends TestCase
         $this->assertSame(2, $case->zones()->count());
         $this->assertSame(1, $case->investigationRequests()->count());
         $this->assertSame(2, $case->levels()->count());
-        $this->assertTrue($case->levels()->with('questions.choices')->get()
-            ->flatMap->questions->flatMap->choices->contains(fn ($choice) => ($choice->outcomes['trust_loss'] ?? null) === 34));
+        $location = $case->levels()->where('levels.title', 'Records Office')->with('questions.choices')->firstOrFail();
+        $areas = $location->questions->sortBy('order_index')->values();
+        $open = $areas[0]->choices->sole();
+        $hidden = $areas[1]->choices->sole();
+        $this->assertSame($areas[1]->id, $open->outcomes['next_question_id']);
+        $this->assertSame([$hidden->id], $open->outcomes['unlock_location_points']);
+        $this->assertSame([$case->evidences()->where('title', 'Broken Vial')->sole()->id], $open->requirements['required_evidence']);
 
         $export = $this->get("/api/admin/cases/{$case->id}/export");
         $export->assertOk();
@@ -373,7 +378,6 @@ class CaseBundleRoundTripTest extends TestCase
                                             'text' => $choice->text,
                                             'outcomes' => [
                                                 'feedback' => $outcomes['feedback'] ?? null,
-                                                'trust_loss' => array_key_exists('trust_loss', $outcomes) ? (int) $outcomes['trust_loss'] : null,
                                                 'next_question_index' => isset($outcomes['next_question_id'])
                                                     ? ($indexByQuestionId[$outcomes['next_question_id']] ?? null)
                                                     : null,
@@ -387,7 +391,6 @@ class CaseBundleRoundTripTest extends TestCase
                                             ],
                                             'requirements' => [
                                                 'required_evidence' => array_map($evidenceRef, $requirements['required_evidence'] ?? []),
-                                                'required_choices' => array_map($choiceRef, $requirements['required_choices'] ?? []),
                                             ],
                                         ];
                                     })->values()->all(),

@@ -533,9 +533,7 @@ class CaseImportService
             }
         }
 
-        // PASS 5: questions + choices for every level. Requirements are deferred
-        // until every choice ref exists, so cross-node/cross-level requirements work.
-        $pendingRequirements = [];
+        // PASS 5: questions and choices. Point unlocks wait for the full choice ref map.
         $pendingPointUnlocks = [];
 
         foreach ($levelNodes as $levelId => $levelData) {
@@ -556,12 +554,15 @@ class CaseImportService
             foreach ($nodes as $index => $nodeData) {
                 foreach ($nodeData['choices'] ?? [] as $choiceData) {
                     $outcomes = $this->mapOutcomes($choiceData['outcomes'] ?? [], $maps, $nodeIndexToQuestion);
+                    $requiredEvidence = $choiceData['requirements']['required_evidence_refs'] ?? [];
 
                     $choice = Choice::create([
                         'question_id' => $nodeIndexToQuestion[$index],
                         'text' => $choiceData['text'],
                         'outcomes' => ! empty($outcomes) ? $outcomes : null,
-                        'requirements' => null,
+                        'requirements' => $requiredEvidence === [] ? null : [
+                            'required_evidence' => $this->lookupMany($maps['evidence'], $requiredEvidence),
+                        ],
                     ]);
 
                     $this->mapRef($maps, 'choice', $choiceData['ref_id'] ?? null, $choice->id);
@@ -569,27 +570,7 @@ class CaseImportService
                     if (! empty($choiceData['outcomes']['unlock_location_point_refs'])) {
                         $pendingPointUnlocks[] = [$choice, $choiceData['outcomes']['unlock_location_point_refs']];
                     }
-
-                    if (! empty($choiceData['requirements'])) {
-                        $pendingRequirements[] = [$choice, $choiceData['requirements']];
-                    }
                 }
-            }
-        }
-
-        // PASS 6: attach requirements now that the full choice ref map exists.
-        foreach ($pendingRequirements as [$choice, $requirements]) {
-            $mapped = [];
-
-            if (! empty($requirements['required_evidence_refs'])) {
-                $mapped['required_evidence'] = $this->lookupMany($maps['evidence'], $requirements['required_evidence_refs']);
-            }
-            if (! empty($requirements['required_choice_refs'])) {
-                $mapped['required_choices'] = $this->lookupMany($maps['choice'], $requirements['required_choice_refs']);
-            }
-
-            if (! empty($mapped)) {
-                $choice->update(['requirements' => $mapped]);
             }
         }
 
@@ -608,10 +589,6 @@ class CaseImportService
 
         if (array_key_exists('feedback', $outcomes)) {
             $mapped['feedback'] = $outcomes['feedback'];
-        }
-
-        if (array_key_exists('trust_loss', $outcomes)) {
-            $mapped['trust_loss'] = (int) $outcomes['trust_loss'];
         }
 
         if (array_key_exists('next_question_index', $outcomes)) {

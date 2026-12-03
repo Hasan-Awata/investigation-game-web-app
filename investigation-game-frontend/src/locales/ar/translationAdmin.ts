@@ -14,7 +14,7 @@ export const translations = {
     databaseAssetsGroup: "أصول قاعدة البيانات",
     casesTab: "📁 القضايا (الجذر)",
     zonesTab: "📍 المناطق (القطاعات الجغرافية)",
-    levelsTab: "📌 المستويات (الخيوط/المواجهات)",
+    levelsTab: "📌 المواقع",
     locationTab: "🎯 مسح الموقع",
     evidencesTab: "🔍 خزانة الأدلة",
     charactersTab: "👤 قائمة الأشخاص / السجل",

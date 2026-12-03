@@ -301,9 +301,6 @@ class CaseExportService
         if (array_key_exists('feedback', $outcomes)) {
             $mappedOutcomes['feedback'] = $outcomes['feedback'];
         }
-        if (array_key_exists('trust_loss', $outcomes)) {
-            $mappedOutcomes['trust_loss'] = (int) $outcomes['trust_loss'];
-        }
         if (array_key_exists('next_question_id', $outcomes)) {
             $mappedOutcomes['next_question_index'] = $outcomes['next_question_id'] !== null
                 ? ($questionIndex[$outcomes['next_question_id']] ?? null)
@@ -331,9 +328,6 @@ class CaseExportService
 
         if (! empty($requirements['required_evidence'])) {
             $mappedRequirements['required_evidence_refs'] = array_map(fn ($id) => $this->evidenceRef((int) $id), $requirements['required_evidence']);
-        }
-        if (! empty($requirements['required_choices'])) {
-            $mappedRequirements['required_choice_refs'] = array_map(fn ($id) => $this->choiceRef((int) $id), $requirements['required_choices']);
         }
 
         return [

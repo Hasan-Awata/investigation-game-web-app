@@ -3,8 +3,8 @@
         "message": "Question and choices created successfully.",
         "question": {
             "level_id": 1,
-            "order_index": 0,
             "text": "Fixture question",
+            "order_index": 0,
             "img_url": null,
             "updated_at": "2026-01-02T12:00:00.000000Z",
             "created_at": "2026-01-02T12:00:00.000000Z",
@@ -13,12 +13,11 @@
                 {
                     "id": 1,
                     "question_id": 2,
-                    "text": "Continue",
+                    "text": "10,20 | Continue",
                     "created_at": "2026-01-02T12:00:00.000000Z",
                     "updated_at": "2026-01-02T12:00:00.000000Z",
                     "outcomes": {
                         "next_question_id": 1,
-                        "trust_loss": 5,
                         "character_updates": [
                             {
                                 "id": 1,
@@ -41,9 +40,9 @@
                 "id": 1,
                 "title": "Authoring Fixture",
                 "story": "Synthetic story",
-                "price_usd_cents": null,
                 "XP_on_solve": 10,
                 "img_url": null,
+                "map_url": null,
                 "rating_stars": 5,
                 "age_rating": "Unrated",
                 "estimated_playtime": null,
@@ -51,7 +50,7 @@
                 "tags": null,
                 "author_name": "System",
                 "is_published": false,
-                "map_url": null
+                "price_usd_cents": null
             }
         ],
         "next_cursor": null
@@ -80,12 +79,12 @@
                 "case_id": 1,
                 "name": "Fixture suspect",
                 "background": null,
-                "zone_id": 1,
-                "statement": "I arrived at nine.\n\nكان الباب مفتوحًا.",
                 "img_url": null,
                 "is_guilty": true,
                 "charge": "murder",
-                "default_status": "fled"
+                "default_status": "fled",
+                "zone_id": 1,
+                "statement": "I arrived at nine.\n\n\u0643\u0627\u0646 \u0627\u0644\u0628\u0627\u0628 \u0645\u0641\u062a\u0648\u062d\u064b\u0627."
             }
         ],
         "next_cursor": null
@@ -114,10 +113,9 @@
             {
                 "id": 1,
                 "question_id": 2,
-                "text": "Continue",
+                "text": "10,20 | Continue",
                 "outcomes": {
                     "next_question_id": 1,
-                    "trust_loss": 5,
                     "character_updates": [
                         {
                             "id": 1,

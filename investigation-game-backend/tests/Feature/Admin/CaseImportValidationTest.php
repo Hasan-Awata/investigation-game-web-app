@@ -19,22 +19,13 @@ class CaseImportValidationTest extends TestCase
 
     private const FIXTURES = __DIR__.'/../../Fixtures/case-bundles';
 
-    #[DataProvider('interrogationCycles')]
-    public function test_interrogation_cycles_are_rejected_but_location_navigation_remains_revisitable(array $nodes): void
+    #[DataProvider('locationLinks')]
+    public function test_location_navigation_remains_revisitable(array $nodes): void
     {
         $manifest = CaseBundleFactory::minimalManifest();
-        $manifest['zones'][0]['levels'][0]['presentation_type'] = 'interrogation';
         $manifest['zones'][0]['levels'][0]['nodes'] = $nodes;
         $path = CaseBundleFactory::build($manifest);
-        try {
-            $response = $this->importBundle($path)->assertUnprocessable();
-            $this->assertStringContainsString('Interrogation navigation cannot contain a cycle', $response->getContent());
-            $this->assertDatabaseCount('cases', 0);
-        } finally {
-            unlink($path);
-        }
-        $manifest['zones'][0]['levels'][0]['presentation_type'] = 'location';
-        $path = CaseBundleFactory::build($manifest);
+
         try {
             $this->importBundle($path)->assertCreated();
         } finally {
@@ -42,7 +33,38 @@ class CaseImportValidationTest extends TestCase
         }
     }
 
-    public static function interrogationCycles(): array
+    #[DataProvider('retiredManifestFields')]
+    public function test_legacy_interrogation_manifest_is_rejected_before_persistence(string $field, mixed $value, string $errorField): void
+    {
+        $manifest = CaseBundleFactory::minimalManifest();
+        data_set($manifest, $field, $value);
+        GameCase::creating(fn () => $this->fail('Legacy manifests must not reach persistence.'));
+        $path = CaseBundleFactory::build($manifest);
+
+        try {
+            $this->importBundle($path)->assertUnprocessable()->assertJsonValidationErrors($errorField);
+            $this->assertDatabaseCount('cases', 0);
+            $this->assertDatabaseCount('choices', 0);
+            $this->assertSame([], Storage::disk('local')->allFiles());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public static function retiredManifestFields(): iterable
+    {
+        $level = 'zones.0.levels.0';
+        $choice = "{$level}.nodes.0.choices.0";
+
+        yield 'interrogation level' => ["{$level}.presentation_type", 'interrogation', "{$level}.presentation_type"];
+        yield 'vote prerequisite' => ["{$choice}.requirements.required_choice_refs", ['ch_one'], "{$choice}.requirements"];
+        yield 'empty vote prerequisites' => ["{$choice}.requirements.required_choice_refs", [], "{$choice}.requirements"];
+        yield 'choice penalty' => ["{$choice}.outcomes.trust_loss", 5, "{$choice}.outcomes"];
+        yield 'zero choice penalty' => ["{$choice}.outcomes.trust_loss", 0, "{$choice}.outcomes"];
+        yield 'null choice penalty' => ["{$choice}.outcomes.trust_loss", null, "{$choice}.outcomes"];
+    }
+
+    public static function locationLinks(): array
     {
         return [
             'self' => [[['text' => 'Desk', 'choices' => [['text' => 'Again', 'outcomes' => ['next_question_index' => 0]]]]]],
@@ -119,7 +141,7 @@ class CaseImportValidationTest extends TestCase
             'investigation_requests.0.required_evidence_refs', 'investigation_requests.0.required_character_refs',
             "{$choice}.outcomes.unlock_evidence_refs", "{$choice}.outcomes.unlock_levels_refs",
             "{$choice}.outcomes.unlock_location_point_refs", "{$choice}.outcomes.character_updates",
-            "{$choice}.requirements.required_evidence_refs", "{$choice}.requirements.required_choice_refs"] as $field) {
+            "{$choice}.requirements.required_evidence_refs"] as $field) {
             yield $field => [$field, 'invalid collection'];
         }
         foreach (['case', 'evidences.0', 'characters.0', 'investigation_requests.0', 'zones.0',
@@ -129,10 +151,10 @@ class CaseImportValidationTest extends TestCase
         }
         foreach (['evidences.0.description', 'characters.0.background', 'zones.0.description',
             'characters.0.is_guilty', 'evidences.0.evidence_type',
-            "{$choice}.text", "{$choice}.outcomes.feedback", "{$choice}.outcomes.trust_loss",
+            "{$choice}.text", "{$choice}.outcomes.feedback",
             "{$choice}.outcomes.character_updates.0.ref_id", "{$choice}.outcomes.character_updates.0.is_unlocked",
             "{$choice}.outcomes.character_updates.0.status", 'investigation_requests.0.required_evidence_refs.0',
-            "{$choice}.requirements.required_choice_refs.0"] as $field) {
+            "{$choice}.requirements.required_evidence_refs.0"] as $field) {
             yield $field => [$field, ['invalid value']];
         }
         yield 'missing update reference' => ["{$choice}.outcomes.character_updates.0.ref_id", null];
@@ -149,10 +171,6 @@ class CaseImportValidationTest extends TestCase
         yield 'nontext statement' => ['characters.0.statement', ['invalid value']];
         yield 'unknown case field' => ['case.unrecognized', true, 'case'];
         yield 'unknown outcome field' => ["{$choice}.outcomes.unrecognized", true, "{$choice}.outcomes"];
-        foreach ([-1, 101, 2.5, '5', true, null] as $value) {
-            yield 'invalid trust loss '.json_encode($value) => ["{$choice}.outcomes.trust_loss", $value];
-        }
-        yield 'positive trust loss on a location choice' => ["{$choice}.outcomes.trust_loss", 5];
         yield 'node keys must be indexes' => ['zones.0.levels.0.nodes', ['node' => ['text' => 'Hello']]];
         foreach ([-1, 1, 1.5, true, false, 1.0, '0', 'missing', [0]] as $value) {
             yield 'next index '.json_encode($value, JSON_PRESERVE_ZERO_FRACTION) => ["{$choice}.outcomes.next_question_index", $value];
@@ -476,17 +494,28 @@ class CaseImportValidationTest extends TestCase
             ->assertJsonValidationErrors('zones.0.levels.0.required_request_ref');
     }
 
-    public function test_unresolved_choice_requirement_reference_returns_422(): void
+    public function test_choice_cannot_reference_existing_evidence_from_another_case(): void
     {
+        $otherCase = GameCase::create(['title' => 'Other case', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $foreign = $otherCase->evidences()->create(['title' => 'Foreign evidence', 'evidence_type' => 'image']);
         $manifest = CaseBundleFactory::minimalManifest();
-
         $manifest['zones'][0]['levels'][0]['nodes'][0]['choices'][0]['requirements'] = [
-            'required_choice_refs' => ['ch_never_declared'],
+            'required_evidence_refs' => ['ev_'.$foreign->id],
         ];
+        GameCase::creating(fn () => $this->fail('Cross-case references must be rejected before persistence.'));
+        $path = CaseBundleFactory::build($manifest);
 
-        $this->importBundle(CaseBundleFactory::build($manifest))
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('zones.0.levels.0.nodes.0.choices.0.requirements.required_choice_refs.0');
+        try {
+            $this->importBundle($path)->assertUnprocessable()
+                ->assertJsonValidationErrors('zones.0.levels.0.nodes.0.choices.0.requirements.required_evidence_refs.0');
+            $this->assertDatabaseCount('cases', 1);
+            $this->assertDatabaseCount('evidences', 1);
+            $this->assertDatabaseCount('levels', 0);
+            $this->assertDatabaseCount('choices', 0);
+            $this->assertSame([], Storage::disk('local')->allFiles());
+        } finally {
+            unlink($path);
+        }
     }
 
     public function test_all_errors_across_entities_report_together_in_a_single_422(): void

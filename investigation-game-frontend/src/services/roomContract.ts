@@ -84,7 +84,6 @@ export const optionalAuthoredField = <T>(decode: Decoder<T>): Decoder<T | undefi
   value => value === undefined || value === null ? undefined : decode(value);
 export const choiceRequirements = object({
   required_evidence: optionalAuthoredField(list(authoredId)),
-  required_choices: optionalAuthoredField(list(authoredId)),
 });
 export const emptyPhpObject = (value: unknown) => Array.isArray(value) && value.length === 0 ? {} : value;
 const playerChoice = object({
@@ -148,25 +147,6 @@ export const authorEvidence = (value: unknown) => ({
   ...evidence(value), ...object({ is_vital_for_conviction: boolean })(value),
 });
 
-const voteFields = { id, room_id: id, user_id: id, question_id: id, choice_id: id };
-const vote = object({ ...voteFields, encounter_group_id: id });
-const historicalVote = object({ ...voteFields, encounter_group_id: nullable(id) });
-const resolution = object({ id, room_id: id, level_id: id, question_id: id, choice_id: id, encounter_group_id: id, resolved_at: date });
-const groupFields = {
-  room_id: id, level_id: id, creator_user_id: id,
-  status: oneOf('active', 'completed', 'abandoned', 'failed'),
-  current_question_id: nullable(id), finalizes_at: nullable(date),
-  members: list(object({ user_id: id, joined_at: date, left_at: optional(nullable(date)), user: optional(object({ id, name: string })) })),
-};
-const group = object({ id, ...groupFields, finalizes_at: optional(nullable(date)), members: optional(groupFields.members) });
-const decodeSnapshotGroup = object({ id, ...groupFields, votes: list(vote), required_voter_ids: ids, tally: idCounts });
-const snapshotGroup = (value: unknown) => {
-  const group = decodeSnapshotGroup(value);
-  return { ...group, votes: group.votes.filter(vote => vote.question_id === group.current_question_id) };
-};
-const eventGroup = object({
-  group_id: id, ...groupFields, votes: list(vote), required_voter_ids: ids, tally: idCounts, resolution: nullable(resolution),
-});
 const inspection = object({ id: optional(id), room_id: id, choice_id: id, is_dead_end: boolean });
 const filedRequestFields = {
   id, request_type: requestType, created_at: date, evidence_ids: ids, character_ids: optional(nullable(ids)),
@@ -179,8 +159,7 @@ const finalStats = object({
 const snapshot = object({
   id, invite_code: nonempty, case_id: id, host_user_id: id, status: roomStatus, management_trust: nullable(trust),
   realtime_channel: optional(nonempty), final_stats: nullable(finalStats), game_case: roomCase,
-  users: list(roomUser), unlocked_levels: list(reference), completed_levels: list(reference), completed_requests: list(reference),
-  votes: list(historicalVote), encounter_groups: list(snapshotGroup), question_resolutions: list(resolution),
+  users: list(roomUser), unlocked_levels: list(reference), completed_requests: list(reference),
   available_location_point_ids: ids, inspections: list(inspection), filed_requests: list(filedRequest),
   procedural_requests: list(object({ id, request_type: requestType, title: string })),
   accumulated_evidences: list(evidence), accumulated_characters: list(playerCharacter),
@@ -201,8 +180,6 @@ export const roomSnapshot = (value: unknown) => {
   }
   return { room };
 };
-export const groupResponse = object({ message: string, group });
-export const voteResponse = object({ message: string, vote: nullable(vote), group });
 export const inspectionResponse = object({ message: string, inspection, duplicate: boolean });
 
 const characterDelta = (value: unknown) => {
@@ -210,13 +187,11 @@ const characterDelta = (value: unknown) => {
   return delta.status !== undefined || delta.is_unlocked !== undefined ? delta : invalid();
 };
 export const roomEvents = {
-  ManagementTrustChanged: object({ management_trust: trust, trust_loss: trust, reason: oneOf('encounter', 'request', 'verdict') }),
+  ManagementTrustChanged: object({ management_trust: trust, trust_loss: trust, reason: oneOf('request', 'verdict') }),
   LevelTransitioned: object({
     room_id: id, status: roomStatus, message: nullable(string), stats: nullable(finalStats),
-    room_patch: object({ status: roomStatus, completed_levels: list(reference) }),
+    room_patch: object({ status: roomStatus }),
   }),
-  VoteLockedIn: object({ vote }),
-  EncounterGroupUpdated: eventGroup,
   ItemsUnlocked: object({
     unlocked_evidences: list(evidence), unlocked_levels: list(reference),
     character_updates: list(characterDelta), unlocked_location_point_ids: ids,

@@ -46,10 +46,8 @@ it('refreshes once per visible socket reconnection and removes connection and ro
   expect(mocks.refresh).toHaveBeenCalledTimes(1);
   act(() => events.get('LevelTransitioned')?.({ status: 'solved' }));
   expect(mocks.refresh).toHaveBeenCalledTimes(2);
-  act(() => events.get('EncounterGroupUpdated')?.({ room_id: 1, status: 'completed', members: [], required_voter_ids: [] }));
-  expect(mocks.refresh).toHaveBeenCalledTimes(3);
   act(() => events.get('RoomParticipantRemoved')?.({ room_id: 1 }));
-  expect(mocks.refresh).toHaveBeenCalledTimes(4);
+  expect(mocks.refresh).toHaveBeenCalledTimes(3);
   view.unmount();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(disconnect).toHaveBeenCalledOnce();

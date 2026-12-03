@@ -1,4 +1,4 @@
-import { boolean, id, integer, list, nullable, object, oneOf, optional, string } from './decode';
+import { boolean, id, list, nullable, object, oneOf, optional, string } from './decode';
 import {
   authoredFlag, authoredId, authorCharacter, authorEvidence, caseFields, choiceRequirements, emptyPhpObject, levelFields,
   optionalAuthoredField, optionalId, optionalText, questionFields, zoneFields,
@@ -7,7 +7,7 @@ import { CharacterStatus, InvestigationRequestType } from '@/types';
 
 const ids = optionalAuthoredField(list(authoredId));
 const outcomes = object({
-  feedback: optionalAuthoredField(string), next_question_id: optional(nullable(authoredId)), trust_loss: optional(integer),
+  feedback: optionalAuthoredField(string), next_question_id: optional(nullable(authoredId)),
   unlock_evidence: ids, unlock_levels: ids, unlock_location_points: ids, unlock_suspects: ids, unlock_victims: ids,
   character_updates: optionalAuthoredField(list(object({
     id: authoredId, status: optional(oneOf(...Object.values(CharacterStatus))), is_unlocked: optional(authoredFlag),

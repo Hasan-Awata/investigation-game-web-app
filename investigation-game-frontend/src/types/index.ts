@@ -94,15 +94,6 @@ export interface GameCase {
   user_status?: CaseUserStatus | 'solved' | null;
 }
 
-export interface RoomVote {
-  id: number;
-  room_id: number;
-  encounter_group_id: number | null;
-  user_id: number;
-  question_id: number;
-  choice_id: number;
-}
-
 export interface RoomInspection {
   id?: number;
   room_id: number;
@@ -138,10 +129,6 @@ export interface GameRoom {
   users?: RoomUser[];
   unlocked_levels?: { id: number }[];
   completed_requests?: { id: number }[];
-  completed_levels?: { id: number }[];
-  votes?: RoomVote[];
-  encounter_groups?: EncounterGroup[];
-  question_resolutions?: RoomQuestionResolution[];
   available_location_point_ids?: number[];
   inspections?: RoomInspection[];
   filed_requests?: FiledRequest[];
@@ -164,7 +151,6 @@ export interface FinalStats {
 export interface ChoiceOutcomes {
   feedback?: string;
   next_question_id?: number | null;
-  trust_loss?: number;
   unlock_evidence?: number[];
   unlock_levels?: number[];
   unlock_location_points?: number[];
@@ -175,7 +161,6 @@ export interface ChoiceOutcomes {
 
 export interface ChoiceRequirements {
   required_evidence?: number[];
-  required_choices?: number[];
 }
 
 export interface Choice {
@@ -202,32 +187,7 @@ export interface Question {
 
 export type AdminQuestion = Omit<Question, 'choices'> & { choices?: AdminChoice[] };
 
-export interface EncounterGroup {
-  id: number;
-  room_id: number;
-  level_id: number;
-  creator_user_id: number;
-  status: 'active' | 'completed' | 'abandoned' | 'failed';
-  current_question_id: number | null;
-  finalizes_at?: string | null;
-  members?: { user_id: number; joined_at: string; left_at?: string | null; user?: RoomPlayerIdentity }[];
-  votes?: RoomVote[];
-  required_voter_ids?: number[];
-  tally?: Record<number, number>;
-}
-
-export interface RoomQuestionResolution {
-  id: number;
-  room_id: number;
-  level_id: number;
-  question_id: number;
-  choice_id: number;
-  encounter_group_id: number;
-  resolved_at: string;
-}
-
 export const LevelPresentationType = {
-  Interrogation: 'interrogation',
   Location: 'location',
 } as const;
 

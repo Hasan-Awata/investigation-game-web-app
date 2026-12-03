@@ -3,7 +3,7 @@ import type { GameRoom } from '../types';
 import { request, getToken } from './request';
 import { ENV } from '@/config/env';
 import { messageResponse } from './accountContract';
-import { caseDiscovery, playerCase, groupResponse, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomPageRegistration, roomSnapshot, verdictResponse, voteResponse } from './roomContract';
+import { caseDiscovery, playerCase, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomPageRegistration, roomSnapshot, verdictResponse } from './roomContract';
 import { invalid, object, type Decoder } from './decode';
 
 export type SubmitSuspectVerdictResponse = ReturnType<typeof verdictResponse>;
@@ -65,27 +65,6 @@ export const fetchRoomState = async (roomId: number, signal?: AbortSignal): Prom
   }, { signal });
   return result.isSuccess ? success(result.value.room) : result;
 };
-
-export const lockVote = (roomId: number, questionId: number, choiceId: number) =>
-  request(`/rooms/${roomId}/questions/${questionId}/vote`, voteResponse, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ choice_id: choiceId }),
-  });
-
-export const startEncounterGroup = (roomId: number, levelId: number) =>
-  request(`/rooms/${roomId}/levels/${levelId}/start`, groupResponse, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  });
-
-export const joinEncounterGroup = (roomId: number, groupId: number) =>
-  request(`/rooms/${roomId}/encounter-groups/${groupId}/join`, groupResponse, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-  });
-
-export const clearVote = (roomId: number, questionId: number) =>
-  request(`/rooms/${roomId}/questions/${questionId}/vote`, groupResponse, { method: 'DELETE' });
 
 async function submitRoomAttempt<T>(path: string, decode: Decoder<T>, payload: object): Promise<Result<T>> {
   const token = getToken();

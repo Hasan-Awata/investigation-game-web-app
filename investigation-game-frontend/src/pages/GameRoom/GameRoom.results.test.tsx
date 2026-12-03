@@ -203,7 +203,7 @@ it('reconciles realtime terminal statistics with the authoritative HTTP snapshot
   vi.mocked(fetchRoomState).mockResolvedValue(success({ ...active, status: 'solved', final_stats: stats }));
   await act(async () => {
     handlers.get('LevelTransitioned')?.({
-      room_id: 1, status: 'solved', message: 'Realtime result', room_patch: { status: 'solved', completed_levels: [] },
+      room_id: 1, status: 'solved', message: 'Realtime result', room_patch: { status: 'solved' },
       stats: { ...stats, time_taken: 'Broadcast time', xp_awards: { 2: 900 } },
     });
   });

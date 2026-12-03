@@ -121,8 +121,7 @@
     "trustDepleted": "Management Trust reached 0%. The investigation has been closed.",
     "trustLoss": {
       "request": "Request rejected. −{{loss}} trust points. {{remaining}}% remaining.",
-      "verdict": "Verdict rejected. −{{loss}} trust points. {{remaining}}% remaining.",
-      "encounter": "Encounter outcome. −{{loss}} trust points. {{remaining}}% remaining."
+      "verdict": "Verdict rejected. −{{loss}} trust points. {{remaining}}% remaining."
     },
     "requestMismatch": "The submitted items do not establish sufficient grounds.",
     "requestExtras": "Use only directly connected evidence and characters.",

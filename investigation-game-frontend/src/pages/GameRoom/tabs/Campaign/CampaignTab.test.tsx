@@ -168,7 +168,6 @@ describe('shared level preview', () => {
       { id: 20, level_id: 1, text: 'Second scene', choices: [{ id: 201, question_id: 20, text: '10,20 | Point' }] },
     ] };
     mocks.room.game_case!.zones![0].levels = [location];
-    mocks.room.completed_levels = [location];
     mocks.room.inspections = [{ room_id: 1, choice_id: 101, is_dead_end: false }];
     const content = (room: GameRoom) => <RoomDataProvider room={room} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}><CampaignTab /></RoomDataProvider>;
     const view = render(content(mocks.room));

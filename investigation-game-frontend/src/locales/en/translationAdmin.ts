@@ -14,7 +14,7 @@ export const translations = {
     databaseAssetsGroup: "Database Assets",
     casesTab: "📁 Cases (Root)",
     zonesTab: "📍 Zones (Districts)",
-    levelsTab: "📌 Levels (Encounters)",
+    levelsTab: "📌 Locations",
     locationTab: "🎯 Location Sweeps",
     evidencesTab: "🔍 Evidence Locker",
     charactersTab: "👤 Roster / Characters",

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GlobalFeedback, ToastNotification } from '@/context/RoomContext.shared';
-import type { EncounterGroup, FinalStats, GameRoom } from '@/types';
+import type { FinalStats, GameRoom } from '@/types';
 import { InvalidPayload, type Decoder } from '@/services/decode';
 import { roomEvents } from '@/services/roomContract';
 import { getToken } from '@/services/request';
@@ -118,54 +118,9 @@ export function useRoomRealtime({
           ...oldRoom,
           status: oldRoom.status === 'active' ? e.status : oldRoom.status,
           final_stats: oldRoom.final_stats ?? e.stats,
-          completed_levels: patchArray(oldRoom.completed_levels, e.room_patch.completed_levels),
         };
       });
       if (e.status !== 'active') reconcile();
-    });
-
-    listen('VoteLockedIn', roomEvents.VoteLockedIn, e => {
-      if (e.vote.room_id !== roomId) { reconcile(); return; }
-      patchRoomData((oldRoom: GameRoom) => {
-        const newVotes = [...(oldRoom.votes || [])];
-        const existingVoteIndex = newVotes.findIndex(v => v.user_id === e.vote.user_id && v.question_id === e.vote.question_id);
-
-        if (existingVoteIndex >= 0) {
-          newVotes[existingVoteIndex] = e.vote;
-        } else {
-          newVotes.push(e.vote);
-        }
-
-        return { ...oldRoom, votes: newVotes };
-      });
-    });
-
-    listen('EncounterGroupUpdated', roomEvents.EncounterGroupUpdated, event => {
-      if (event.room_id !== roomId
-          || event.votes.some(vote => vote.room_id !== roomId || vote.encounter_group_id !== event.group_id)
-          || (event.resolution && (event.resolution.room_id !== roomId || event.resolution.encounter_group_id !== event.group_id))) {
-        reconcile();
-        return;
-      }
-      const { group_id: id, resolution, ...fields } = event;
-      let currentQuestionChanged = false;
-      patchRoomData((oldRoom: GameRoom) => {
-        const groups = [...(oldRoom.encounter_groups ?? [])];
-        const index = groups.findIndex(group => group.id === event.group_id);
-        const previous = index >= 0 ? groups[index] : undefined;
-        currentQuestionChanged = event.current_question_id !== previous?.current_question_id;
-        const updated: EncounterGroup = { ...previous, ...fields, id };
-        if (index >= 0) groups[index] = updated;
-        else groups.push(updated);
-        const resolutions = [...(oldRoom.question_resolutions ?? [])];
-        if (resolution) {
-          const resolutionIndex = resolutions.findIndex(item => item.id === resolution.id);
-          if (resolutionIndex >= 0) resolutions[resolutionIndex] = resolution;
-          else resolutions.push(resolution);
-        }
-        return { ...oldRoom, encounter_groups: groups, question_resolutions: resolutions };
-      });
-      if (event.status !== 'active' || currentQuestionChanged) reconcile();
     });
 
     const announcedReveals = new Set<number>();
@@ -295,8 +250,6 @@ export function useRoomRealtime({
       unsubscribeConnection();
       channel.stopListening('ManagementTrustChanged');
       channel.stopListening('LevelTransitioned');
-      channel.stopListening('VoteLockedIn');
-      channel.stopListening('EncounterGroupUpdated');
       channel.stopListening('ItemsUnlocked');
       channel.stopListening('LocationInspected');
       channel.stopListening('RequestFiled');

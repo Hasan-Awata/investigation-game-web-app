@@ -8,7 +8,6 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Artisan;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
 use Tests\TestCase;
@@ -66,7 +65,7 @@ class CasePlayabilityTest extends TestCase
             try {
                 $this->play($fixture, [
                     ['action' => 'inspect', 'index' => 1],
-                    ['action' => 'vote', 'index' => 2],
+                    ['action' => 'inspect', 'index' => 2],
                     ['action' => 'investigate', 'index' => 1],
                 ]);
             } finally {
@@ -102,7 +101,7 @@ class CasePlayabilityTest extends TestCase
         $roomId = $this->postJson('/api/rooms', ['case_id' => $case->id])->assertCreated()->json('room.id');
         $room = "/api/rooms/{$roomId}";
         $choices = Choice::query()->whereHas('question.level.zone', fn ($zone) => $zone->where('case_id', $case->id))
-            ->with('question')->orderBy('id')->get();
+            ->orderBy('id')->get();
         $requests = $case->investigationRequests()->with('requiredEvidences', 'requiredCharacters')->orderBy('id')->get();
 
         foreach ($steps as $offset => $step) {
@@ -110,7 +109,7 @@ class CasePlayabilityTest extends TestCase
             $this->assertIsArray($step, "Step {$number} must be an object.");
             $action = $step['action'] ?? null;
             $index = $step['index'] ?? null;
-            $this->assertContains($action, ['inspect', 'vote', 'investigate'], "Invalid action at step {$number}.");
+            $this->assertContains($action, ['inspect', 'investigate'], "Invalid action at step {$number}.");
             $this->assertIsInt($index, "Invalid index at step {$number}.");
 
             if ($action === 'investigate') {
@@ -125,23 +124,7 @@ class CasePlayabilityTest extends TestCase
             }
 
             $choice = $this->itemAt($choices, $index, $number);
-            if ($action === 'inspect') {
-                $this->postJson("{$room}/inspect", ['choice_id' => $choice->id])->assertOk();
-
-                continue;
-            }
-
-            $question = $choice->question;
-            $activeGroup = $this->getJson($room)->assertOk()->json('room.encounter_groups');
-            if (! collect($activeGroup)->contains(fn (array $group) => $group['status'] === 'active' && $group['level_id'] === $question->level_id)) {
-                $this->postJson("{$room}/levels/{$question->level_id}/start")->assertCreated();
-            }
-            $this->postJson("{$room}/questions/{$question->id}/vote", ['choice_id' => $choice->id])->assertOk();
-            $this->travel(6)->seconds();
-            $this->assertSame(0, Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--sleep' => 0, '--tries' => 1]));
-            $this->assertDatabaseHas('room_question_resolutions', [
-                'room_id' => $roomId, 'question_id' => $question->id, 'choice_id' => $choice->id,
-            ]);
+            $this->postJson("{$room}/inspect", ['choice_id' => $choice->id])->assertOk();
         }
 
         $this->postJson("{$room}/suspects/submit", [
@@ -174,7 +157,7 @@ class CasePlayabilityTest extends TestCase
         $manifest = CaseBundleFactory::characterManifest([
             'characters' => [
                 ['is_guilty' => true, 'background' => 'Works at the records desk.'],
-                ['ref_id' => 'suspect', 'zone_ref' => 'zone_interview', 'name' => 'Suspect', 'statement' => 'I took the envelope.', 'is_guilty' => true],
+                ['ref_id' => 'suspect', 'zone_ref' => 'zone_annex', 'name' => 'Suspect', 'statement' => 'I took the envelope.', 'is_guilty' => true],
             ],
         ]);
         $manifest['evidences'] = [
@@ -186,27 +169,32 @@ class CasePlayabilityTest extends TestCase
             'required_evidence_refs' => ['clue'], 'required_character_refs' => ['suspect'],
             'unlocks_evidence_ref' => 'proof',
         ]];
-        $manifest['zones'][0]['levels'] = [
-            [
-                'ref_id' => 'scene', 'title' => 'Scene', 'details' => 'Search the scene.',
-                'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location',
-                'nodes' => [['text' => 'Search', 'choices' => [[
-                    'text' => '10,10|Search', 'outcomes' => [
+        $manifest['zones'][0]['levels'] = [[
+            'ref_id' => 'scene', 'title' => 'Scene', 'details' => 'Search the scene.',
+            'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location',
+            'nodes' => [
+                ['text' => 'Records desk', 'choices' => [[
+                    'text' => '10,10|Check the records desk', 'outcomes' => [
+                        'next_question_index' => 1,
                         'unlock_evidence_refs' => ['clue'],
-                        'unlock_levels_refs' => ['interview'],
+                        'unlock_levels_refs' => ['annex'],
+                        'unlock_location_point_refs' => ['locker'],
                         'character_updates' => [['ref_id' => 'witness', 'status' => 'deceased']],
                     ],
-                ]]]],
+                ]]],
+                ['text' => 'Storage alcove', 'choices' => [[
+                    'ref_id' => 'locker', 'text' => '20,25|Check the locker',
+                    'requirements' => ['required_evidence_refs' => ['clue']],
+                    'outcomes' => ['character_updates' => [['ref_id' => 'suspect', 'is_unlocked' => true]]],
+                ]]],
             ],
-        ];
+        ]];
         $manifest['zones'][] = [
-            'ref_id' => 'zone_interview', 'title' => 'Interview Office', 'order_index' => 2,
+            'ref_id' => 'zone_annex', 'title' => 'Evidence Annex', 'order_index' => 2,
             'levels' => [[
-                'ref_id' => 'interview', 'title' => 'Interview', 'details' => 'Question the witness.',
-                'order_index' => 1, 'presentation_type' => 'interrogation',
-                'nodes' => [['text' => 'What happened?', 'choices' => [[
-                    'text' => 'Identify the suspect', 'outcomes' => ['character_updates' => [['ref_id' => 'suspect', 'is_unlocked' => true]]],
-                ]]]],
+                'ref_id' => 'annex', 'title' => 'Annex entrance', 'details' => 'Examine the entrance.',
+                'order_index' => 1, 'presentation_type' => 'location',
+                'nodes' => [['text' => 'Entrance', 'choices' => [['text' => '30,10|Check the door']]]],
             ]],
         ];
 

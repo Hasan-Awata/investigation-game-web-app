@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { getLocalUser } from '@/utils/userState';
 import { useQueryClient } from '@tanstack/react-query';
 import { useGameMutation } from '@/hooks/useGameMutation';
 import { useRoomData } from '@/context/RoomContext.shared';
@@ -256,8 +255,7 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
             const isDeadEndClicked = clickedDeadEnds.has(choice.id);
 
             // STRICT FILTER CHECK
-            const ownVotes = room.votes?.filter(vote => vote.user_id === getLocalUser()?.id) ?? [];
-            const isNarrativeLocked = checkIsLockedByNarrative(choice, accumulatedEvidences, ownVotes);
+            const isNarrativeLocked = checkIsLockedByNarrative(choice, accumulatedEvidences);
             const isDiscovered = isSelected || isDeadEndClicked;
 
             let zoneClass = locationPhase['loc-hover-zone'];

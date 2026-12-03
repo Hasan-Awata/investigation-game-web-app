@@ -61,42 +61,10 @@ class CaseManifestValidator
 
         $refs = $this->buildRefRegistries($manifest, $errors);
         $errors = array_merge_recursive($errors, $this->validateCrossReferences($manifest, $refs));
-        $errors = array_merge_recursive($errors, $this->validateInterrogationCycles($manifest));
 
         if (! empty($errors)) {
             throw ValidationException::withMessages($errors);
         }
-    }
-
-    /** Interrogation questions resolve once; revisiting one traps the active group. */
-    private function validateInterrogationCycles(array $manifest): array
-    {
-        $errors = [];
-        foreach ($manifest['zones'] ?? [] as $z => $zone) {
-            foreach ($zone['levels'] ?? [] as $l => $level) {
-                if (($level['presentation_type'] ?? null) !== 'interrogation') continue;
-                $nodes = $level['nodes'] ?? [];
-                $state = [];
-                $visit = function (int $index) use (&$visit, &$state, &$errors, $nodes, $z, $l): void {
-                    $state[$index] = 1;
-                    foreach ($nodes[$index]['choices'] ?? [] as $c => $choice) {
-                        $next = $choice['outcomes']['next_question_index'] ?? null;
-                        if ($next === null || !array_key_exists($next, $nodes)) continue;
-                        if (($state[$next] ?? 0) === 1) {
-                            $errors["zones.{$z}.levels.{$l}.nodes.{$index}.choices.{$c}.outcomes.next_question_index"][] =
-                                'Interrogation navigation cannot contain a cycle: answered questions cannot be answered again.';
-                        } elseif (($state[$next] ?? 0) === 0) {
-                            $visit($next);
-                        }
-                    }
-                    $state[$index] = 2;
-                };
-                foreach (array_keys($nodes) as $index) {
-                    if (($state[$index] ?? 0) === 0) $visit($index);
-                }
-            }
-        }
-        return $errors;
     }
 
     private function rules(bool $usesZoneRefs): array
@@ -204,10 +172,9 @@ class CaseManifestValidator
                 }
             }],
             'zones.*.levels.*.nodes.*.choices.*.outcomes.character_updates.*.status' => ['nullable', new Enum(CharacterStatus::class)],
-            'zones.*.levels.*.nodes.*.choices.*.requirements' => ['nullable', 'array'],
+            'zones.*.levels.*.nodes.*.choices.*.requirements' => ['nullable', 'array:required_evidence_refs'],
             'zones.*.levels.*.nodes.*.choices.*.requirements.required_evidence_refs' => ['nullable', 'array', 'list'],
             'zones.*.levels.*.nodes.*.choices.*.requirements.required_evidence_refs.*' => ['required', 'string'],
-            'zones.*.levels.*.nodes.*.choices.*.requirements.required_choice_refs' => ['missing'],
         ];
     }
 
@@ -377,10 +344,6 @@ class CaseManifestValidator
                     $seen = [];
 
                     foreach ($node['choices'] ?? [] as $c => $choice) {
-                        if ($level['presentation_type'] === 'location' && ! empty($choice['outcomes']['trust_loss'])) {
-                            $errors["zones.{$z}.levels.{$l}.nodes.{$n}.choices.{$c}.outcomes.trust_loss"][] =
-                                'Only encounter choices can deduct Management Trust.';
-                        }
                         $text = is_array($choice) ? ($choice['text'] ?? null) : null;
 
                         if ($text === null) {
@@ -587,9 +550,6 @@ class CaseManifestValidator
                         }
                         foreach ($requirements['required_evidence_refs'] ?? [] as $j => $ref) {
                             $check($ref, 'evidence', "{$choiceBase}.requirements.required_evidence_refs.{$j}");
-                        }
-                        foreach ($requirements['required_choice_refs'] ?? [] as $j => $ref) {
-                            $check($ref, 'choice', "{$choiceBase}.requirements.required_choice_refs.{$j}");
                         }
                     }
                 }

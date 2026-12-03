@@ -241,14 +241,7 @@ class GameRoomController extends Controller
         $room->unsetRelation('unlockedEvidences');
         $room->unsetRelation('unlockedCharacters');
 
-        return response()->json(['room' => [
-            ...$room->toArray(),
-            // Required by the Sprint 2 snapshot decoder.
-            'completed_levels' => [],
-            'votes' => [],
-            'encounter_groups' => [],
-            'question_resolutions' => [],
-        ]], 200);
+        return response()->json(['room' => $room->toArray()], 200);
     }
 
     private function projectPlayerLevels(GameRoom $room): void

@@ -10,16 +10,12 @@ const normalizeRequirements = (requirements?: DraftChoice['requirements']): Choi
   if (Array.isArray(requirements?.required_evidence) && requirements.required_evidence.length > 0) {
     clean.required_evidence = requirements.required_evidence.map(Number);
   }
-  if (Array.isArray(requirements?.required_choices) && requirements.required_choices.length > 0) {
-    clean.required_choices = requirements.required_choices.map(Number);
-  }
   return Object.keys(clean).length > 0 ? clean : undefined;
 };
 
 const normalizeOutcomes = (outcomes?: DraftChoice['outcomes']): ChoiceOutcomesDraft | undefined => {
   if (!outcomes) return undefined;
   const clean: ChoiceOutcomesDraft = {};
-  if (outcomes.trust_loss) clean.trust_loss = outcomes.trust_loss;
   const feedback = outcomes.feedback?.trim();
   if (feedback) clean.feedback = feedback;
   if (outcomes.next_question_id) clean.next_question_id = Number(outcomes.next_question_id);
@@ -34,9 +30,7 @@ const normalizeOutcomes = (outcomes?: DraftChoice['outcomes']): ChoiceOutcomesDr
 };
 
 /**
- * Prepares choices for the wire: drops empty sub-objects and trims/omits
- * values the backend stores verbatim (an empty `feedback` would shadow the
- * default hint, `trust_loss: 0` would arrive as the truthy `'0'`).
+ * Drops empty sub-objects and trims feedback so blank text falls back to the default hint.
  *
  * Client-side identities (`crypto.randomUUID()` on unsaved choices) are
  * stripped: `choices.*.id` must be an integer, and omitting the id is how

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Character, GameRoom, Level } from '@/types';
+import type { Character, GameRoom } from '@/types';
 import { groupCharacters } from '@/utils/characterVerdict';
 import CharactersTab from './CharactersTab';
 
@@ -21,10 +21,7 @@ const witness = { id: 1, name: 'Witness' } as Character;
 beforeEach(() => {
   vi.clearAllMocks();
   characters = [];
-  room = { game_case: { zones: [{ levels: [
-    { id: 1, is_initial: true, presentation_type: 'location' },
-    { id: 2, is_initial: true, presentation_type: 'interrogation' },
-  ] as Level[] }] }, completed_levels: [], accumulated_characters: [] } as unknown as GameRoom;
+  room = { id: 1, case_id: 1, host_user_id: 1, invite_code: 'TEST', status: 'active', management_trust: 100, accumulated_characters: [] };
 });
 function tab(guilty: number[] = [], isSubmitting = false, feedback: { type: 'error'; message: string } | null = null, unassigned: number[] = []) {
   return <CharactersTab pools={groupCharacters(characters, { guilty, unassigned })} canFile viewedCharacters={new Set()} isSubmitting={isSubmitting} feedback={feedback} submitVerdict={submit} clearFeedback={acknowledge} />;
@@ -33,18 +30,12 @@ it('blocks filing when no character has been discovered', () => {
   render(tab());
   expect(screen.getByRole('button', { name: key('submit') })).toBeDisabled();
 });
-it('allows filing with an unassigned character and an unfinished initial interrogation', () => {
+it('allows filing with a discovered character and an empty Guilty pool', () => {
   room.accumulated_characters = [witness];
   characters = [witness];
   render(tab([], false, null, [witness.id]));
   fireEvent.click(screen.getByRole('button', { name: key('submit') }));
   expect(submit).toHaveBeenCalledOnce();
-});
-it('allows a case with only locations to use the normal assessment rules', () => {
-  room.game_case!.zones![0].levels = [{ id: 1, is_initial: true, presentation_type: 'location' }] as Level[];
-  room.accumulated_characters = [witness];
-  render(tab());
-  expect(screen.getByRole('button', { name: key('submit') })).toBeEnabled();
 });
 it('renders both pools in drop order alongside the shared filing action', () => {
   characters = [1, 2, 3, 4].map(id => ({ id, name: String(id) } as Character));

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
-import type { GameRoom, Level } from '@/types';
+import type { Evidence, GameRoom, Level } from '@/types';
 import LocationPhase from './LocationPhase';
 import { useState } from 'react';
 import type { GlobalFeedback } from '@/context/RoomContext';
@@ -28,7 +28,6 @@ const room: GameRoom = {
   management_trust: 100,
   available_location_point_ids: [501],
   inspections: [],
-  votes: [],
 };
 
 const level: Level = {
@@ -93,9 +92,9 @@ describe('LocationPhase', () => {
   });
 });
 
-function renderLocation(sceneRoom = room, sceneLevel = level) {
+function renderLocation(sceneRoom = room, sceneLevel = level, evidence: Evidence[] = []) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><RoomDataProvider room={sceneRoom} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}><FeedbackHarness sceneLevel={sceneLevel} /></RoomDataProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><RoomDataProvider room={sceneRoom} accumulatedEvidences={evidence} accumulatedCharacters={[]} refreshRoomData={vi.fn()}><FeedbackHarness sceneLevel={sceneLevel} /></RoomDataProvider></QueryClientProvider>);
 }
 
 describe('location workspace controls', () => {
@@ -166,5 +165,23 @@ describe('location workspace controls', () => {
     view.unmount();
     renderLocation(room, { ...level, questions: undefined });
     expect(screen.getByText('No scenes are open for inspection yet.')).toBeInTheDocument();
+  });
+
+  it.each(['en', 'ar'])('shows an evidence-gated point only after its evidence is available (%s)', async language => {
+    await i18n.changeLanguage(language);
+    const scene = level.questions![0];
+    const gated = { ...level, questions: [{ ...scene, choices: [
+      { ...scene.choices![0], requirements: { required_evidence: [7] } },
+    ] }] };
+    const inspect = i18n.t('pages.gameRoom.campaign.levels.location.inspectLocation');
+
+    const view = renderLocation(room, gated);
+    fireEvent.click(screen.getByRole('button', { name: inspect }));
+    expect(screen.queryByRole('button', { name: 'Evidence cache' })).not.toBeInTheDocument();
+    view.unmount();
+
+    renderLocation(room, gated, [{ id: 7, case_id: room.case_id, title: 'Key', is_initial: false, evidence_type: 'image' }]);
+    fireEvent.click(screen.getByRole('button', { name: inspect }));
+    expect(screen.getByRole('button', { name: 'Evidence cache' })).toBeEnabled();
   });
 });
