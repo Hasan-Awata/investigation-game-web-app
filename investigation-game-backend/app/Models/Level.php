@@ -21,8 +21,6 @@ class Level extends Model
         'presentation_type',
     ];
 
-    protected $hidden = ['required_request_id'];
-
     protected function casts(): array
     {
         return [

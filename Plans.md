@@ -237,8 +237,8 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 | 1 · Bundle fields and fixtures | Complete and committed | User committed Sprint 1 in `308ad4e`. |
 | 2 · Admin authoring | Complete and committed | User committed Sprint 2 in `9ea9c75`. User browser checkpoint pending. |
 | 3A · Player verification preparation | Complete and committed | User committed Sprint 3A in `974f809`. |
-| 3B · Player cutover | Complete, awaiting review and commit | Focused checks and the common gate passed. Nine room routes remain. User end-to-end browser checkpoint pending. |
-| 4 · Schema and final verification | Pending | Requires Sprint 3B review, user commit and explicit approval. |
+| 3B · Player cutover | Complete and committed | User committed Sprint 3B in `bd8db8c`. User end-to-end browser checkpoint pending. |
+| 4 · Schema and final verification | Complete, awaiting review and commit | Schema checks and common gate passed on disposable SQLite with the existing Pint baseline. User browser checkpoint pending. |
 
 ## Session Log
 
@@ -364,6 +364,41 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 
 - In a synthetic browser room, checked the surviving sidebar controls, keyboard collapse and focus, map travel, a hidden lead, and the released location workspace at 1280 × 900 in English. At 430 × 860 in Arabic, checked RTL navigation and long district and location labels, added a released character from the map, dragged it both ways between the verdict pools, and verified keyboard pickup and cancellation. The evidence viewer opened by keyboard and returned focus on Escape. Automated tests exercised evidence pointer drag, its overlay, and clearing the drag when released over no target. Native touch, browser reduced-motion emulation, live Reverb and the user's end-to-end checkpoint remain pending. The synthetic preview used no case media.
 - All edits are uncommitted. Next command for review is `git diff -- Plans.md investigation-game-backend investigation-game-frontend`. Sprint 4 requires the user's commit and explicit approval.
+
+### 2026-12-03 · Sprint 4 · Schema and final verification
+
+- The user explicitly approved Sprint 4 on `codex/procedural-requests-removal`. HEAD and the initial graph matched `bd8db8c48592b507dfc881183df2e00482d28ded`. The initial `git status --short` and `git diff --stat` returned no output.
+- Added `investigation-game-backend/database/migrations/2026_12_03_000003_drop_procedural_requests.php` and `investigation-game-backend/tests/Feature/ProceduralRequestRetirementMigrationTest.php`. The migration drops the level FK and gate column before the five procedure tables, deletes request attempts, and preserves verdict attempts and shared room state. Its `down()` requires a pre-migration backup. Both SQLite paths enforce foreign keys and pass `PRAGMA foreign_key_check`. The upgrade verifies retained inspection, level, point, evidence and character rows, verdict attempt payload, room trust, and shared indexes and foreign keys.
+- Modified `investigation-game-backend/app/Models/Level.php` to remove the temporary hidden field. With explicit user approval, modified `investigation-game-backend/tests/Feature/Admin/AdminLevelProcedureRemovalTest.php` to replace the retired SQL fixture with a representative numeric field value. The test still checks rejection of numeric, null and empty values, unchanged state on rejected updates, and field absence on successful responses. Updated `Plans.md`. Reviewed `investigation-game-backend/README.md` and confirmed its existing import rejection, choice outcome, and inspection-only walkthrough instructions match Sprint 1.
+- Ignored local guide changes, outside the Git diff: deleted `story-building-guides/INVESTIGATIONREQUESTS.md` and removed retired field lists, walkthrough instructions and links from `story-building-guides/CASE.md`, `story-building-guides/CHARACTERS.md`, `story-building-guides/GUIDE.md`, `story-building-guides/LEVELS/LOCATION.md`, `story-building-guides/LEVELS/SHARED.md`, `story-building-guides/EVIDENCES/SHARED.md`, and `story-building-guides/EVIDENCES/BUGS.md`.
+- Used disposable sibling apps, a generated test application key, scratch storage, PHP 8.2.12 and in-memory SQLite 3.39.2, and Node 24.15.0. The checkout databases, queues and case media were outside verification. Scratch bootstrap permissions required running PHP with scratch filesystem access. The initial copy filters also omitted `Events.php` from a backend vendor package and dependency `dist` folders from the frontend. Recopying the installed dependencies restored those files. The first three focused schema attempts each exited 2 with 7 passed, 1 failed, and 46 assertions. Added the required character `zone_id` and `statement` and level `details` to the upgrade fixture. The fresh schema test passed on all runs.
+
+| Check | Exact result |
+| --- | --- |
+| Focused `php artisan test --no-ansi --filter 'ProceduralRequestRetirementMigrationTest\|CharacterAuthoringMigrationTest\|ManagementTrustMigrationTest\|BackgroundCheckMigrationTest'` | Exit 0. 8 passed, 88 assertions, 0 skipped, 1.99 s. |
+| `php artisan route:list --path=api/rooms --no-ansi` | Exit 0. Nine routes. Inspection and suspect submission remain registered. |
+| `php artisan route:list --path=investigation-requests --no-ansi` | Exit 0. Zero matching routes. Laravel printed its no-match diagnostic. |
+| `php artisan test --no-ansi` | Exit 0. 450 passed, 4,103 assertions, 2 skipped, 40.37 s. The skips cover Windows symlink permission and the optional MySQL payment race test. |
+| `php vendor/laravel/pint/builds/pint --test --format=json` | Baseline and final Sprint 4 exit 1. Both report the identical 111 paths and 309 path-and-fixer pairs. Checking both new PHP files alone exited 0. The first sprint Pint run also linted the disposable benchmark probe, which was moved outside the app before the final comparison. |
+| `npm test` | Exit 0. Vitest 5.0.4, 59 files, 415 tests passed, 0 skipped, 34.37 s. Existing jsdom `Window.scrollTo` diagnostic. |
+| `npm run lint` | Exit 0. One unused ESLint directive warning at `src/pages/Admin/hooks/useObjectUrl.ts:16`, a source file unchanged by Sprint 4. |
+| `npm run build` | Exit 0. Vite build 3.35 s. |
+| Retired-symbol scan | Primary `rg` exit 0 with 96 matching lines: 60 historical and cleanup migration lines, 32 rejection, absence or upgrade test lines, 3 `missing` validator rules, and 1 README line documenting rejection. The seven current guides had zero matches (`rg` exit 1). The secondary `rg` exited 0 with four lines in `serializeFormData.test.ts` that exercise generic array serialization using `required_evidence_ids`. No live procedure route, relation, mutation, realtime registration or UI matched. |
+| ZIP manifests | Exit 0. `full.zip`, `minimal.zip`, and `legacy-node-audio.zip` each had no retired manifest fields. |
+| `graphify update . --force` | Exit 0. Rebuilt 3,607 nodes and 9,400 edges across 224 communities. Zero nodes resolved the removed implementations or tray view. Graphify reported retaining 45 cached nodes outside its current scan corpus. |
+| `git diff --check` and `git status --short` | Both exit 0. Three modified tracked files including this plan, two untracked PHP files listed above, and zero staged files. |
+
+`php scripts/benchmark-backend.php` exited 0 before and after the migration, including on the paired repeat below. Snapshot timing is warm median/p95 in milliseconds. The inspect timing is a single action sample.
+
+| Fixture | Original plan baseline queries / bytes / ms | Sprint 4 base repeat queries / bytes / ms | Sprint 4 repeat queries / bytes / ms |
+| --- | --- | --- | --- |
+| Fresh location room | 21 / 7,376 / 8.71 / 10.15 | 18 / 7,253 / 7.23 / 11.46 | 18 / 7,253 / 6.39 / 8.92 |
+| Deep room, eight players and 30 linked inspections | 21 / 178,910 / 102.92 / 114.49 | 18 / 178,247 / 98.82 / 123.51 | 18 / 178,247 / 95.08 / 126.44 |
+| Inspect | 19 / 213 / timing unrecorded | 19 / 213 / 14.7384 | 19 / 213 / 11.1962 |
+
+- The first comparison measured fresh median/p95 of 8.74/10.97 ms at the Sprint 4 base and 6.70/8.47 ms after the migration. Deep median/p95 was 102.87/112.66 ms at base and 101.09/137.72 ms after. Inspect measured 223.8901 ms at base and 11.3915 ms after. Counts and bytes matched the paired repeat. Deep p95 was higher in both Sprint 4 runs, by 25.06 ms and 2.93 ms, while deep medians fell. The original plan's 36-query, 236-byte room creation result also matched both sides.
+- A separate disposable query probe explicitly marked 20 extra levels undiscovered in the benchmark fixture. The snapshot executed 18 queries with two discovered levels and 30 linked inspections (18,963 bytes), 18 after discovering all 22 levels (162,087 bytes), and 18 after releasing 80 more points (177,267 bytes). The probe exited 0.
+- The user browser checkpoint remains pending. Sprint 4 changed no rendered UI. The intended database engine and live Reverb remain unverified. Next review command is `git diff -- Plans.md investigation-game-backend`, with the two new files listed by `git status --short`. The changes are uncommitted for user review.
 
 ### Entry format for each implementation session
 
