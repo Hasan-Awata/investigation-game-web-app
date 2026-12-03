@@ -11,9 +11,7 @@ import { InvalidPayload } from '@/services/decode';
 /**
  * Unified mutation wrapper for every game action.
  *
- * Before this hook, each of the six game mutations in `useInvestigationPhase`,
- * `useSuspectVerdict` and `useInvestigationRequest` repeated the same three
- * things by hand:
+ * Room mutations share three steps:
  *   1. unwrap the `Result<T>` from `@/services/api` and throw on failure,
  *   2. reach into a half-known error shape to find a renderable string,
  *   3. push a `GlobalFeedback` object into `RoomContext`.
@@ -59,10 +57,8 @@ export interface GameMutationConfig<TData, TVars, TContext = unknown> {
   /**
    * Set to `false` when the caller renders its own feedback surface.
    *
-   * `useSuspectVerdict` and `useInvestigationRequest` both drive a tab-local
-   * modal (indictment / procedural request) rather than the global overlay,
-   * so for them the unified error dispatch would raise a second, duplicate
-   * notification. Defaults to `true`.
+   * The verdict hook renders its own indictment feedback and opts out of
+   * global error feedback. Defaults to `true`.
    */
   dispatchErrorFeedback?: boolean;
 

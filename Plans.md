@@ -236,8 +236,8 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 | --- | --- | --- |
 | 1 · Bundle fields and fixtures | Complete and committed | User committed Sprint 1 in `308ad4e`. |
 | 2 · Admin authoring | Complete and committed | User committed Sprint 2 in `9ea9c75`. User browser checkpoint pending. |
-| 3A · Player verification preparation | Complete, awaiting review and commit | Focused checks and the common gate passed. Review the uncommitted tests and Laravel-generated fixture. |
-| 3B · Player cutover | Pending | Requires Sprint 3A review, user commit and explicit approval. |
+| 3A · Player verification preparation | Complete and committed | User committed Sprint 3A in `974f809`. |
+| 3B · Player cutover | Complete, awaiting review and commit | Focused checks and the common gate passed. Nine room routes remain. User end-to-end browser checkpoint pending. |
 | 4 · Schema and final verification | Pending | Requires Sprint 3B review, user commit and explicit approval. |
 
 ## Session Log
@@ -326,6 +326,44 @@ The automated sprint gates are above. The user verifies the rendered behavior be
 
 - No rendered UI changed in Sprint 3A. Manual UI checkpoints remain pending as listed in the plan.
 - The sprint is uncommitted for user review. Next command is `git diff -- Plans.md investigation-game-backend/tests/Feature/PlayerContractTest.php investigation-game-frontend/src`. Sprint 3B requires the user's commit and explicit approval.
+
+### 2026-12-03 · Sprint 3B · Player cutover
+
+- The user explicitly approved Sprint 3B on `codex/procedural-requests-removal`. HEAD and graph matched `974f809c7676d4e4640b1962e830b804a99b9639`. Initial `git status --short` and `git diff --stat` had no output.
+- Removed the player submission route, procedure runtime, snapshot and realtime fields, tray, map gate action, and sidebar drag-to-open behavior. Inspections retain discovery, prerequisites, and case and room authorization. Character pools and card previews remain available. Verdicts retain the 25-point trust penalty, replay, and terminal results. Hid the physical gate column from Eloquent JSON for this checkpoint. The fixture comparison confirmed that only the four retired keys were removed from the Sprint 3A payload, and Laravel fixture equality passed.
+- The user approved two direct dependency edits found during tracing. `ZoneCard.tsx` used `Level.required_request_id` to show a warrant badge. Removed that branch and its badge-only styles, and retained available and restricted lead states. `AdminLevelProcedureRemovalTest.php` used `GameCase::investigationRequests()` and Level mass assignment to seed a legacy gate. Seeded through the query builder, preserved the existing validation and persistence assertions, and confirmed the update response hides the legacy column.
+- Backend modified, under `investigation-game-backend/`:
+  - `app/Http/Controllers/GameRoomController.php`, `app/Models/GameCase.php`, `app/Models/GameRoom.php`, `app/Models/Level.php`, `app/Services/LocationInspectionService.php`, `routes/api.php`.
+  - `tests/Feature/Admin/AdminLevelProcedureRemovalTest.php`, `tests/Feature/ConcludedRoomIntegrityTest.php`, `tests/Feature/PlayerContractTest.php`.
+- Backend deleted, under `investigation-game-backend/`:
+  - `app/Enums/InvestigationRequestType.php`, `app/Events/RequestFiled.php`, `app/Http/Controllers/InvestigationRequestController.php`, `app/Models/InvestigationRequest.php`, `app/Models/RoomFiledRequest.php`, `app/Services/InvestigationRequestService.php`, `tests/Feature/InvestigationRequestSubmissionTest.php`.
+- Frontend modified, under `investigation-game-frontend/src/`:
+  - `components/notificationIcons.tsx`, `components/notificationIcons.test.tsx`, `hooks/useGameMutation.ts`, `locales/en/translation.json`, `locales/ar/translation.json`, `services/api.ts`, `services/fixtures/player-contract.json`, `services/roomContract.ts`, `services/roomContract.test.ts`, `types/index.ts`.
+  - Under `pages/GameRoom/`, `GameRoomLayout.module.css`, `GameRoomLayout.test.tsx`, `GameRoomLayout.tsx`, `components/RoomSidebar/RoomSidebar.tsx`, `components/RoomWorkspace/RoomWorkspace.tsx`, `hooks/useRoomDragAndDrop.ts`, `hooks/useRoomRealtime.ts`, `tabs/Campaign/CampaignTab.module.css`, `tabs/Campaign/CampaignTab.test.tsx`, `tabs/Campaign/CampaignTab.tsx`, `tabs/Campaign/LevelCard.test.tsx`, `tabs/Campaign/LevelCard.tsx`, `tabs/Campaign/Levels/Location/LocationPhase.test.tsx`, `tabs/Campaign/ZoneCard.module.css`, `tabs/Campaign/ZoneCard.test.tsx`, `tabs/Campaign/ZoneCard.tsx`, `tabs/EvidenceBoard/EvidenceCard.test.tsx`.
+- Frontend deleted, under `investigation-game-frontend/src/`:
+  - `hooks/useInvestigationRequest.ts`, `hooks/useInvestigationRequest.test.tsx`, `services/api.investigation.test.ts`.
+  - Under `pages/GameRoom/`, `components/ProceduralRequestTray/ProceduralRequestTray.tsx`, `components/ProceduralRequestTray/ProceduralRequestTray.module.css`, `components/ProceduralRequestTray/ProceduralRequestTray.test.tsx`, `components/RoomSidebar/icons/ProceduralScalesIcon.tsx`, `tabs/Campaign/SquareLock01Icon.tsx`.
+- Verified in a disposable sibling-app copy using installed dependencies, scratch storage, a generated test application key, in-memory SQLite 3.39.2, PHP 8.2.12, Node 24.15.0, and Vitest 5.0.4. The workspace databases, queues and case media were outside the checks.
+- The first focused frontend run exited 1 with 112 passed and 1 failed. The map test still expected the retired warrant badge on a discovered lead. Replaced that expectation with the available lead state and retained the assertion that undiscovered titles stay hidden. The first sprint Pint run exited 1 with 109 files and 304 path-and-fixer pairs. It flagged line endings in the edited `GameCase.php`. Normalized the file to the tracked LF convention and reran Pint.
+- The first full frontend run exited 1 with 58 files passed, 1 file failed, 413 tests passed, and 2 failed in 52.99 s. In `investigation-game-frontend/src/pages/GameRoom/GameRoom.results.test.tsx`, the shared `applies %s trust updates without raising the cached value` test emitted `ManagementTrustChanged` with the retired `request` reason and a 5-point penalty. The verdict-only decoder rejected the fixture, leaving the cached value at 90 in the zero and lower-value cases. The user approved changing the fixture to `verdict` and 25 points. All cache-ordering assertions were preserved.
+
+| Check | Exact result |
+| --- | --- |
+| Focused backend test command above | Exit 0. 47 passed, 704 assertions, 0 skipped, 7.66 s on the final run. |
+| Backend `php artisan route:list --path=api/rooms --no-ansi` | Exit 0. 9 routes, including `POST api/rooms/{room}/inspect` and `POST api/rooms/{room}/suspects/submit`. No `/investigate` route. |
+| Backend `php artisan route:list --path=investigation-requests --no-ansi` | Exit 0. 0 matching routes. Laravel printed its no-match diagnostic. |
+| Focused frontend test command above | Exit 0. 11 files, 113 tests passed, 0 skipped, 23.33 s on the final run. |
+| Frontend `npm test -- src/pages/GameRoom/GameRoom.results.test.tsx` | Exit 0. 1 file, 13 tests passed, 0 skipped, 3.98 s. |
+| Full backend `php artisan test --no-ansi` | Exit 0. 448 passed, 4,044 assertions, 2 skipped, 63.11 s. The skips cover Windows symlink permission and the optional MySQL payment race test. |
+| Backend `php vendor/laravel/pint/builds/pint --test --format=json` | Baseline exit 1 with 112 files and 313 path-and-fixer pairs. Sprint exit 1 with 109 files and 303 pairs. Zero new findings and 10 removals. |
+| Full frontend `npm test` | Exit 0 on the final run. 59 files, 415 tests passed, 0 skipped, 46.71 s. Existing jsdom `Window.scrollTo` diagnostic. |
+| Frontend `npm run lint` | Exit 0. |
+| Frontend `npm run build` | Exit 0. Vite build 8.17 s on the final run. |
+| Impeccable detector | Exit 0 with zero findings on the six changed UI components. |
+| Repository `git diff --check` and `git status --short` | Both exit 0. 53 changed tracked paths including this plan, 0 staged, 0 untracked. Git reported the line-ending conversion warning for the fixture. |
+
+- In a synthetic browser room, checked the surviving sidebar controls, keyboard collapse and focus, map travel, a hidden lead, and the released location workspace at 1280 × 900 in English. At 430 × 860 in Arabic, checked RTL navigation and long district and location labels, added a released character from the map, dragged it both ways between the verdict pools, and verified keyboard pickup and cancellation. The evidence viewer opened by keyboard and returned focus on Escape. Automated tests exercised evidence pointer drag, its overlay, and clearing the drag when released over no target. Native touch, browser reduced-motion emulation, live Reverb and the user's end-to-end checkpoint remain pending. The synthetic preview used no case media.
+- All edits are uncommitted. Next command for review is `git diff -- Plans.md investigation-game-backend investigation-game-frontend`. Sprint 4 requires the user's commit and explicit approval.
 
 ### Entry format for each implementation session
 

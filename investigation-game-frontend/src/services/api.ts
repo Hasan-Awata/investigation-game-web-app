@@ -3,11 +3,10 @@ import type { GameRoom } from '../types';
 import { request, getToken } from './request';
 import { ENV } from '@/config/env';
 import { messageResponse } from './accountContract';
-import { caseDiscovery, playerCase, inspectionResponse, investigationResponse, resumableRooms, roomAcknowledgement, roomPageRegistration, roomSnapshot, verdictResponse } from './roomContract';
+import { caseDiscovery, playerCase, inspectionResponse, resumableRooms, roomAcknowledgement, roomPageRegistration, roomSnapshot, verdictResponse } from './roomContract';
 import { invalid, object, type Decoder } from './decode';
 
 export type SubmitSuspectVerdictResponse = ReturnType<typeof verdictResponse>;
-export type InvestigationRequestResponse = ReturnType<typeof investigationResponse>;
 export const fetchCases = (cursor: string | null, signal: AbortSignal) =>
   request(cursor ? '/cases?' + new URLSearchParams({ cursor }) : '/cases', caseDiscovery, { signal });
 
@@ -85,17 +84,6 @@ export const submitSuspectVerdict = async (
 ): Promise<Result<SubmitSuspectVerdictResponse>> => {
   return submitRoomAttempt(`/rooms/${roomId}/suspects/submit`, verdictResponse, {
     guilty_character_ids: guiltyCharacterIds,
-  });
-};
-
-export const submitInvestigationRequest = async (
-  roomId: number,
-  payload: { requestId: number; evidenceIds?: number[]; characterIds?: number[] }
-): Promise<Result<InvestigationRequestResponse>> => {
-  return submitRoomAttempt(`/rooms/${roomId}/investigate`, investigationResponse, {
-    request_id: payload.requestId,
-    evidence_ids: payload.evidenceIds ?? [],
-    character_ids: payload.characterIds ?? [],
   });
 };
 

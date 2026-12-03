@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Character, GameRoom, Level } from '@/types';
-import CampaignPreview from './CampaignTab';
+import CampaignTab from './CampaignTab';
 import { RoomDataProvider } from '@/context/RoomContext';
 import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 
@@ -18,8 +18,6 @@ vi.mock('./Levels/Location/LocationPhase', () => ({ default: () => <div>Location
 const level = (): Level => ({ id: 1, zone_id: 1, title: 'The lead', details: 'Lead details', img_url: '/scene.jpg', order_index: 1, is_initial: true, presentation_type: 'location' });
 const background = (container: HTMLElement) => container.querySelector('[style*="background-image"]');
 const openZone = () => fireEvent.click(screen.getByRole('button', { name: 'Enter zone' }));
-const openRequiredRequest = vi.fn();
-const CampaignTab = () => <CampaignPreview onOpenRequiredRequest={openRequiredRequest} />;
 
 describe('shared level preview', () => {
   beforeEach(() => {
@@ -123,43 +121,6 @@ describe('shared level preview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByText('Lead details')).toBeInTheDocument();
     expect(background(container)?.className).not.toContain('blurred');
-  });
-
-  it('keeps gated previews sharp without exposing content', () => {
-    mocks.room.game_case!.zones![0].levels = [{ ...level(), required_request_id: 20 }];
-    mocks.room.procedural_requests = [{ id: 20, request_type: 'financial_records', title: 'The lead' }];
-    const { container } = render(<CampaignTab />);
-    openZone();
-    expect(background(container)?.className).not.toContain('blurred');
-    expect(screen.queryByRole('button', { name: 'Show workspace' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Location content')).not.toBeInTheDocument();
-    expect(background(container)?.className).toContain('gated-image');
-    expect(screen.queryByText('Warrant required')).not.toBeInTheDocument();
-    const lock = screen.getByRole('button', { name: 'Open required request' });
-    expect(lock).not.toHaveAttribute('title');
-    expect(lock.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-    expect(lock.querySelector('svg')).toHaveAttribute('width', '42');
-    expect(lock).toHaveAccessibleDescription('pages.gameRoom.campaign.needsRequest.financial_records');
-    fireEvent.click(lock);
-    expect(openRequiredRequest).toHaveBeenCalledWith(20);
-  });
-
-  it('uses authoritative completed request IDs to open an approved procedural gate', () => {
-    mocks.room.game_case!.zones![0].levels = [{ ...level(), required_request_id: 20 }];
-    mocks.room.completed_requests = [{ id: 20 }];
-    render(<CampaignTab />);
-    openZone();
-    expect(screen.getByRole('button', { name: 'Show workspace' })).toBeEnabled();
-    expect(screen.queryByText('Warrant required')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Open required request' })).not.toBeInTheDocument();
-  });
-
-  it('does not infer request completion from a similarly filed combination', () => {
-    mocks.room.game_case!.zones![0].levels = [{ ...level(), required_request_id: 20 }];
-    mocks.room.completed_requests = [{ id: 21 }];
-    render(<CampaignTab />);
-    openZone();
-    expect(screen.queryByRole('button', { name: 'Show workspace' })).not.toBeInTheDocument();
   });
 
   it('updates location card completion from inspections including dead ends in every open scene', () => {

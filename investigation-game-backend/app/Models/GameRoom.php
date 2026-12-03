@@ -40,13 +40,9 @@ class GameRoom extends Model
     public function inspections(): HasMany {
         return $this->hasMany(RoomInspection::class, 'room_id');
     }
-    public function filedRequests(): HasMany {
-        return $this->hasMany(RoomFiledRequest::class, 'room_id')->orderBy('created_at', 'desc');
-    }
 
     public function unlockedEvidences() { return $this->belongsToMany(Evidence::class, 'room_evidences', 'room_id', 'evidence_id')->withTimestamps(); }
     public function unlockedLevels() { return $this->belongsToMany(Level::class, 'room_unlocked_levels', 'room_id', 'level_id')->withTimestamps(); }
-    public function completedRequests() { return $this->belongsToMany(InvestigationRequest::class, 'room_investigation_requests', 'room_id', 'request_id')->withTimestamps(); }
 
     public function characters(): BelongsToMany {
         return $this->belongsToMany(Character::class, 'room_characters', 'room_id', 'character_id')

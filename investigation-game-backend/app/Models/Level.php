@@ -19,8 +19,9 @@ class Level extends Model
         'order_index',
         'is_initial',
         'presentation_type',
-        'required_request_id',
     ];
+
+    protected $hidden = ['required_request_id'];
 
     protected function casts(): array
     {
@@ -42,10 +43,5 @@ class Level extends Model
         return $this->hasMany(Question::class, 'level_id')
             ->orderBy('order_index')
             ->orderBy('id');
-    }
-
-    public function requiredRequest(): BelongsTo
-    {
-        return $this->belongsTo(InvestigationRequest::class, 'required_request_id');
     }
 }

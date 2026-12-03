@@ -234,7 +234,7 @@ it.each([
   await screen.findByText('Room 1: active');
   await waitFor(() => expect(handlers.has('ManagementTrustChanged')).toBe(true));
 
-  const event = { reason: 'request', trust_loss: 5, ...patch };
+  const event = { reason: 'verdict', trust_loss: 25, ...patch };
   await act(async () => { handlers.get('ManagementTrustChanged')!(event); handlers.get('ManagementTrustChanged')!(event); });
 
   expect(view.client.getQueryData<Room>(['gameRoom', 'ABC123'])?.management_trust).toBe(expected);

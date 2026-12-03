@@ -157,25 +157,10 @@
   line-height: 1.35;
 }
 
-.lead[data-state='warrant'] {
-  background-color: rgba(var(--accent-crimson-rgb), 0.3);
-  color: color-mix(in srgb, var(--accent-crimson) 40%, var(--text-primary));
-}
-
-.lead[data-state='warrant'] svg {
-  color: inherit;
-}
-
 .corruptedTitle {
   color: var(--text-secondary);
   font-family: var(--font-terminal);
   mask-image: linear-gradient(to bottom, #000 37%, transparent 37% 46%, #000 46% 64%, transparent 64% 71%, #000 71%);
-}
-
-.warrantHint {
-  display: inline-flex;
-  flex: none;
-  margin-inline-start: auto;
 }
 
 .footer {

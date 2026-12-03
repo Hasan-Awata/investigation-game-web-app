@@ -4,7 +4,7 @@ import UndiscoveredLevelIcon from './UndiscoveredLevelIcon';
 import levelCard from './LevelCard.module.css';
 
 interface LevelCardProps {
-  status: 'undiscovered' | 'gated' | 'actionable' | 'completed';
+  status: 'undiscovered' | 'actionable' | 'completed';
   isSelected: boolean;
   displayTitle: string;
   onSelect: () => void;

@@ -1,4 +1,4 @@
-import { CaseUserStatus, CharacterCharge, CharacterStatus, InvestigationRequestType, LevelPresentationType, type Evidence } from '@/types';
+import { CaseUserStatus, CharacterCharge, CharacterStatus, LevelPresentationType, type Evidence } from '@/types';
 import { account } from './accountContract';
 import {
   boolean, date, dictionary, id, integer, invalid, isRecord, list, nonempty,
@@ -16,7 +16,6 @@ export const authoredFlag: Decoder<boolean> = value =>
 export const reference = object({ id });
 const roomStatus = oneOf('active', 'solved', 'failed');
 const characterStatus = oneOf(...Object.values(CharacterStatus));
-const requestType = oneOf(...Object.values(InvestigationRequestType));
 const trust = (value: unknown) => {
   const result = integer(value);
   return result >= 0 && result <= 100 ? result : invalid();
@@ -95,7 +94,6 @@ const playerQuestion = object({ ...questionFields, choices: list(playerChoice) }
 export const levelFields = {
   id, zone_id: id, title: string, details: string, img_url: optionalText, order_index: integer,
   is_initial: boolean, presentation_type: optional(oneOf(...Object.values(LevelPresentationType))),
-  required_request_id: optionalId,
 };
 const playerLevel = object({ ...levelFields, questions: list(playerQuestion) });
 export const zoneFields = {
@@ -148,10 +146,6 @@ export const authorEvidence = (value: unknown) => ({
 });
 
 const inspection = object({ id: optional(id), room_id: id, choice_id: id, is_dead_end: boolean });
-const filedRequestFields = {
-  id, request_type: requestType, created_at: date, evidence_ids: ids, character_ids: optional(nullable(ids)),
-};
-const filedRequest = object(filedRequestFields);
 const finalStats = object({
   failure_reason: optional(oneOf('failed_trust')), time_taken: string, xp_gained: integer, xp_awards: optional(idCounts),
   max_xp: integer, suspects_caught: integer, total_guilty: integer, innocents_accused: integer,
@@ -159,9 +153,8 @@ const finalStats = object({
 const snapshot = object({
   id, invite_code: nonempty, case_id: id, host_user_id: id, status: roomStatus, management_trust: nullable(trust),
   realtime_channel: optional(nonempty), final_stats: nullable(finalStats), game_case: roomCase,
-  users: list(roomUser), unlocked_levels: list(reference), completed_requests: list(reference),
-  available_location_point_ids: ids, inspections: list(inspection), filed_requests: list(filedRequest),
-  procedural_requests: list(object({ id, request_type: requestType, title: string })),
+  users: list(roomUser), unlocked_levels: list(reference),
+  available_location_point_ids: ids, inspections: list(inspection),
   accumulated_evidences: list(evidence), accumulated_characters: list(playerCharacter),
 });
 const decodeRoomSnapshot = object({ room: snapshot });
@@ -187,7 +180,7 @@ const characterDelta = (value: unknown) => {
   return delta.status !== undefined || delta.is_unlocked !== undefined ? delta : invalid();
 };
 export const roomEvents = {
-  ManagementTrustChanged: object({ management_trust: trust, trust_loss: trust, reason: oneOf('request', 'verdict') }),
+  ManagementTrustChanged: object({ management_trust: trust, trust_loss: trust, reason: oneOf('verdict') }),
   LevelTransitioned: object({
     room_id: id, status: roomStatus, message: nullable(string), stats: nullable(finalStats),
     room_patch: object({ status: roomStatus }),
@@ -197,7 +190,6 @@ export const roomEvents = {
     character_updates: list(characterDelta), unlocked_location_point_ids: ids,
   }),
   LocationInspected: object({ inspection }),
-  RequestFiled: object({ request_id: id, filed_request: object({ ...filedRequestFields, room_id: id }) }),
   RoomParticipantRemoved: object({ room_id: id }),
   HostMigrated: object({ room_id: id, new_host_id: id, message: string }),
 };
@@ -210,15 +202,4 @@ export function verdictResponse(value: unknown) {
   const { stats } = object({ stats: finalStats })(value);
   if (status === 'success') return { ...base, status, stats };
   return { ...base, status, stats, ...object({ management_trust: optional(trust), trust_loss: optional(trust) })(value) };
-}
-
-export function investigationResponse(value: unknown) {
-  const base = object({ message: string, management_trust: trust })(value);
-  const { status } = object({ status: oneOf('success', 'rejected', 'failed_final') })(value);
-  if (status === 'success') return { ...base, status, ...object({
-    request_id: id, unlocked_evidence: list(evidence), unlocked_levels: list(reference),
-  })(value) };
-  const rejection = object({ reason: oneOf('extras', 'mismatch'), trust_loss: trust })(value);
-  if (status === 'rejected') return { ...base, status, ...rejection };
-  return { ...base, status, ...rejection, ...object({ stats: finalStats })(value) };
 }

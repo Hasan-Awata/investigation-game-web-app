@@ -1,20 +1,18 @@
-import type { ComponentProps, Ref } from 'react';
+import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import LanguageToggle from '@/components/LanguageToggle';
 import type { GameRoom } from '@/types';
 import { getLocalUser } from '@/utils/userState';
 import ActiveAgents from '../ActiveAgents/ActiveAgents';
 import AgentNotepad from '../AgentNotepad/AgentNotepad';
-import ProceduralRequestTray from '../ProceduralRequestTray/ProceduralRequestTray';
 import SessionCode from './SessionCode';
 import { FileEditIcon } from './icons/file-edit';
 import LeaveSessionIcon from './icons/LeaveSessionIcon';
-import ProceduralScalesIcon from './icons/ProceduralScalesIcon';
 import { Settings01Icon } from './icons/settings-01';
 import { UserGroupIcon } from './icons/user-group';
 import styles from '../../GameRoomLayout.module.css';
 
-export type SidebarTab = 'ledger' | 'agents' | 'procedural' | 'settings';
+export type SidebarTab = 'ledger' | 'agents' | 'settings';
 
 interface RoomSidebarProps {
   sidebarRef: Ref<HTMLElement>;
@@ -22,13 +20,12 @@ interface RoomSidebarProps {
   sidebarId: string;
   sidebarTab: SidebarTab;
   isSidebarCollapsed: boolean;
-  requestTray: ComponentProps<typeof ProceduralRequestTray>;
   onSelectTab: (tab: SidebarTab) => void;
   onExit: () => void;
 }
 
 export default function RoomSidebar({
-  sidebarRef, room, sidebarId, sidebarTab, isSidebarCollapsed, requestTray, onSelectTab, onExit,
+  sidebarRef, room, sidebarId, sidebarTab, isSidebarCollapsed, onSelectTab, onExit,
 }: RoomSidebarProps) {
   const { t } = useTranslation();
 
@@ -52,14 +49,6 @@ export default function RoomSidebar({
             aria-label={t('components.agentNotepad.fieldLedger', 'Field Ledger')} aria-pressed={sidebarTab === 'ledger'}
           >
             <FileEditIcon className={styles.sidebarAnimatedIcon} size={18} />
-          </button>
-          <button
-            type="button"
-            className={`${styles.toggleIconBtn} ${sidebarTab === 'procedural' ? styles.activeToggle : ''}`}
-            onClick={() => onSelectTab('procedural')} title={t('pages.gameRoom.evidence.board.proceduralTrayTitle', 'Procedural Requests')}
-            aria-label={t('pages.gameRoom.evidence.board.proceduralTrayTitle', 'Procedural Requests')} aria-pressed={sidebarTab === 'procedural'}
-          >
-            <ProceduralScalesIcon className={styles.sidebarAnimatedIcon} />
           </button>
           <button
             type="button"
@@ -93,8 +82,6 @@ export default function RoomSidebar({
                   canRemovePlayers={room.status === 'active' && getLocalUser()?.id === room.host_user_id} />
               </div>
             </>
-          ) : sidebarTab === 'procedural' ? (
-            <ProceduralRequestTray {...requestTray} />
           ) : sidebarTab === 'settings' ? (
             <div className={styles.settingsRow}>
               <span>{t('gameRoom.settings.language')}</span>

@@ -43,7 +43,7 @@ const level: Level = {
 } as Level;
 
 describe('LocationPhase', () => {
-  it.each(['Required procedure is incomplete.', 'This investigation has already concluded.'])('shows rejection feedback (%s) and permits a subsequent inspection without a false discovery', async (message) => {
+  it.each(['This coordinate is still hidden.', 'This investigation has already concluded.'])('shows rejection feedback (%s) and permits a subsequent inspection without a false discovery', async (message) => {
     localStorage.setItem('auth_token', 'valid');
     inspectLocationMock.mockResolvedValueOnce({ isSuccess: false, status: 403, errorMessage: message });
     const client = new QueryClient();

@@ -13,19 +13,11 @@ interface ZoneCardProps {
   onEnter: (zoneId: number) => void;
 }
 
-type LeadState = 'available' | 'warrant' | 'restricted';
-
-interface LeadIconProps {
-  restricted?: boolean;
-  label?: string;
-}
-
-function LeadIcon({ restricted, label }: LeadIconProps) {
+function LeadIcon() {
   return (
-    <svg role={label ? 'img' : undefined} aria-label={label} aria-hidden={!label} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      {restricted
-        ? <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 1 1 8 0v4" /></>
-        : <><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>}
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 0 1 18 0z" />
+      <circle cx="12" cy="10" r="3" />
     </svg>
   );
 }
@@ -37,7 +29,6 @@ export default function ZoneCard({ zone, unlockedLevelIds, characters = [], onCl
   const pressedBackdrop = useRef(false);
   const levels = [...(zone.levels ?? [])].sort((a, b) => a.order_index - b.order_index);
   const closeLabel = t('pages.gameRoom.campaign.map.closeEsc', 'Close (Esc)');
-  const warrantLabel = t('pages.gameRoom.campaign.map.warrantRequired', 'Warrant required');
   const restrictedLabel = t('pages.gameRoom.campaign.map.restricted', 'Restricted access');
 
   useLayoutEffect(() => {
@@ -105,9 +96,7 @@ export default function ZoneCard({ zone, unlockedLevelIds, characters = [], onCl
             <ul className={styles.leads} role="list">
               {levels.map(level => {
                 const discovered = level.is_initial || unlockedLevelIds.has(level.id);
-                const requiresWarrant = discovered && Boolean(level.required_request_id);
-                const state: LeadState = requiresWarrant ? 'warrant' : discovered ? 'available' : 'restricted';
-                const warrantHint = requiresWarrant ? warrantLabel : undefined;
+                const state = discovered ? 'available' : 'restricted';
 
                 return (
                   <li key={level.id} className={styles.lead} data-state={state}>
@@ -121,9 +110,6 @@ export default function ZoneCard({ zone, unlockedLevelIds, characters = [], onCl
                         ▟╳▒ ▞░┆ ▓╱▚
                       </bdi>
                     )}
-                    {warrantHint && <span className={styles.warrantHint}>
-                      <LeadIcon restricted label={warrantHint} />
-                    </span>}
                   </li>
                 );
               })}

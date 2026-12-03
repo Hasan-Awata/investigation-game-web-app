@@ -117,22 +117,6 @@
   pointer-events: none;
 }
 
-.layoutContainer[data-sidebar-drop-available="true"] .sidebarFrame::after {
-  opacity: 1;
-}
-
-.layoutContainer[data-sidebar-drop-available="true"] .sidebarHandle {
-  opacity: 1;
-}
-
-.sidebarDragEdge {
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block: 0;
-  inline-size: 64px;
-  pointer-events: none;
-}
-
 .layoutContainer[data-workspace-tab="evidences"] .sidebarClip {
   position: absolute;
   z-index: 51;
@@ -174,10 +158,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .sidebarFrame::after {
     transition: opacity 160ms ease-out;
-  }
-
-  .layoutContainer[data-sidebar-drop-available="true"] .sidebarGrip {
-    animation: sidebar-grip-pulse 1.4s ease-in-out 3;
   }
 
   .layoutContainer[data-workspace-tab="evidences"][data-evidence-sidebar-motion][data-sidebar-dragging="false"] :is(.sidebarClip, .sidebarHandle) {
@@ -747,13 +727,6 @@
     inset-block: 0 auto;
     inline-size: auto;
     block-size: 48px;
-  }
-
-  .sidebarDragEdge {
-    inset-inline: 0;
-    inset-block: 0 auto;
-    inline-size: auto;
-    block-size: 56px;
   }
 
   @media (prefers-reduced-motion: no-preference) {

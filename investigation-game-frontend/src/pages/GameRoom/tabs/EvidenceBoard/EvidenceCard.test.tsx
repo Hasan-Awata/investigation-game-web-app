@@ -1,7 +1,7 @@
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DndContext, useDroppable } from '@dnd-kit/core';
+import { DndContext } from '@dnd-kit/core';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
 import i18n from '@/i18n';
 import type { DocEvidence, Evidence } from '@/types/evidence';
@@ -31,34 +31,28 @@ const documentEvidence: DocEvidence = {
 const noop = () => undefined;
 const mouse = { pointerType: 'mouse', isPrimary: true, clientX: 20, clientY: 20 };
 
-function ProceduralTray() {
-  const { setNodeRef } = useDroppable({ id: 'procedural-tray' });
-  return <div ref={setNodeRef} data-testid="procedural-tray" />;
-}
-
-function PlayableBoardDragContext({ children, addEvidenceToTray }: {
-  children: (isDragging: boolean) => ReactNode;
-  addEvidenceToTray: (id: number) => void;
-}) {
-  const sidebarRef = useRef<HTMLElement>(null);
+function PlayableBoardDragContext({ children }: { children: (isDragging: boolean) => ReactNode }) {
   const drag = useRoomDragAndDrop({
-    accumulatedEvidences: [documentEvidence], boardCharacters: [], sidebarRef,
-    isTrayVisible: true, areCharacterPoolsVisible: false, showProceduralTray: noop,
-    addEvidenceToTray, addCharacterToTray: noop, handleCharacterDrop: noop,
+    accumulatedEvidences: [documentEvidence], boardCharacters: [],
+    areCharacterPoolsVisible: false, handleCharacterDrop: noop,
   });
   return (
     <DndContext {...drag.contextProps}>
       {children(drag.isDragging)}
-      <ProceduralTray />
+      {drag.activeEvidence && (
+        <div data-testid="evidence-drag-preview" data-evidence-id={drag.activeEvidence.id}>
+          <EvidenceCardOverlay evidence={drag.activeEvidence} />
+        </div>
+      )}
     </DndContext>
   );
 }
 
 function playableBoard(markEvidenceAsViewed = vi.fn(), {
-  isVisible = true, isDragging = false, addEvidenceToTray = noop,
+  isVisible = true, isDragging = false,
 } = {}) {
   return (
-    <PlayableBoardDragContext addEvidenceToTray={addEvidenceToTray}>
+    <PlayableBoardDragContext>
       {roomDragActive => (
         <RoomDataProvider
           room={{ id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 }}
@@ -315,16 +309,14 @@ describe('Evidence cards', () => {
     }
   });
 
-  it('uses the room drag threshold and drops a pending document in the procedural tray without inspecting it', () => {
+  it('previews evidence past the room drag threshold and clears it on a drop without a target', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.dataset.testid === 'procedural-tray') return new DOMRect(200, 0, 100, 100);
       if (this.getAttribute('aria-roledescription') === 'draggable') return new DOMRect(0, 0, 100, 100);
       return new DOMRect();
     });
     const markViewed = vi.fn();
-    const addEvidenceToTray = vi.fn();
-    const { unmount } = render(playableBoard(markViewed, { addEvidenceToTray }));
+    const { unmount } = render(playableBoard(markViewed));
     const card = screen.getByRole('button', { name: documentEvidence.title });
     const folder = card.querySelector<HTMLElement>('.folder-root')!;
     const restoreHitTest = mockHitTest(folder);
@@ -337,9 +329,13 @@ describe('Evidence cards', () => {
       expect(card).not.toHaveAttribute('data-dragging');
       fireEvent.pointerMove(document, { ...mouse, buttons: 1, clientX: 26 });
       expect(card).toHaveAttribute('data-dragging');
+      const preview = screen.getByTestId('evidence-drag-preview');
+      expect(preview).toHaveAttribute('data-evidence-id', String(documentEvidence.id));
+      expect(preview).toHaveTextContent(documentEvidence.title);
       fireEvent.pointerMove(document, { ...mouse, buttons: 1, clientX: 220 });
       fireEvent.pointerUp(document, { ...mouse, clientX: 220 });
-      expect(addEvidenceToTray).toHaveBeenCalledExactlyOnceWith(documentEvidence.id);
+      expect(preview).not.toBeInTheDocument();
+      expect(card).not.toHaveAttribute('data-dragging');
       expect(markViewed).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       advance(120);

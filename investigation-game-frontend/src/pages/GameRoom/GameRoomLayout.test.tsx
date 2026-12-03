@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { DndContextProps, DragEndEvent } from '@dnd-kit/core';
@@ -13,9 +13,6 @@ import './tabs/EvidenceBoard/EvidenceBoardTab';
 import styles from './GameRoomLayout.module.css';
 
 const handlers = vi.hoisted(() => ({
-  addEvidenceToTray: vi.fn(),
-  addCharacterToTray: vi.fn(),
-  selectRequest: vi.fn(),
   changeLanguage: vi.fn(),
   getLocalUser: vi.fn(),
   removeRoomParticipant: vi.fn(),
@@ -24,6 +21,7 @@ let dnd: DndContextProps;
 
 vi.mock('@dnd-kit/core', async (importOriginal) => ({
   ...await importOriginal<typeof import('@dnd-kit/core')>(),
+  DragOverlay: ({ children }: { children: ReactNode }) => <div data-testid="room-drag-overlay">{children}</div>,
   DndContext: (props: DndContextProps) => {
     dnd = props;
     return props.children;
@@ -40,22 +38,6 @@ vi.mock('@/services/api', async importOriginal => ({
   ...await importOriginal<typeof import('@/services/api')>(),
   removeRoomParticipant: handlers.removeRoomParticipant,
 }));
-vi.mock('@/hooks/useInvestigationRequest', () => ({
-  useInvestigationRequest: () => {
-    const [selectedRequestId, setSelectedRequestId] = useState<number | null>(null);
-    return {
-      trayEvidences: [], trayCharacters: [], completedRequestIds: [], selectedRequestId,
-      proceduralRequests: [{ id: 20, title: 'Required report', request_type: 'search_warrant' }],
-      addEvidenceToTray: handlers.addEvidenceToTray,
-      addCharacterToTray: handlers.addCharacterToTray,
-      clearSelection: () => setSelectedRequestId(null),
-      selectRequest: (requestId: number) => {
-        handlers.selectRequest(requestId);
-        setSelectedRequestId(requestId);
-      },
-    };
-  },
-}));
 vi.mock('@/hooks/useSuspectVerdict', () => ({
   useSuspectVerdict: () => ({ canFile: true }),
 }));
@@ -63,7 +45,7 @@ const room: GameRoom = {
   id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100,
   game_case: { id: 1, title: 'The case', story: '', XP_on_solve: 10, zones: [
     { id: 1, case_id: 1, title: 'Warehouse district', order_index: 1, levels: [
-      { id: 9, zone_id: 1, title: 'Sealed records', details: '', is_initial: true, order_index: 1, presentation_type: 'location', required_request_id: 20 },
+      { id: 9, zone_id: 1, title: 'Sealed records', details: '', is_initial: true, order_index: 1, presentation_type: 'location' },
     ] },
   ] },
 };
@@ -189,11 +171,6 @@ function dropOn(event: DragEndEvent, id: string) {
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
-const trayButton = () => button('pages.gameRoom.evidence.board.proceduralTrayTitle');
-const requestDisclosure = () => button('pages.gameRoom.evidence.board.availableRequests');
-const collapsedDragEdge = () => button('gameRoom.expandPanel').parentElement!
-  .querySelector(`.${styles.sidebarDragEdge}`)!;
-
 it('shows the session code and copy action above the agents list', async () => {
   const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Clipboard denied'));
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -254,7 +231,7 @@ it('lets only the host confirm removal of a member and retry a failed removal', 
   }
 });
 
-it('opens Settings inline and remembers the request disclosure when switching back', () => {
+it('opens Settings inline and returns to Agents', () => {
   renderLayout();
   const sidebar = screen.getByRole('complementary');
   const settings = button('gameRoom.settings.title');
@@ -263,8 +240,6 @@ it('opens Settings inline and remembers the request disclosure when switching ba
   expect(leave).not.toHaveAttribute('aria-pressed');
   expect(leave).toHaveClass(styles.leaveBtn);
 
-  fireEvent.click(trayButton());
-  fireEvent.click(requestDisclosure());
   fireEvent.click(settings);
   expect(settings).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -272,8 +247,8 @@ it('opens Settings inline and remembers the request disclosure when switching ba
   expect(screen.queryByRole('button', { name: 'gameRoom.copySessionCode' })).not.toBeInTheDocument();
   fireEvent.click(within(sidebar).getByRole('button', { name: 'التبديل إلى العربية' }));
   expect(handlers.changeLanguage).toHaveBeenCalledWith('ar');
-  fireEvent.click(trayButton());
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(button('gameRoom.activeAgents'));
+  expect(button('gameRoom.copySessionCode')).toBeVisible();
 });
 
 it('opens the leave confirmation and returns focus to the exit button on cancel', () => {
@@ -286,13 +261,8 @@ it('opens the leave confirmation and returns focus to the exit button on cancel'
   expect(leave).toHaveFocus();
 });
 
-it('remembers both disclosure states while visiting a room and starts collapsed on a fresh visit', () => {
-  const view = renderLayout();
-  fireEvent.click(trayButton());
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(requestDisclosure());
-  const target = screen.getByRole('button', { name: /Required report/ });
-  fireEvent.click(target);
+it('collapses the sidebar without losing keyboard focus', () => {
+  renderLayout();
   const handle = button('gameRoom.collapsePanel');
   const sidebar = screen.getByRole('complementary');
   handle.focus();
@@ -302,183 +272,48 @@ it('remembers both disclosure states while visiting a room and starts collapsed 
   expect(handle).toHaveAttribute('aria-controls', sidebar.id);
   expect(sidebar).toHaveAttribute('inert');
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'gameRoom.settings.title' })).not.toBeInTheDocument();
   fireEvent.click(handle);
   expect(button('gameRoom.collapsePanel')).toBe(handle);
   expect(handle).toHaveFocus();
   expect(sidebar).not.toHaveAttribute('inert');
-  expect(target).toHaveAttribute('aria-pressed', 'true');
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.click(button('gameRoom.activeAgents'));
-  fireEvent.click(trayButton());
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.click(requestDisclosure());
-  fireEvent.click(button('gameRoom.activeAgents'));
-  fireEvent.click(trayButton());
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(requestDisclosure());
-  view.unmount();
-
-  const freshVisit = renderLayout();
-  fireEvent.click(trayButton());
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(requestDisclosure());
-  freshVisit.rerender(roomLayout({ ...room, id: 2, invite_code: 'DEF456' }));
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('expands the sidebar and opens the tray with the required request selected from the map', async () => {
+it('previews dragged cards and moves characters between the verdict pools', async () => {
   renderLayout();
-  await travelFromCampaign();
-  fireEvent.click(button('gameRoom.collapsePanel'));
-  fireEvent.click(button('pages.gameRoom.campaign.openRequiredRequest'));
-  expect(button('gameRoom.collapsePanel')).toHaveAttribute('aria-expanded', 'true');
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
-  const target = screen.getByRole('button', { name: /Required report/ });
-  expect(target).toHaveAttribute('aria-pressed', 'true');
-  expect(target).toHaveFocus();
-  expect(handlers.selectRequest).toHaveBeenCalledWith(20);
-  fireEvent.click(requestDisclosure());
-  expect(screen.queryByText('Required report')).not.toBeInTheDocument();
-  fireEvent.click(requestDisclosure());
-  expect(screen.getByRole('button', { name: /Required report/ })).toHaveAttribute('aria-pressed', 'false');
-});
-
-function movePointer(x: number, y: number, pointerId = 1) {
-  fireEvent(document, new PointerEvent('pointermove', { clientX: x, clientY: y, pointerId }));
-}
-
-function touchEvent(type: string, identifier: number, clientX: number, clientY: number) {
-  return new TouchEvent(type, { changedTouches: [{ identifier, clientX, clientY } as Touch] });
-}
-
-it('opens the procedural tray during a drag and sends evidence and characters to their drop destinations', async () => {
-  renderLayout();
+  const overlay = screen.getByTestId('room-drag-overlay');
   fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
   const card = await screen.findByRole('button', { name: evidence.title });
   fireEvent.click(button('gameRoom.collapsePanel'));
-  expect(button('gameRoom.expandPanel')).toHaveAttribute('aria-expanded', 'false');
-  vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 64, 900));
-
-  expect(card).toHaveAttribute('aria-roledescription', 'draggable');
-  const measure = vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
-    expect(button('gameRoom.expandPanel')).toHaveAttribute('aria-expanded', 'false');
-    return new DOMRect(10, 20, 80, 40);
-  });
+  const collapsedHandle = button('gameRoom.expandPanel');
   const evidenceDrag = startDrag(card, evidence.id, { type: 'EVIDENCE' });
-  const dragLayout = (handle: HTMLElement) => handle.closest('[data-sidebar-drop-available]');
-  expect(dragLayout(button('gameRoom.expandPanel'))).toHaveAttribute('data-sidebar-drop-available', 'true');
-  expect(measure).toHaveBeenCalledOnce();
-  expect(dnd.measuring?.draggable?.measure?.(card)).toMatchObject({ left: 10, top: 20, width: 80, height: 40 });
-  movePointer(65, 100);
-  movePointer(32, 100, 2);
-  expect(button('gameRoom.expandPanel')).toBeDisabled();
+  expect(overlay).toHaveTextContent(evidence.title);
+  expect(collapsedHandle).toBeDisabled();
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-  movePointer(32, 100);
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
-  expect(dragLayout(button('gameRoom.collapsePanel'))).toHaveAttribute('data-sidebar-drop-available', 'false');
-  expect(screen.getByText('pages.gameRoom.evidence.board.dragAndDrop')).toBeVisible();
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'false');
-  expect(button('gameRoom.collapsePanel')).toBeDisabled();
-  movePointer(400, 100);
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
-  dropOn(evidenceDrag, 'procedural-tray');
-  expect(handlers.addEvidenceToTray).toHaveBeenCalledWith(evidence.id);
-  expect(button('gameRoom.collapsePanel')).toBeEnabled();
-  expect(dragLayout(button('gameRoom.collapsePanel'))).toHaveAttribute('data-sidebar-drop-available', 'false');
-  fireEvent.click(requestDisclosure());
+  act(() => dnd.onDragEnd?.(evidenceDrag));
+  expect(overlay).toBeEmptyDOMElement();
+  expect(collapsedHandle).toBeEnabled();
 
+  fireEvent.click(collapsedHandle);
   await addCharacterFromCampaign();
   fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
-  const startCharacterDrag = () => startDrag(screen.getByRole('heading', { name: character.name }), 'character-9', {
-    type: 'CHARACTER', characterId: character.id,
-  });
-
-  fireEvent.click(button('gameRoom.activeAgents'));
-  vi.spyOn(screen.getByRole('complementary'), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 280, 900));
-  dropOn(startCharacterDrag(), 'guilty-zone');
-  expect(within(guiltPool()).getByText(character.name)).toBeVisible();
-  dropOn(startCharacterDrag(), 'unassigned-zone');
-  expect(within(suspectsPool()).getByText(character.name)).toBeVisible();
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'false');
+  const startCharacterDrag = () => startDrag(
+    screen.getByRole('heading', { name: character.name }), 'character-9',
+    { type: 'CHARACTER', characterId: character.id },
+  );
 
   const characterDrag = startCharacterDrag();
-  expect(dragLayout(button('gameRoom.collapsePanel'))).toHaveAttribute('data-sidebar-drop-available', 'false');
-  movePointer(32, 100);
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
-  expect(requestDisclosure()).toHaveAttribute('aria-expanded', 'true');
-  dropOn(characterDrag, 'procedural-tray');
-  expect(handlers.addCharacterToTray).toHaveBeenCalledWith(character.id);
+  expect(overlay).toHaveTextContent(character.name);
+  dropOn(characterDrag, 'guilty-zone');
+  expect(within(guiltPool()).getByText(character.name)).toBeVisible();
+  expect(overlay).toBeEmptyDOMElement();
+  dropOn(startCharacterDrag(), 'unassigned-zone');
+  expect(within(suspectsPool()).getByText(character.name)).toBeVisible();
 
   const canceledDrag = startCharacterDrag();
   expect(button('gameRoom.collapsePanel')).toBeDisabled();
   act(() => dnd.onDragCancel?.(canceledDrag));
   expect(button('gameRoom.collapsePanel')).toBeEnabled();
-  expect(dragLayout(button('gameRoom.collapsePanel'))).toHaveAttribute('data-sidebar-drop-available', 'false');
-  expect(handlers.addCharacterToTray).toHaveBeenCalledOnce();
-});
-
-it('reveals the collapsed top sidebar only for the touch that is dragging', async () => {
-  renderLayout();
-  await addCharacterFromCampaign();
-  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
-  fireEvent.click(button('gameRoom.collapsePanel'));
-  vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, 56));
-
-  const source = screen.getByRole('heading', { name: character.name });
-  const start = () => startDrag(source, 'character-9', { type: 'CHARACTER', characterId: character.id },
-    touchEvent('touchstart', 1, 200, 200));
-  const canceled = start();
-  const dragLayout = button('gameRoom.expandPanel').closest('[data-sidebar-drop-available]');
-  expect(dragLayout).toHaveAttribute('data-sidebar-drop-available', 'true');
-  fireEvent(document, touchEvent('touchmove', 1, 200, 57));
-  fireEvent(document, touchEvent('touchmove', 2, 200, 20));
-  act(() => dnd.onDragCancel?.(canceled));
-  expect(dragLayout).toHaveAttribute('data-sidebar-drop-available', 'false');
-  fireEvent(document, touchEvent('touchmove', 1, 200, 20));
-  expect(button('gameRoom.expandPanel')).toBeEnabled();
-  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-
-  const revealed = start();
-  fireEvent(document, touchEvent('touchmove', 1, 200, 20));
-  act(() => dnd.onDragCancel?.(revealed));
-  expect(button('gameRoom.collapsePanel')).toBeEnabled();
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
-  expect(handlers.addCharacterToTray).not.toHaveBeenCalled();
-});
-
-it('routes a touch-dragged evidence card to the tray using its numeric ID', async () => {
-  renderLayout();
-  fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
-  const card = await screen.findByRole('button', { name: evidence.title });
-  fireEvent.click(button('gameRoom.collapsePanel'));
-  vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, 56));
-
-  const active = startDrag(card, evidence.id, { type: 'EVIDENCE' }, touchEvent('touchstart', 1, 200, 200));
-  fireEvent(document, touchEvent('touchmove', 1, 200, 20));
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
-
-  dropOn(active, 'procedural-tray');
-  expect(handlers.addEvidenceToTray).toHaveBeenCalledExactlyOnceWith(evidence.id);
-});
-
-it('handles a pointer move that reaches the sidebar as the drag activates', async () => {
-  renderLayout();
-  fireEvent.click(button('pages.gameRoom.layout.tabs.evidences'));
-  const source = await screen.findByRole('button', { name: evidence.title });
-  fireEvent.click(button('gameRoom.collapsePanel'));
-  vi.spyOn(collapsedDragEdge(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 64, 900));
-  const down = new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 1, clientX: 100, clientY: 100 });
-  fireEvent(source, down);
-  movePointer(32, 100);
-  expect(button('gameRoom.expandPanel')).toBeEnabled();
-
-  act(() => dnd.onDragStart?.({
-    activatorEvent: down,
-    active: { id: evidence.id, data: { current: { type: 'EVIDENCE' } }, rect: { current: { initial: null, translated: null } } },
-  }));
-  expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
+  expect(overlay).toBeEmptyDOMElement();
 });
 
 it('shows unread indicators and preserves Campaign state when switching workspace tabs', async () => {

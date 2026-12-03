@@ -197,25 +197,6 @@ export function useRoomRealtime({
       if (!e.inspection.is_dead_end) reconcile();
     });
 
-    listen('RequestFiled', roomEvents.RequestFiled, e => {
-      const { room_id: eventRoomId, ...filedRequest } = e.filed_request;
-      if (eventRoomId !== roomId) { reconcile(); return; }
-      let newlyCompleted = false;
-      patchRoomData((oldRoom: GameRoom) => {
-        // Events may be delivered more than once or race the response/snapshot.
-        const existing = (oldRoom.filed_requests || []).filter(
-          (req) => req.id !== filedRequest.id
-        );
-        newlyCompleted = !oldRoom.completed_requests?.some(request => request.id === e.request_id);
-
-        return {
-          ...oldRoom, filed_requests: [filedRequest, ...existing],
-          completed_requests: patchArray(oldRoom.completed_requests, [{ id: e.request_id }]),
-        };
-      });
-      if (newlyCompleted) reconcile();
-    });
-
     listen('RoomParticipantRemoved', roomEvents.RoomParticipantRemoved, () => { reconcile(true); });
 
     listen('HostMigrated', roomEvents.HostMigrated, e => {
@@ -252,7 +233,6 @@ export function useRoomRealtime({
       channel.stopListening('LevelTransitioned');
       channel.stopListening('ItemsUnlocked');
       channel.stopListening('LocationInspected');
-      channel.stopListening('RequestFiled');
       channel.stopListening('HostMigrated');
       channel.stopListening('RoomParticipantRemoved');
 

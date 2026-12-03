@@ -5,7 +5,6 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CaseController;
 use App\Http\Controllers\GameRoomController;
-use App\Http\Controllers\InvestigationRequestController;
 use App\Http\Controllers\SuspectVerdictController;
 use App\Http\Controllers\Admin\AdminCaseController;
 use App\Http\Controllers\Admin\AdminCatalogController;
@@ -70,7 +69,6 @@ Route::middleware('auth:sanctum')->group(function () {
         // Core Gameplay Loop
         Route::post('/rooms/{room}/inspect', [GameRoomController::class, 'inspect']);
         Route::post('/rooms/{room}/suspects/submit', [SuspectVerdictController::class, 'store']);
-        Route::post('/rooms/{room}/investigate', [InvestigationRequestController::class, 'store']);
     });
 
     // Admin Dashboard Routes (Protected by auth:sanctum from outer group + IsAdmin middleware)

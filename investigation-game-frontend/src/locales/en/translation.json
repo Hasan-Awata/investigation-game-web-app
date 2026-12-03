@@ -120,11 +120,8 @@
     "managementTrust": "Management Trust",
     "trustDepleted": "Management Trust reached 0%. The investigation has been closed.",
     "trustLoss": {
-      "request": "Request rejected. −{{loss}} trust points. {{remaining}}% remaining.",
       "verdict": "Verdict rejected. −{{loss}} trust points. {{remaining}}% remaining."
     },
-    "requestMismatch": "The submitted items do not establish sufficient grounds.",
-    "requestExtras": "Use only directly connected evidence and characters.",
     "expandPanel": "Expand side panel",
     "collapsePanel": "Collapse side panel",
     "settings": {
@@ -230,27 +227,6 @@
           "pageNavigation": "Document pages", "previousPage": "Previous page", "nextPage": "Next page", "pageStatus": "Page {{currentPage}} of {{totalPages}}",
           "types": {"audio": "Audio"}
         },
-        "board": {
-          "proceduralTrayTitle": "Procedural Requests",
-          "dragAndDrop": "Drag evidence and characters here",
-          "unknownFile": "Unknown file",
-          "removeItem": "Remove {{title}} from tray",
-          "trayItemType": { "evidence": "Evidence", "character": "Person" },
-          "apply": "Apply",
-          "filing": "Reviewing analysis…",
-          "availableRequests": "Requests",
-          "noAvailableRequests": "No requests are available yet. Continue investigating to discover new leads.",
-          "pendingStatus": "Awaiting analysis",
-          "approvedStatus": "Approved",
-          "requestDenied": "Request denied",
-          "acknowledge": "Understood",
-          "requestTypes": {
-            "search_warrant": "Search Warrant",
-            "financial_records": "Retrieve financial records",
-            "dna_test": "DNA test",
-            "phone_records": "phone records"
-          }
-        },
         "variants": {
           "audio": {
             "aSide": "Side A"
@@ -289,14 +265,6 @@
         "unknownZone": "Unknown district",
         "unknownLead": "Unknown lead",
         "noLeads": "No leads are currently available in this zone.",
-        "openRequiredRequest": "Open required request",
-        "needsRequest": {
-          "search_warrant": "Needs a search warrant",
-          "financial_records": "Needs financial records",
-          "dna_test": "Needs a DNA test",
-          "phone_records": "Needs phone records"
-        },
-        "gatedDesc": "A required request has not been completed.",
         "showLevelInfo": "Show details",
         "showGameplay": "Show workspace",
         "types": {
@@ -340,12 +308,6 @@
           "personOfInterestMsg": "A new dossier is available in this person's zone.",
           "casualtyIdentified": "Critical update",
           "casualtyIdentifiedMsg": "A person of interest has been confirmed deceased."
-        },
-        "request": {
-          "proceduralApproved": "Procedural request approved",
-          "proceduralApprovedMsg": "New case material is available on the Evidence tab.",
-          "warrantExecuted": "Search warrant executed",
-          "warrantExecutedMsg": "A new lead is available on the map."
         }
       }
     }

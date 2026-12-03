@@ -101,21 +101,6 @@ export interface RoomInspection {
   is_dead_end: boolean;
 }
 
-export interface FiledRequest {
-  id: number;
-  request_type: InvestigationRequestType;
-  created_at: string;
-  evidence_ids: number[];
-  character_ids?: number[] | null;
-}
-
-/** Player-facing metadata; analysis requirements stay on the server. */
-export interface ProceduralRequest {
-  id: number;
-  request_type: InvestigationRequestType;
-  title: string;
-}
-
 export interface GameRoom {
   id: number;
   invite_code: string;
@@ -128,11 +113,8 @@ export interface GameRoom {
   game_case?: GameCase;
   users?: RoomUser[];
   unlocked_levels?: { id: number }[];
-  completed_requests?: { id: number }[];
   available_location_point_ids?: number[];
   inspections?: RoomInspection[];
-  filed_requests?: FiledRequest[];
-  procedural_requests?: ProceduralRequest[];
   accumulated_evidences?: Evidence[];
   accumulated_characters?: Character[];
 }
@@ -213,15 +195,5 @@ export interface Level {
   order_index: number;
   is_initial: boolean; 
   presentation_type?: LevelPresentationType; 
-  required_request_id?: number | null; 
   questions?: Question[]; 
 }
-
-export const InvestigationRequestType = {
-  SearchWarrant: 'search_warrant',
-  FinancialRecords: 'financial_records',
-  DnaTest: 'dna_test',
-  PhoneRecords: 'phone_records',
-} as const;
-
-export type InvestigationRequestType = typeof InvestigationRequestType[keyof typeof InvestigationRequestType];

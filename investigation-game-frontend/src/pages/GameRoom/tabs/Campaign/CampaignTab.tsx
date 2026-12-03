@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRoomData } from '@/context/RoomContext.shared';
 import type { Character, Zone, Level } from '@/types';
@@ -7,9 +7,7 @@ import LevelCard, { CampaignCard } from './LevelCard';
 import CampaignCharacterPreview from './CampaignCharacterPreview';
 import CampaignPreviewShell from './CampaignPreviewShell';
 import { PersonIcon } from '../Characters/CharacterArtwork';
-import SquareLock01Icon from './SquareLock01Icon';
 import { isLocationLevelInspected } from '@/utils/locationProgress';
-import PopupAction from '@/components/PopupAction';
 import LocationPhase from './Levels/Location/LocationPhase';
 import campaignTab from './CampaignTab.module.css';
 import levelCard from './LevelCard.module.css';
@@ -17,13 +15,11 @@ import { useCaseMedia } from '@/hooks/useCaseMedia';
 
 type Selection = { kind: 'level'; id: number } | { kind: 'character'; id: number };
 
-const CampaignTab = ({ onOpenRequiredRequest, isVisible = true }: {
-  onOpenRequiredRequest: (requestId: number) => void;
+const CampaignTab = ({ isVisible = true }: {
   isVisible?: boolean;
 }) => {
   const { t } = useTranslation();
   const { room, accumulatedCharacters } = useRoomData();
-  const requiredRequestLabelId = useId();
   const zones = useMemo<Zone[]>(() => room.game_case?.zones ?? [], [room.game_case?.zones]);
   const sortedZones = useMemo(() => [...zones].sort((a, b) => a.order_index - b.order_index), [zones]);
   const charactersByZone = useMemo(() => {
@@ -57,14 +53,10 @@ const CampaignTab = ({ onOpenRequiredRequest, isVisible = true }: {
   const defaultLevel = levels.find(level => level.is_initial || unlockedIds.has(level.id)) ?? levels[0];
   const previewCharacter = selectedCharacter ?? (!defaultLevel ? characters[0] : undefined);
   const previewLevel = previewCharacter ? null : selectedLevel ?? defaultLevel ?? null;
-  const completedRequestIds = new Set(room.completed_requests?.map(request => request.id) ?? []);
   const isMapMode = !zone;
   const discovered = !!previewLevel && (previewLevel.is_initial || unlockedIds.has(previewLevel.id));
   const previewImage = useCaseMedia(discovered ? previewLevel?.img_url : undefined);
-  const gated = !!previewLevel?.required_request_id && !completedRequestIds.has(previewLevel.required_request_id);
-  const requiredRequest = room.procedural_requests?.find(request => request.id === previewLevel?.required_request_id);
-  const canSwap = discovered && !gated;
-  const showContent = canSwap && contentLevelId === previewLevel?.id;
+  const showContent = discovered && contentLevelId === previewLevel?.id;
 
   useLayoutEffect(() => {
     if (!focusZoneHeading.current) return;
@@ -99,8 +91,7 @@ const CampaignTab = ({ onOpenRequiredRequest, isVisible = true }: {
             {levels.map((level: Level) => {
               const isDiscovered = level.is_initial || unlockedIds.has(level.id);
               const isCompleted = isLocationLevelInspected(level, room.inspections ?? []);
-              const isGated = isDiscovered && !!level.required_request_id && !completedRequestIds.has(level.required_request_id);
-              const status: 'undiscovered' | 'gated' | 'actionable' | 'completed' = !isDiscovered ? 'undiscovered' : isGated ? 'gated' : isCompleted ? 'completed' : 'actionable';
+              const status: 'undiscovered' | 'actionable' | 'completed' = !isDiscovered ? 'undiscovered' : isCompleted ? 'completed' : 'actionable';
               return <LevelCard key={`level-${level.id}`} status={status} isSelected={previewLevel?.id === level.id} displayTitle={isDiscovered ? level.title : t('pages.gameRoom.campaign.unknownLead', 'UNKNOWN LEAD')} onSelect={() => { setSelection({ kind: 'level', id: level.id }); setContentLevelId(null); }} />;
             })}
             {characters.map(character => (
@@ -125,9 +116,9 @@ const CampaignTab = ({ onOpenRequiredRequest, isVisible = true }: {
           </div>
           {previewCharacter && <CampaignCharacterPreview key={`character-${previewCharacter.id}`} character={previewCharacter} />}
           {previewLevel && <CampaignPreviewShell>
-            <div className={`${campaignTab['preview-bg-layer']} ${showContent ? campaignTab['blurred'] : ''} ${discovered && gated ? campaignTab['gated-image'] : ''}`} style={{ backgroundImage: `url(${discovered ? previewImage || '/placeholder-crime-scene.jpg' : ''})` }} />
+            <div className={`${campaignTab['preview-bg-layer']} ${showContent ? campaignTab['blurred'] : ''}`} style={{ backgroundImage: `url(${discovered ? previewImage || '/placeholder-crime-scene.jpg' : ''})` }} />
             <div className={campaignTab['top-right-actions']}>
-              {canSwap && (
+              {discovered && (
                 <button 
                   type="button" 
                   className={campaignTab['swap-view-btn']} 
@@ -146,20 +137,7 @@ const CampaignTab = ({ onOpenRequiredRequest, isVisible = true }: {
               )}
             </div>
             <div className={campaignTab['preview-content-layer']} data-workspace={showContent}>
-              {discovered && gated && !showContent && (
-                <div className={campaignTab['request-lock-area']}>
-                  <PopupAction className={campaignTab['request-lock']}
-                    aria-label={t('pages.gameRoom.campaign.openRequiredRequest', 'Open required request')}
-                    aria-describedby={requiredRequest ? requiredRequestLabelId : undefined}
-                    onClick={() => onOpenRequiredRequest(previewLevel.required_request_id!)}>
-                    <SquareLock01Icon size={42} />
-                  </PopupAction>
-                  {requiredRequest && <span id={requiredRequestLabelId} className={campaignTab['request-lock-label']}>
-                    {t(`pages.gameRoom.campaign.needsRequest.${requiredRequest.request_type}`)}
-                  </span>}
-                </div>
-              )}
-              {!showContent ? <div className={campaignTab['info-view']}><div className={campaignTab['preview-content-box']}><h3 className={campaignTab['preview-title']}>{discovered ? previewLevel.title : t('pages.gameRoom.campaign.unknownLead', 'UNKNOWN LEAD')}</h3><p className={campaignTab['preview-desc']}>{gated ? t('pages.gameRoom.campaign.gatedDesc', 'A required request has not been completed.') : previewLevel.details}</p></div></div> : (
+              {!showContent ? <div className={campaignTab['info-view']}><div className={campaignTab['preview-content-box']}><h3 className={campaignTab['preview-title']}>{discovered ? previewLevel.title : t('pages.gameRoom.campaign.unknownLead', 'UNKNOWN LEAD')}</h3><p className={campaignTab['preview-desc']}>{previewLevel.details}</p></div></div> : (
                 <div className={campaignTab['gameplay-view']}>
                   <LocationPhase level={previewLevel} isVisible={isVisible} />
                 </div>

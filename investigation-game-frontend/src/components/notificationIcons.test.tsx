@@ -22,13 +22,13 @@ it('renders every registry icon as an accessible decorative local SVG', () => {
 
 it('preserves gameplay ordering and content with distinct event icons', () => {
   render(<RoomToasts toasts={[
-    { id: '1', type: 'evidence', title: 'Approved', message: 'Request approved', icon: 'proceduralApproved' },
-    { id: '2', type: 'level', title: 'Warrant', message: 'Warrant executed', icon: 'warrantExecuted' },
+    { id: '1', type: 'evidence', title: 'Evidence', message: 'Evidence recovered', icon: 'evidenceRecovered' },
+    { id: '2', type: 'level', title: 'Lead', message: 'Lead unlocked', icon: 'phaseUnlocked' },
     { id: '3', type: 'system', title: 'Casualty', message: 'Person deceased', icon: 'casualtyIdentified' },
   ]} />);
-  expect(screen.getByText('Request approved')).toBeInTheDocument();
+  expect(screen.getByText('Evidence recovered')).toBeInTheDocument();
   expect([...document.querySelectorAll('[data-notification-icon]')].map(el => el.getAttribute('data-notification-icon')))
-    .toEqual(['proceduralApproved', 'warrantExecuted', 'casualtyIdentified']);
+    .toEqual(['evidenceRecovered', 'phaseUnlocked', 'casualtyIdentified']);
 });
 
 it('keeps admin rich messages and loading updates while replacing default icons', () => {
@@ -65,24 +65,23 @@ it('assigns gameplay colors by event while keeping admin icons gold', () => {
   for (const icon of ['evidenceRecovered', 'personOfInterest', 'phaseUnlocked', 'information', 'loading'] as const) {
     expect(getGameplayIconTone(icon)).toBe('intel');
   }
-  for (const icon of ['proceduralApproved', 'warrantExecuted', 'success'] as const) {
-    expect(getGameplayIconTone(icon)).toBe('success');
-  }
+  expect(getGameplayIconTone('success')).toBe('success');
   for (const icon of ['casualtyIdentified', 'validationError', 'error'] as const) {
     expect(getGameplayIconTone(icon)).toBe('failure');
   }
   const onDismiss = vi.fn();
   render(<><RoomToasts onDismiss={onDismiss} toasts={[
     { id: 'intel', type: 'evidence', title: 'Intel', message: 'Found', icon: 'evidenceRecovered' },
-    { id: 'approved', type: 'evidence', title: 'Approved', message: 'Accepted', icon: 'proceduralApproved' },
+    { id: 'approved', type: 'evidence', title: 'Approved', message: 'Accepted', icon: 'success' },
     { id: 'casualty', type: 'system', title: 'Casualty', message: 'Deceased', icon: 'casualtyIdentified' },
   ]} /><AdminToasts /></>);
   expect(document.querySelector('[data-notification-icon="evidenceRecovered"]')?.parentElement).toHaveAttribute('data-icon-tone', 'intel');
-  expect(document.querySelector('[data-notification-icon="proceduralApproved"]')?.parentElement).toHaveAttribute('data-icon-tone', 'success');
+  expect(document.querySelector('[data-notification-icon="success"]')?.parentElement).toHaveAttribute('data-icon-tone', 'success');
   expect(document.querySelector('[data-notification-icon="casualtyIdentified"]')?.parentElement).toHaveAttribute('data-icon-tone', 'failure');
   act(() => { toast.success('Admin saved'); toast.error('Admin failed'); });
-  for (const icon of ['success', 'error']) {
-    expect(document.querySelector(`[data-notification-icon="${icon}"]`)?.parentElement).toHaveAttribute('data-icon-tone', 'intel');
+  for (const [message, icon] of [['Admin saved', 'success'], ['Admin failed', 'error']]) {
+    const adminToast = screen.getByText(message).closest('[data-visible]');
+    expect(adminToast?.querySelector(`[data-notification-icon="${icon}"]`)?.parentElement).toHaveAttribute('data-icon-tone', 'intel');
   }
   fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss notification' })[0]);
   expect(onDismiss).toHaveBeenCalledWith('intel');

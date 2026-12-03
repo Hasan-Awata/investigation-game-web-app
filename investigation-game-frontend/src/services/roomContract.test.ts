@@ -46,6 +46,22 @@ describe('Laravel-produced player payloads', () => {
     expect(result.value.game_case?.zones?.[0].levels?.[0].questions?.[0].choices?.[0]).not.toHaveProperty('outcomes');
   });
 
+  it('decodes room snapshots without procedure collections or level gate fields', () => {
+    const { room: active } = roomSnapshot(fixture.active);
+    const { room: terminal } = roomSnapshot(fixture.terminal);
+    for (const room of [active, terminal]) {
+      expect(room).not.toHaveProperty('procedural_requests');
+      expect(room).not.toHaveProperty('completed_requests');
+      expect(room).not.toHaveProperty('filed_requests');
+      expect(room.game_case.zones[0].levels[0]).not.toHaveProperty('required_request_id');
+    }
+    expect(active.available_location_point_ids).toEqual([1]);
+    expect(active.inspections).toEqual([]);
+    expect(terminal.inspections.map(({ choice_id }) => choice_id)).toEqual([1, 2]);
+    expect(active.accumulated_evidences.map(({ id }) => id)).toEqual([1]);
+    expect(active.accumulated_characters.map(({ id }) => id)).toEqual([1]);
+  });
+
   it('agrees on inspections and unlocks across HTTP and realtime', () => {
     const { inspection } = inspectionResponse(fixture.inspection);
     expect(roomEvents.LocationInspected(fixture.inspectionEvent).inspection).toEqual(inspection);

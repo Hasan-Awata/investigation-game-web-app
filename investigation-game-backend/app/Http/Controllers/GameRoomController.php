@@ -12,7 +12,6 @@ use App\Models\GameRoom;
 use App\Models\Level;
 use App\Models\Zone;
 use App\Services\GameRoomService;
-use App\Services\InvestigationRequestService;
 use App\Services\LocationInspectionService;
 use App\Support\Concerns\BroadcastsAfterCommit;
 use App\Support\RoomBroadcastChannels;
@@ -30,7 +29,6 @@ class GameRoomController extends Controller
     public function __construct(
         private readonly GameRoomService $roomService,
         private readonly LocationInspectionService $locationInspections,
-        private readonly InvestigationRequestService $investigationRequests
     ) {}
 
     public function resumable(Request $request): JsonResponse
@@ -193,10 +191,7 @@ class GameRoomController extends Controller
             ])->orderBy('characters.id'),
             'unlockedLevels' => fn ($query) => $query->select('levels.id')
                 ->whereHas('zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
-            'completedRequests' => fn ($query) => $query->select('investigation_requests.id')
-                ->where('investigation_requests.case_id', $room->case_id),
             'inspections',
-            'filedRequests',
         ]);
 
         $user = $request->user();
@@ -211,8 +206,6 @@ class GameRoomController extends Controller
         }
 
         $this->projectPlayerLevels($room);
-
-        $room->setAttribute('procedural_requests', $this->investigationRequests->availableRequests($room));
 
         // Pre-compile evidences strictly from the room's seeded runtime pivot state.
         $room->setAttribute('accumulated_evidences', $room->unlockedEvidences->values()->map(
@@ -254,10 +247,8 @@ class GameRoomController extends Controller
         }
 
         $discoveredLevels = array_fill_keys($room->unlockedLevels->modelKeys(), true);
-        $completedRequests = array_fill_keys($room->completedRequests->modelKeys(), true);
-        $eligibleLevels = new Collection($case->zones->flatMap->levels->filter(fn (Level $level) => isset($discoveredLevels[$level->id])
-            && (! $level->required_request_id || isset($completedRequests[$level->required_request_id]))
-        )->all());
+        $eligibleLevels = new Collection($case->zones->flatMap->levels
+            ->filter(fn (Level $level) => isset($discoveredLevels[$level->id]))->all());
         $eligibleLevels->load('questions.choices');
         $targetedPoints = $eligibleLevels->isEmpty() ? collect() : Choice::query()
             ->whereHas('question.level.zone', fn ($zone) => $zone->where('case_id', $room->case_id))
@@ -278,12 +269,7 @@ class GameRoomController extends Controller
                 $level->setAttribute('is_initial', false);
                 $level->setAttribute('title', '');
                 $level->setAttribute('details', '');
-                $level->makeHidden(['img_url', 'presentation_type', 'required_request_id']);
-                $level->setRelation('questions', new Collection());
-
-                continue;
-            }
-            if ($level->required_request_id && !isset($completedRequests[$level->required_request_id])) {
+                $level->makeHidden(['img_url', 'presentation_type']);
                 $level->setRelation('questions', new Collection());
 
                 continue;

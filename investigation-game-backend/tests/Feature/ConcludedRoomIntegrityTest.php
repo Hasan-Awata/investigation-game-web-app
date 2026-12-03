@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Events\ItemsUnlocked;
 use App\Events\LevelTransitioned;
 use App\Events\LocationInspected;
-use App\Events\RequestFiled;
 use App\Models\Character;
 use App\Models\Evidence;
 use App\Models\GameCase;
@@ -14,7 +13,6 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\AssessmentService;
 use App\Services\GameRoomService;
-use App\Services\InvestigationRequestService;
 use App\Services\LocationInspectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +24,7 @@ class ConcludedRoomIntegrityTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const EVENTS = [LocationInspected::class, ItemsUnlocked::class, LevelTransitioned::class, RequestFiled::class];
+    private const EVENTS = [LocationInspected::class, ItemsUnlocked::class, LevelTransitioned::class];
 
     public static function terminalStatuses(): array
     {
@@ -65,7 +63,7 @@ class ConcludedRoomIntegrityTest extends TestCase
 
     private function snapshot(): array
     {
-        $tables = ['game_rooms', 'room_inspections', 'room_evidences', 'room_unlocked_levels', 'room_characters', 'room_unlocked_location_points', 'room_investigation_requests', 'room_filed_requests', 'case_user', 'users'];
+        $tables = ['game_rooms', 'room_inspections', 'room_evidences', 'room_unlocked_levels', 'room_characters', 'room_unlocked_location_points', 'case_user', 'users'];
 
         return array_map(fn ($table) => DB::table($table)->get()->toJson(), $tables);
     }
@@ -82,7 +80,7 @@ class ConcludedRoomIntegrityTest extends TestCase
             $room->characters()->updateExistingPivot($character->id, ['is_unlocked' => true]);
             $this->assertTrue(app(AssessmentService::class)->evaluateFinalVerdict($room, [])->isSuccess);
         } else {
-            DB::transaction(fn () => app(AssessmentService::class)->deductManagementTrust($room, 100, 'request'));
+            DB::transaction(fn () => app(AssessmentService::class)->deductManagementTrust($room, 100, 'verdict'));
         }
         $token = $user->createToken('integrity')->plainTextToken;
         $before = $this->snapshot();
@@ -109,13 +107,12 @@ class ConcludedRoomIntegrityTest extends TestCase
     }
 
     #[DataProvider('terminalStatuses')]
-    public function test_requests_and_verdicts_cannot_advance_terminal_rooms(string $status): void
+    public function test_verdicts_cannot_advance_terminal_rooms(string $status): void
     {
         ['room' => $room] = $this->fixture([]);
         GameRoom::whereKey($room->id)->update(['status' => $status, 'final_stats' => ['xp_gained' => 17]]);
         $before = $this->snapshot();
         Event::fake(self::EVENTS);
-        $this->assertTrue(app(InvestigationRequestService::class)->processRequest($room, 0)->isFailure());
         $this->assertTrue(app(AssessmentService::class)->evaluateFinalVerdict($room, [])->isFailure());
         $this->assertSame($before, $this->snapshot());
         foreach (self::EVENTS as $event) {

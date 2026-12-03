@@ -63,11 +63,6 @@ class GameCase extends Model
         return $this->hasMany(Evidence::class, 'case_id');
     }
 
-    public function investigationRequests(): HasMany
-    {
-        return $this->hasMany(InvestigationRequest::class, 'case_id');
-    }
-
     public function rooms(): HasMany
     {
         return $this->hasMany(GameRoom::class, 'case_id');

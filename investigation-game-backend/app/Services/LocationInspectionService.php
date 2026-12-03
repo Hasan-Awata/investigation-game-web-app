@@ -42,9 +42,6 @@ class LocationInspectionService
                 return Result::failure('This coordinate is not in an accessible location.');
             }
             if (!$room->isLevelUnlocked((int) $level->id)) return Result::failure('This location has not been discovered.');
-            if ($level->required_request_id && !$room->completedRequests()->where('request_id', $level->required_request_id)->exists()) {
-                return Result::failure('The required procedural request has not been completed.');
-            }
             $level->load('questions.choices');
             $inspections = $room->inspections()->get(['choice_id', 'is_dead_end']);
             if (!$this->openQuestions($level, $inspections)->contains($choice->question_id)) {

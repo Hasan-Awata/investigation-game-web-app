@@ -4,7 +4,6 @@ import { DndContext } from '@dnd-kit/core';
 import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
 import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 import type { ToastNotification } from '@/context/RoomContext.shared';
-import { useInvestigationRequest } from '@/hooks/useInvestigationRequest';
 import { useLeaveRoom } from '@/hooks/useLeaveRoom';
 import { useSuspectVerdict } from '@/hooks/useSuspectVerdict';
 import { usePersonalBoard } from '@/hooks/usePersonalBoard';
@@ -43,22 +42,15 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('agents');
   const [isSidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [animateEvidenceSidebar, setAnimateEvidenceSidebar] = useState(false);
-  const [requestDisclosure, setRequestDisclosure] = useState({ roomId: room.id, expanded: false });
-  if (requestDisclosure.roomId !== room.id) {
-    setRequestDisclosure({ roomId: room.id, expanded: false });
-  }
-  const setRequestListExpanded = (expanded: boolean) => setRequestDisclosure({ roomId: room.id, expanded });
   const sidebarId = useId();
   const sidebarFrameRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
-  const collapsedDragEdgeRef = useRef<HTMLDivElement>(null);
   const sidebarHandleLabel = t(isSidebarCollapsed ? 'gameRoom.expandPanel' : 'gameRoom.collapsePanel');
   const [showExitWarning, setShowExitWarning] = useState(false);
   const closeExitWarning = () => setShowExitWarning(false);
   const departure = useLeaveRoom(room, closeExitWarning);
 
   const board = usePersonalBoard(accountId, room, accumulatedCharacters);
-  const request = useInvestigationRequest(room, refreshRoomData, board.selectableIds);
   const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds);
 
   useLayoutEffect(() => {
@@ -88,12 +80,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   const drag = useRoomDragAndDrop({
     accumulatedEvidences,
     boardCharacters: board.cards,
-    sidebarRef: isSidebarCollapsed ? collapsedDragEdgeRef : sidebarRef,
-    isTrayVisible: !isSidebarCollapsed && sidebarTab === 'procedural',
     areCharacterPoolsVisible: activeTab === 'characters',
-    showProceduralTray: () => selectSidebarTab('procedural'),
-    addEvidenceToTray: request.addEvidenceToTray,
-    addCharacterToTray: request.addCharacterToTray,
     handleCharacterDrop: board.moveSuspect,
   });
 
@@ -107,25 +94,12 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
         data-workspace-tab={activeTab}
         data-sidebar-dragging={drag.isDragging}
         data-evidence-sidebar-motion={animateEvidenceSidebar || undefined}
-        data-sidebar-drop-available={isSidebarCollapsed && Boolean(drag.activeEvidence || drag.activeCharacter)
-          && room.status === 'active' && !request.isSubmitting}
-        onPointerDownCapture={drag.trackPendingPointer}
       >
         {globalFeedback && (
           <RoomFeedbackDialog
             {...globalFeedback}
             acknowledgeLabel={t('pages.gameRoom.layout.acknowledge')}
             onAcknowledge={() => setGlobalFeedback(null)}
-          />
-        )}
-
-        {request.feedback && (
-          <RoomFeedbackDialog
-            type={request.feedback.type}
-            title={t('pages.gameRoom.evidence.board.requestDenied')}
-            message={request.feedback.message}
-            acknowledgeLabel={t('pages.gameRoom.evidence.board.acknowledge')}
-            onAcknowledge={request.clearFeedback}
           />
         )}
 
@@ -160,7 +134,6 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
               <span />
             </span>
           </button>
-          {isSidebarCollapsed && <div ref={collapsedDragEdgeRef} className={styles.sidebarDragEdge} aria-hidden="true" />}
           <div className={styles.sidebarClip}>
             <RoomSidebar
               sidebarRef={sidebarRef}
@@ -170,25 +143,6 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
               isSidebarCollapsed={isSidebarCollapsed}
               onSelectTab={selectSidebarTab}
               onExit={() => setShowExitWarning(true)}
-              requestTray={{
-                accumulatedEvidences,
-                accumulatedCharacters: board.cards,
-                trayEvidences: request.trayEvidences,
-                trayCharacters: request.trayCharacters,
-                selectedRequestId: request.selectedRequestId,
-                selectRequest: request.selectRequest,
-                proceduralRequests: request.proceduralRequests,
-                completedRequestIds: request.completedRequestIds,
-                isRequestListExpanded: requestDisclosure.expanded,
-                onRequestListExpandedChange: expanded => {
-                  if (!expanded) request.clearSelection();
-                  setRequestListExpanded(expanded);
-                },
-                isRoomActive: room.status === 'active',
-                removeItem: request.removeItem,
-                isSubmitting: request.isSubmitting,
-                submitRequest: request.submitRequest,
-              }}
             />
           </div>
         </div>
@@ -200,12 +154,6 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
         }}>
           <RoomWorkspace
             isDragging={drag.isDragging}
-            onOpenRequiredRequest={requestId => {
-              setSidebarCollapsed(false);
-              setSidebarTab('procedural');
-              setRequestListExpanded(true);
-              request.selectRequest(requestId);
-            }}
             roomId={room.id}
             visitedTabs={visitedTabs}
             managementTrust={room.management_trust}
