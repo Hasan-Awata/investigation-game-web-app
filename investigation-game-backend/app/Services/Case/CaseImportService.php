@@ -15,7 +15,6 @@ use App\Support\MetadataImageReferences;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -35,8 +34,6 @@ class CaseImportService
     private array $createdMedia = [];
 
     private array $resolvedMedia = [];
-
-    private ?string $mediaDirectory = null;
 
     public function __construct(
         private readonly CaseManifestValidator $validator,
@@ -88,117 +85,16 @@ class CaseImportService
                 }
             }
 
-            try {
-                if ($this->mediaDirectory !== null && ! File::deleteDirectory($this->mediaDirectory)) {
-                    Log::warning('Failed to remove the failed case import media directory.');
-                }
-            } catch (\Throwable) {
-                Log::warning('Failed to remove the failed case import media directory.');
-            }
-
             throw $exception;
         } finally {
             $this->createdMedia = [];
             $this->resolvedMedia = [];
-            $this->mediaDirectory = null;
             try {
                 if (! Storage::disk('local')->deleteDirectory($directory)) {
                     Log::warning('Failed to remove the case bundle extraction directory.');
                 }
             } catch (\Throwable) {
                 Log::warning('Failed to remove the case bundle extraction directory.');
-            }
-        }
-    }
-
-    public function convertPaperBundle(string $source, ?array $reviews, ?string $destination): array
-    {
-        $this->ensureZipExtension();
-        $directory = 'tmp/case-bundle-conversion-'.Str::uuid();
-        $disk = Storage::disk('local');
-        try {
-            if (!$disk->makeDirectory($directory)) {
-                throw new \RuntimeException('Could not allocate a case bundle conversion directory.');
-            }
-            $extractDir = $disk->path($directory);
-            $this->extract(new UploadedFile($source, basename($source), null, null, true), $extractDir);
-            $manifest = $this->readManifest($extractDir);
-            if (! in_array($manifest['format_version'] ?? null, [2, 3, 4, '2', '3', '4'], true)) {
-                throw ValidationException::withMessages(['format_version' => 'Paper conversion requires a version 2, 3 or 4 bundle.']);
-            }
-            $inventory = [];
-            foreach ($manifest['evidences'] ?? [] as $index => $evidence) {
-                if (!is_array($evidence) || !in_array($evidence['evidence_type'] ?? null, ['document', 'forensic'], true)) {
-                    continue;
-                }
-                $metadata = $evidence['metadata'] ?? null;
-                $decoded = is_string($metadata) ? json_decode($metadata, true, flags: JSON_THROW_ON_ERROR) : $metadata;
-                if (isset($decoded['template'])) {
-                    continue;
-                }
-                $ref = $evidence['ref_id'] ?? "index:{$index}";
-                if (!is_string($ref) || $ref === '' || array_key_exists($ref, $inventory)) {
-                    throw ValidationException::withMessages(["evidences.{$index}.ref_id" => 'Each legacy document needs a unique evidence reference.']);
-                }
-                $inventory[$ref] = ['title' => $evidence['title'] ?? '', 'expected_sha256' => PaperEvidenceConversion::fingerprint($decoded)];
-                if ($reviews !== null) {
-                    $manifest['evidences'][$index]['metadata'] = PaperEvidenceConversion::replacement($ref, $evidence['evidence_type'], $decoded, $reviews[$ref] ?? null);
-                }
-            }
-            if ($reviews !== null) {
-                $manifest['format_version'] = max(3, (int) $manifest['format_version']);
-                $this->validator->validate($manifest, $extractDir);
-                if ($destination !== null) {
-                    unset($manifest['case']['min_player_XP']);
-                    $this->writeConvertedBundle($source, $destination, $manifest);
-                }
-            }
-
-            return $inventory;
-        } finally {
-            $disk->deleteDirectory($directory);
-        }
-    }
-
-    private function writeConvertedBundle(string $source, string $destination, array $manifest): void
-    {
-        $output = fopen($destination, 'xb');
-        if ($output === false) {
-            throw new \RuntimeException('Choose a new output ZIP path.');
-        }
-        $completed = false;
-        try {
-            try {
-                $input = fopen($source, 'rb');
-                if ($input === false) {
-                    throw new \RuntimeException('Could not reopen the source ZIP.');
-                }
-                try {
-                    if (stream_copy_to_stream($input, $output) !== filesize($source)) {
-                        throw new \RuntimeException('Could not copy the source ZIP.');
-                    }
-                } finally {
-                    fclose($input);
-                }
-            } finally {
-                fclose($output);
-            }
-            $archive = new ZipArchive;
-            if ($archive->open($destination) !== true) {
-                throw new \RuntimeException('Could not open the output ZIP.');
-            }
-            try {
-                $written = $archive->addFromString('case.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-            } finally {
-                $closed = $archive->close();
-            }
-            if (!$written || !$closed) {
-                throw new \RuntimeException('Could not write the converted manifest.');
-            }
-            $completed = true;
-        } finally {
-            if (!$completed) {
-                unlink($destination);
             }
         }
     }
@@ -409,15 +305,6 @@ class CaseImportService
             'img_url' => null,
         ]);
 
-        if ($storeLocally) {
-            $caseFolder = $this->mediaService->resolveCaseFolder($case->title, $case->id);
-            $mediaDirectory = public_path("assets/cases/{$caseFolder}");
-            if (! @mkdir($mediaDirectory, 0755, true)) {
-                throw ValidationException::withMessages(['media' => 'A new case media directory could not be created. Import is add-only.']);
-            }
-            $this->mediaDirectory = $mediaDirectory;
-        }
-
         $case->update([
             'img_url' => $this->resolve($extractDir, $caseData['cover'] ?? null, $caseData['title'], 'Cover', $storeLocally, $case->id),
             'map_url' => $this->resolve($extractDir, $caseData['map'] ?? null, $caseData['title'], 'Map', $storeLocally, $case->id),
@@ -468,9 +355,7 @@ class CaseImportService
                 'coord_x' => $zoneData['coord_x'] ?? null,
                 'coord_y' => $zoneData['coord_y'] ?? null,
             ]);
-            if ((int) $manifest['format_version'] === 4) {
-                $this->mapRef($maps, 'zone', $zoneData['ref_id'], $zone->id);
-            }
+            $this->mapRef($maps, 'zone', $zoneData['ref_id'], $zone->id);
 
             foreach ($zoneData['levels'] ?? [] as $levelData) {
                 $level = Level::create([

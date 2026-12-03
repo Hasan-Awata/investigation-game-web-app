@@ -4,7 +4,6 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Evidence;
 use App\Models\GameCase;
-use App\Services\Case\PaperEvidenceConversion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\Feature\Admin\Concerns\ActsAsAdmin;
@@ -321,40 +320,6 @@ class AdminEvidenceValidationTest extends TestCase
         $this->assertSame(['transcript' => 'Reviewed text'], $paper->fresh()->metadata);
     }
 
-    public function test_reviewed_conversion_dry_runs_and_preserves_evidence_identity(): void
-    {
-        $document = Evidence::create([
-            'case_id' => $this->case->id, 'title' => 'Legacy report', 'evidence_type' => 'document',
-            'metadata' => ['doc' => ['blocks' => [['type' => 'prose', 'props' => ['html' => 'Service door 41-S']]]]],
-            'is_initial' => true, 'is_vital_for_conviction' => true,
-        ]);
-        $template = ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'Case subject', 'notes' => 'Service door 41-S']];
-        $options = ['--case' => (string) $this->case->id, '--reviews' => tempnam(sys_get_temp_dir(), 'review-')];
-        $review = ['expected_sha256' => 'stale', 'template' => $template];
-        try {
-            file_put_contents($options['--reviews'], json_encode([$document->id => $review]));
-            $this->artisan('case:convert-paper', [...$options, '--apply' => true])->assertFailed();
-            $this->assertArrayHasKey('doc', $document->fresh()->metadata);
-
-            $review['expected_sha256'] = PaperEvidenceConversion::fingerprint($document->metadata);
-            file_put_contents($options['--reviews'], json_encode([$document->id => $review]));
-            $this->artisan('case:convert-paper', $options)->assertSuccessful();
-            $this->assertArrayHasKey('doc', $document->fresh()->metadata);
-            $this->artisan('case:convert-paper', [...$options, '--apply' => true])->assertSuccessful();
-            $this->artisan('case:convert-paper', [...$options, '--apply' => true])->assertSuccessful();
-
-            $document->refresh();
-            $this->assertSame('Legacy report', $document->title);
-            $this->assertSame('document', $document->evidence_type->value);
-            $this->assertTrue($document->is_initial);
-            $this->assertTrue($document->is_vital_for_conviction);
-            $this->assertSame(['template' => $template], $document->metadata);
-        } finally {
-            unlink($options['--reviews']);
-        }
-    }
-
-    /** @return array<string, mixed> */
     private function updatePayload(): array
     {
         return [

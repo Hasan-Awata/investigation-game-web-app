@@ -123,7 +123,7 @@ class DocumentBundleImagesTest extends TestCase
     {
         $metadata = $this->metadata('media/nested.png', 'media/top.png');
         $manifest = CaseBundleFactory::minimalManifest([
-            'format_version' => 3,
+            'format_version' => 1,
             'case' => ['cover' => 'media/top.png'],
             'evidences' => [['title' => 'Document', 'evidence_type' => 'document', 'metadata' => $encoded ? json_encode($metadata) : $metadata]],
         ]);
@@ -147,7 +147,7 @@ class DocumentBundleImagesTest extends TestCase
                 $zip = new ZipArchive;
                 $this->assertTrue($zip->open($export));
                 $exported = json_decode($zip->getFromName('case.json'), true);
-                $this->assertSame(3, $exported['format_version']);
+                $this->assertSame(1, $exported['format_version']);
                 $this->assertSame(3, $zip->numFiles);
                 foreach ([self::DOCUMENT_URL, self::PORTRAIT] as $path) {
                     $entry = Arr::get($exported['evidences'][0]['metadata'], $path);
@@ -184,7 +184,7 @@ class DocumentBundleImagesTest extends TestCase
     public function test_embedded_images_are_validated_before_persistence(mixed $url, ?string $bytes): void
     {
         $manifest = CaseBundleFactory::minimalManifest([
-            'format_version' => 3,
+            'format_version' => 1,
             'evidences' => [['title' => 'Document', 'evidence_type' => 'document', 'metadata' => $this->metadata($url, 'media/top.png')]],
         ]);
         $files = ['media/top.png' => base64_decode(self::IMAGE)];
@@ -222,7 +222,7 @@ class DocumentBundleImagesTest extends TestCase
             Choice::creating(fn () => throw new \RuntimeException('Injected late graph failure'));
         }
         $manifest = CaseBundleFactory::minimalManifest([
-            'format_version' => 3,
+            'format_version' => 1,
             'evidences' => [[
                 'title' => 'Document', 'evidence_type' => 'document', 'img' => 'media/shared.png',
                 'metadata' => $this->metadata('media/shared.png', 'media/shared.png'),

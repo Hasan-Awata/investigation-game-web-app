@@ -124,17 +124,15 @@ class CaseExportService
 
     private function buildManifest(GameCase $case, ZipArchive $archive): array
     {
-        $version = $this->formatVersion($case);
-        $zones = $version === 4 ? $case->zones->sortBy('id')->values() : $case->zones;
+        $this->validateEvidenceTemplates($case);
+        $zones = $case->zones->sortBy('id')->values();
         $zoneRefs = [];
-        if ($version === 4) {
-            foreach ($zones as $index => $zone) {
-                $zoneRefs[$zone->id] = 'zone_'.($index + 1);
-            }
+        foreach ($zones as $index => $zone) {
+            $zoneRefs[$zone->id] = 'zone_'.($index + 1);
         }
 
         $manifest = [
-            'format_version' => $version,
+            'format_version' => 1,
             'case' => [
                 'title' => $case->title,
                 'story' => $case->story,
@@ -193,6 +191,7 @@ class CaseExportService
 
         foreach ($zones as $zoneIndex => $zone) {
             $zoneManifest = [
+                'ref_id' => $zoneRefs[$zone->id],
                 'title' => $zone->title,
                 'description' => $zone->description,
                 'order_index' => (int) $zone->order_index,
@@ -200,9 +199,6 @@ class CaseExportService
                 'coord_y' => $zone->coord_y !== null ? (float) $zone->coord_y : null,
                 'levels' => [],
             ];
-            if ($version === 4) {
-                $zoneManifest['ref_id'] = $zoneRefs[$zone->id];
-            }
 
             foreach ($zone->levels as $levelIndex => $level) {
                 $zoneManifest['levels'][] = $this->buildLevel($archive, $level, "zones.{$zoneIndex}.levels.{$levelIndex}");
@@ -214,9 +210,8 @@ class CaseExportService
         return $manifest;
     }
 
-    private function formatVersion(GameCase $case): int
+    private function validateEvidenceTemplates(GameCase $case): void
     {
-        $version = 2;
         $errors = [];
 
         foreach ($case->evidences as $index => $evidence) {
@@ -230,7 +225,6 @@ class CaseExportService
                 continue;
             }
             if ($hasTemplate) {
-                $version = 3;
                 foreach (EvidenceTemplateCatalog::errors($metadata['template'], $type->value) as $path => $messages) {
                     $errors["evidences.{$index}.{$path}"] = $messages;
                 }
@@ -240,8 +234,6 @@ class CaseExportService
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
-
-        return $case->characters->isNotEmpty() ? 4 : $version;
     }
 
     private function buildLevel(ZipArchive $archive, Level $level, string $field): array

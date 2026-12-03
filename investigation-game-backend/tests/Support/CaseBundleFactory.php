@@ -48,7 +48,7 @@ class CaseBundleFactory
     public static function minimalManifest(array $overrides = []): array
     {
         $manifest = [
-            'format_version' => 2,
+            'format_version' => 1,
             'case' => [
                 'title' => 'Factory Case',
                 'story' => 'A case built by the test factory.',
@@ -58,6 +58,7 @@ class CaseBundleFactory
             'characters' => [],
             'zones' => [
                 [
+                    'ref_id' => 'zone_one',
                     'title' => 'Zone',
                     'order_index' => 1,
                     'levels' => [
@@ -92,8 +93,6 @@ class CaseBundleFactory
     public static function characterManifest(array $overrides = []): array
     {
         return array_replace_recursive(self::minimalManifest([
-            'format_version' => 4,
-            'zones' => [['ref_id' => 'zone_one']],
             'characters' => [[
                 'ref_id' => 'witness',
                 'zone_ref' => 'zone_one',

@@ -3,9 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\GameCase;
-use App\Services\Case\CaseImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
 use Tests\TestCase;
@@ -140,7 +138,7 @@ class CaseBundleRoundTripTest extends TestCase
         $this->assertTrue($archive->open($path));
         try {
             $manifest = json_decode((string) $archive->getFromName('case.json'), true, flags: JSON_THROW_ON_ERROR);
-            $this->assertSame(4, $manifest['format_version']);
+            $this->assertSame(1, $manifest['format_version']);
             $this->assertArrayNotHasKey('investigation_requests', $manifest);
             foreach ($manifest['zones'] as $zone) {
                 foreach ($zone['levels'] as $level) {
@@ -167,48 +165,7 @@ class CaseBundleRoundTripTest extends TestCase
         }
     }
 
-    #[DataProvider('paperConversionFormats')]
-    public function test_reviewed_paper_conversion_preserves_the_source_and_imports(int $sourceVersion, int $outputVersion): void
-    {
-        $this->actingAsAdmin();
-        $manifest = $sourceVersion === 4 ? CaseBundleFactory::characterManifest() : CaseBundleFactory::minimalManifest();
-        $manifest['case']['min_player_XP'] = 500;
-        $manifest['evidences'] = [[
-            'ref_id' => 'ev_report', 'title' => 'Legacy report', 'evidence_type' => 'document',
-            'metadata' => ['doc' => ['blocks' => [['type' => 'prose', 'props' => ['html' => 'Clue 41-S']]]]],
-        ]];
-        $original = CaseBundleFactory::build($manifest);
-        $converted = $original.'.converted.zip';
-        try {
-            $this->importBundle($original)->assertUnprocessable()->assertJsonValidationErrors('evidences.0.metadata.template');
-            $before = hash_file('sha256', $original);
-            $converter = app(CaseImportService::class);
-            $inventory = $converter->convertPaperBundle($original, null, null);
-            $reviews = ['ev_report' => [
-                'expected_sha256' => $inventory['ev_report']['expected_sha256'],
-                'template' => ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'Report subject', 'notes' => 'Clue 41-S']],
-            ]];
-            $converter->convertPaperBundle($original, $reviews, $converted);
-            $this->assertSame($before, hash_file('sha256', $original));
-            $this->assertBundleOmitsMinimumXp($converted, $outputVersion);
-            $response = $this->importBundle($converted)->assertCreated();
-            $case = GameCase::findOrFail($response->json('case_id'));
-            $this->assertSame('Clue 41-S', $case->evidences()->sole()->metadata['template']['values']['notes']);
-        } finally {
-            @unlink($original);
-            @unlink($converted);
-        }
-    }
-
-    public static function paperConversionFormats(): array
-    {
-        return [
-            'character-free v2' => [2, 3],
-            'character bundle v4' => [4, 4],
-        ];
-    }
-
-    private function assertBundleOmitsMinimumXp(string $path, int $version = 4): void
+    private function assertBundleOmitsMinimumXp(string $path, int $version = 1): void
     {
         $archive = new ZipArchive;
         $this->assertTrue($archive->open($path));

@@ -8,42 +8,23 @@ use App\Services\GameRoomService;
 use App\Support\RoomBroadcastChannels;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class RoomAccessSecurityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_removing_the_xp_column_preserves_existing_cases_and_rooms(): void
-    {
-        $migration = require database_path('migrations/2026_11_30_000001_drop_minimum_xp_from_cases.php');
-        $migration->down();
-        $case = $this->createCase('Existing case');
-        DB::table('cases')->where('id', $case->id)->update(['min_player_XP' => 500]);
-        $host = User::factory()->create(['XP' => 0]);
-        $source = app(GameRoomService::class)->createRoom($case, $host)->value;
-
-        $migration->up();
-
-        $this->assertFalse(Schema::hasColumn('cases', 'min_player_XP'));
-        $this->assertDatabaseHas('cases', ['id' => $case->id, 'title' => 'Existing case']);
-        $this->actingAs($host)->getJson("/api/rooms/{$source->id}")->assertOk()
-            ->assertJsonMissingPath('room.game_case.min_player_XP');
-    }
-
-    public function test_paid_start_requires_case_ownership_but_free_and_legacy_starts_do_not(): void
+    public function test_paid_start_requires_case_ownership_but_free_start_does_not(): void
     {
         $paid = $this->createCase('Paid');
         $paid->update(['price_usd_cents' => 1000]);
         $free = $this->createCase('Free');
         $free->update(['price_usd_cents' => 0]);
-        $legacy = $this->createCase('Legacy');
         $buyer = User::factory()->create();
         $this->actingAs($buyer)->postJson('/api/rooms', ['case_id' => $paid->id])
             ->assertForbidden()->assertJsonPath('error', 'PURCHASE_REQUIRED')->assertJsonPath('case_id', $paid->id);
         $this->assertDatabaseCount('game_rooms', 0);
-        foreach ([$free, $legacy] as $case) {
+        foreach ([$free] as $case) {
             $this->postJson('/api/rooms', ['case_id' => $case->id])->assertCreated();
         }
 

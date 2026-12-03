@@ -83,29 +83,6 @@ class CaseImportValidationTest extends TestCase
         Storage::fake('local');
     }
 
-    #[DataProvider('legacyCharacterVersions')]
-    public function test_character_bearing_legacy_bundle_stops_before_persistence(int $version): void
-    {
-        $manifest = CaseBundleFactory::minimalManifest([
-            'format_version' => $version,
-            'characters' => [['name' => 'Witness', 'is_initial' => true]],
-        ]);
-        $path = CaseBundleFactory::build($manifest);
-
-        try {
-            $this->importBundle($path)->assertUnprocessable()->assertJsonValidationErrors('format_version');
-            $this->assertDatabaseCount('cases', 0);
-            $this->assertSame([], Storage::disk('local')->allFiles());
-        } finally {
-            unlink($path);
-        }
-    }
-
-    public static function legacyCharacterVersions(): array
-    {
-        return [[2], [3]];
-    }
-
     #[DataProvider('malformedFields')]
     public function test_malformed_fields_are_rejected_before_persistence(string $field, mixed $value, ?string $errorField = null): void
     {
@@ -196,13 +173,14 @@ class CaseImportValidationTest extends TestCase
     {
         return [
             ['{broken', 'file'], ['null', 'file'], ['42', 'file'], ['"text"', 'file'],
-            ['[]', 'case'], ['{"format_version":2}', 'case'],
+            ['[]', 'case'], ['{"format_version":1}', 'case'],
         ];
     }
 
-    public function test_unsupported_bundle_version_is_rejected_before_persistence(): void
+    #[DataProvider('unsupportedVersions')]
+    public function test_unsupported_bundle_version_is_rejected_before_persistence(int $version): void
     {
-        $path = CaseBundleFactory::build(CaseBundleFactory::minimalManifest(['format_version' => 1]));
+        $path = CaseBundleFactory::build(CaseBundleFactory::minimalManifest(['format_version' => $version]));
         GameCase::creating(fn () => $this->fail('Unsupported bundles must not reach persistence.'));
 
         try {
@@ -212,6 +190,11 @@ class CaseImportValidationTest extends TestCase
         } finally {
             unlink($path);
         }
+    }
+
+    public static function unsupportedVersions(): array
+    {
+        return [[2], [3], [4]];
     }
 
     public function test_legacy_node_audio_is_explicitly_rejected(): void
@@ -241,10 +224,9 @@ class CaseImportValidationTest extends TestCase
     }
 
     #[DataProvider('invalidPaperMetadata')]
-    public function test_invalid_paper_metadata_returns_422_before_persistence(int $format, array $metadata, string $field): void
+    public function test_invalid_paper_metadata_returns_422_before_persistence(array $metadata, string $field): void
     {
-        $manifest = $format === 4 ? CaseBundleFactory::characterManifest() : CaseBundleFactory::minimalManifest();
-        $manifest['format_version'] = $format;
+        $manifest = CaseBundleFactory::minimalManifest();
         $manifest['evidences'] = [['title' => 'Document', 'evidence_type' => 'document', 'metadata' => $metadata]];
         GameCase::creating(fn () => $this->fail('Malformed metadata must not reach persistence.'));
         $path = CaseBundleFactory::build($manifest);
@@ -261,14 +243,10 @@ class CaseImportValidationTest extends TestCase
         $valid = ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'Case subject']];
 
         return [
-            'missing template' => [3, [], 'template'],
-            'both payloads' => [3, ['template' => $valid, 'doc' => ['blocks' => []]], 'template'],
-            'template in format 2' => [2, ['template' => $valid], 'template'],
-            'unknown version' => [3, ['template' => [...$valid, 'version' => 999]], 'template.version'],
-            'missing subject' => [3, ['template' => [...$valid, 'values' => []]], 'template.values.subject'],
-            'v4 missing template' => [4, [], 'template'],
-            'v4 both payloads' => [4, ['template' => $valid, 'doc' => ['blocks' => []]], 'template'],
-            'v4 unknown version' => [4, ['template' => [...$valid, 'version' => 999]], 'template.version'],
+            'missing template' => [[], 'template'],
+            'both payloads' => [['template' => $valid, 'doc' => ['blocks' => []]], 'template'],
+            'unknown version' => [['template' => [...$valid, 'version' => 999]], 'template.version'],
+            'missing subject' => [['template' => [...$valid, 'values' => []]], 'template.values.subject'],
         ];
     }
 

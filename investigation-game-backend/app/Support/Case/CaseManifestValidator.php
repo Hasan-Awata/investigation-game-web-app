@@ -40,14 +40,8 @@ class CaseManifestValidator
      */
     public function validate(array $manifest, string $extractDir): void
     {
-        $version = $manifest['format_version'] ?? null;
-        $version = is_scalar($version) ? (string) $version : '';
-        if (in_array($version, ['2', '3'], true) && is_array($manifest['characters'] ?? null) && $manifest['characters'] !== []) {
-            throw ValidationException::withMessages(['format_version' => 'Cases with characters require bundle format version 4.']);
-        }
-
-        Validator::make($manifest, $this->rules($version === '4'), [
-            'format_version.in' => 'Case bundles must use format version 2, 3 or 4.',
+        Validator::make($manifest, $this->rules(), [
+            'format_version.in' => 'Case bundles must use format version 1.',
             'zones.*.levels.*.nodes.*.audio.prohibited' => 'Node audio is not supported. Use audio evidence instead.',
         ])->validate();
 
@@ -66,17 +60,16 @@ class CaseManifestValidator
         }
     }
 
-    private function rules(bool $usesZoneRefs): array
+    private function rules(): array
     {
         return [
-            'format_version' => ['required', 'integer', 'in:2,3,4'],
+            'format_version' => ['required', 'integer', 'in:1'],
 
-            'case' => ['required', 'array:title,story,map,map_url,cover,min_player_XP,XP_on_solve,rating_stars,age_rating,estimated_playtime,difficulty,tags,author_name,is_published'],
+            'case' => ['required', 'array:title,story,map,map_url,cover,XP_on_solve,rating_stars,age_rating,estimated_playtime,difficulty,tags,author_name,is_published'],
             'case.title' => ['required', 'string', 'max:255'],
             'case.story' => ['required', 'string'],
             'case.map' => ['nullable', 'string'],
             'case.cover' => ['nullable', 'string'],
-            'case.min_player_XP' => ['nullable', 'integer', 'min:0'],
             'case.XP_on_solve' => ['required', 'integer', 'min:0'],
             'case.rating_stars' => ['nullable', 'numeric', 'min:0', 'max:5'],
             'case.age_rating' => ['nullable', 'string', 'max:50'],
@@ -118,7 +111,7 @@ class CaseManifestValidator
 
             'zones' => ['nullable', 'array', 'list'],
             'zones.*' => ['array'],
-            ...($usesZoneRefs ? ['zones.*.ref_id' => ['required', 'string']] : []),
+            'zones.*.ref_id' => ['required', 'string'],
             'zones.*.title' => ['required', 'string', 'max:255'],
             'zones.*.description' => ['nullable', 'string'],
             'zones.*.order_index' => ['required', 'integer', 'min:1'],
@@ -225,10 +218,9 @@ class CaseManifestValidator
             }
 
             $metadata ??= [];
-            $version = (int) $manifest['format_version'];
             if (array_key_exists('template', $metadata)) {
-                if ($version < 3 || array_key_exists('doc', $metadata)) {
-                    $errors["evidences.{$i}.metadata.template"][] = 'Template evidence requires bundle format version 3 or 4 and a single template payload.';
+                if (array_key_exists('doc', $metadata)) {
+                    $errors["evidences.{$i}.metadata.template"][] = 'Template evidence requires a single template payload.';
                 }
                 foreach (EvidenceTemplateCatalog::errors($metadata['template'], $type->value) as $path => $messages) {
                     foreach ($messages as $message) {
@@ -236,7 +228,7 @@ class CaseManifestValidator
                     }
                 }
             } elseif ($type->isPaper() || array_key_exists('doc', $metadata)) {
-                $errors["evidences.{$i}.metadata.template"][] = 'Convert the legacy paper evidence with case:convert-paper before importing this bundle.';
+                $errors["evidences.{$i}.metadata.template"][] = 'Paper evidence requires metadata.template.';
             }
         }
 
@@ -404,9 +396,7 @@ class CaseManifestValidator
                 continue;
             }
 
-            if ((int) $manifest['format_version'] === 4) {
-                $register($zone, "zones.{$z}", 'zone');
-            }
+            $register($zone, "zones.{$z}", 'zone');
 
             foreach ($zone['levels'] ?? [] as $l => $level) {
                 if (! is_array($level)) {

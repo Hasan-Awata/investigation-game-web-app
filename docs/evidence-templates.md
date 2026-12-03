@@ -13,12 +13,3 @@ Choose **Phone Records** for a Document evidence item. Enter a case number, main
 ### Financial Records
 
 Choose **Financial Records** for a Document evidence item. Fill in the case details, including the depository institution and account opening date, and enter up to 14 transactions with dates, sources, beneficiaries, numeric amounts, IDs, and statuses. Choose optional signatures for the preparer and approver from the shared document asset library. The header stamp defaults to “Archived.” The certification text goes inside the filing stamp, next to the Anti-Corruption Authority stamp. The sheet also supports an optional file ID and original page reference.
-
-## Convert a case or bundle
-
-Take a database and media backup before converting an installed case. Keep the original bundle before converting an archive. Run these commands from `investigation-game-backend`.
-
-1. Use `php artisan case:convert-paper --case=42` or `php artisan case:convert-paper --bundle=original.zip` to list legacy evidence and the current metadata hashes.
-2. Create a JSON object keyed by database evidence ID or the bundle inventory key. This is the `ref_id` when present and `index:<position>` for an older entry without a reference. Each entry contains `expected_sha256` from the inventory and a `template` object with `id`, `version`, and `values`. Use `background_check` version `3` and fill in `subject`. Carry clues into `notes` and use case-managed media references for installed evidence or paths inside the archive for bundles.
-3. Repeat the command with `--reviews=reviewed.json` to validate without applying. Add `--apply` to update the installed case. For a bundle, use `--apply --output=converted.zip` to write a new archive. Import the converted ZIP into a test environment before publishing it.
-4. Verify evidence access and the verdict route. Convert each installed database before deploying the template-only viewer to it. Standard import accepts paper evidence in format 3 and still accepts format 2 bundles without paper evidence. Older paper bundles go through the offline converter above.

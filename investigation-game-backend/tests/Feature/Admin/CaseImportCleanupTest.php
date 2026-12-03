@@ -111,7 +111,7 @@ class CaseImportCleanupTest extends TestCase
         $this->assertFileExists(app(MediaService::class)->localPath($portrait));
     }
 
-    public function test_existing_destination_is_rejected_without_changing_its_files(): void
+    public function test_existing_public_directory_does_not_interfere_with_import(): void
     {
         $path = public_path('assets/cases/1-factory-case/Cover/keep.png');
         File::ensureDirectoryExists(dirname($path));
@@ -119,9 +119,11 @@ class CaseImportCleanupTest extends TestCase
         $manifest = CaseBundleFactory::minimalManifest(['case' => ['cover' => 'media/image.png']]);
 
         $this->importBundle(CaseBundleFactory::build($manifest, ['media/image.png' => base64_decode(self::IMAGE)]))
-            ->assertUnprocessable()->assertJsonValidationErrors('media');
+            ->assertCreated();
 
-        $this->assertDatabaseCount('cases', 0);
+        $this->assertDatabaseCount('cases', 1);
+        $cover = GameCase::query()->sole()->getRawOriginal('img_url');
+        $this->assertFileExists(app(MediaService::class)->localPath($cover));
         $this->assertSame('keep', file_get_contents($path));
         $this->assertCount(1, File::allFiles(public_path('assets/cases')));
     }

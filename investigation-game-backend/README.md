@@ -9,62 +9,9 @@
 
 ## Case bundle setup
 
-### Upgrading to the current schema and bundle format
+Run `php artisan migrate` on an empty database. The setup creates the schema without adding demo accounts or cases. The [manifest validator](app/Support/Case/CaseManifestValidator.php) defines the V1 bundle fields, and the [evidence catalog](config/evidence-template-catalog.json) defines the supported paper templates.
 
-Fresh databases can run `php artisan migrate` directly. Before upgrading a database from the previous location-only release, back up the database and media and pause application writes and workers. The forward cleanup permanently removes six retired gameplay tables. Recovering their rows requires the pre-migration backup. Replace legacy cases with location-only cases in a separately authorized environment reset.
-
-For an existing database that predates Management Trust, back up the database and media and pause application writes and workers. Run `php artisan migrate --force` on the previous Management Trust release (`cc464c2`) and verify its migration with `php artisan migrate:status`. Then deploy the current release and run its migrations.
-
-Character bundles require format v4 and the current character schema. An empty `characters` table needs no backfill. For an existing catalog, back up the database, pause application writes and workers, and set `CHARACTER_AUTHORING_BACKFILL` to an absolute path to a private JSON file before running `php artisan migrate`. Supply a JSON array with one object per existing character. Each object contains the integer `character_id`, `case_id`, and `zone_id` from that database and a nonblank authored `statement`. The migration validates all entries against the existing cases and zones before updating characters in place. Keep the mapping with the private backup.
-
-Character-free bundles use v2 for standard evidence and v3 for template evidence. V4 supports the same template validation as v3. Character-bearing v2 and v3 manifests return a `format_version` validation error.
-
-Omit `investigation_requests` at the root and `required_request_ref` on levels. Import rejects either key when present, including empty or null values. Use choice outcomes to navigate between nodes with `next_question_index` and release evidence, levels, location points, and characters with `unlock_evidence_refs`, `unlock_levels_refs`, `unlock_location_point_refs`, and `character_updates`. Set `requirements.required_evidence_refs` on points that require evidence.
-
-### V4 character manifest
-
-Put each zone's unique `ref_id` in the same manifest as the characters. Each character has its own `ref_id`, a `zone_ref` that names one declared zone, and a required nonblank plain-text `statement`. Import trims outer whitespace and preserves paragraphs. `background` is separate and optional. A portrait path names an image packaged inside the ZIP.
-
-```json
-{
-  "format_version": 4,
-  "case": {
-    "title": "After Hours",
-    "story": "A package disappears during the night shift.",
-    "XP_on_solve": 100
-  },
-  "characters": [
-    {
-      "ref_id": "clerk",
-      "zone_ref": "depot",
-      "name": "Night Clerk",
-      "background": "Works at the dispatch desk.",
-      "statement": "I signed in at ten.\n\nThe freight lift was already running.",
-      "default_status": "available",
-      "img": "media/characters/clerk.png"
-    }
-  ],
-  "zones": [
-    {
-      "ref_id": "depot",
-      "title": "Depot",
-      "order_index": 1,
-      "levels": [
-        {
-          "ref_id": "dispatch",
-          "title": "Dispatch Desk",
-          "details": "Inspect the dispatch desk.",
-          "order_index": 1,
-          "is_initial": true,
-          "presentation_type": "location"
-        }
-      ]
-    }
-  ]
-}
-```
-
-In choice outcomes, `"character_updates": [{"ref_id":"clerk","is_unlocked":true}]` delays the clerk's first appearance until a reveal resolves and the zone is discovered. A status-only update such as `{"ref_id":"clerk","status":"deceased"}` leaves discovery unchanged. The order of the top-level `characters` list becomes creation order on import.
+Import and export use the V1 bundle schema. Case-specific media is stored privately. Use Admin to publish imported drafts or configure a sale price.
 
 ### Verify case playability
 
@@ -80,24 +27,6 @@ Remove-Item Env:CASE_PLAYABILITY_BUNDLE, Env:CASE_PLAYABILITY_WALKTHROUGH
 ```
 
 The walkthrough is a JSON list such as `[{"action":"inspect","index":1},{"action":"inspect","index":2}]`. Count choices from 1 across the bundle's zones, levels, nodes, and choices in manifest order. Order the inspections to release linked areas and points and acquire any required evidence before visiting them. The test submits all authored guilty suspects and vital evidence at the end. The gameplay API must accept each inspection and record a perfect solve. Update the walkthrough when the bundle's order changes.
-
-### Install Glasshouse locally
-
-Use an independently approved location-only Glasshouse bundle and the corresponding private walkthrough. Author the release with location inspections and choice outcomes, then export it and verify it using the workflow above.
-
-Create a dedicated empty local MySQL database, set its name in local `.env`, keep `APP_ENV=local`, `QUEUE_CONNECTION=database`, `CACHE_STORE=database` and `BROADCAST_CONNECTION=reverb`, and ensure stale configuration caches cannot override these settings. Never print credentials. The installed local target is `investigation_game_local_release`; previous databases and source archives are retained.
-
-```powershell
-php artisan migrate --force
-php artisan case:install-glasshouse PRIVATE_RELEASE.zip --approved-sha256=INDEPENDENTLY_APPROVED_DIGEST --confirm-database=investigation_game_local_release
-composer run dev
-```
-
-Installation verifies the approved manifest/media and rejects a nonempty catalog. Open `http://localhost:5173/` and register a fresh account. The API uses port 8000 and Reverb uses 8080. Stop the development command and its services together after play. To inspect the production frontend separately, stop the development frontend, run `npm run build`, then `npm run preview -- --host 127.0.0.1 --port 5173 --strictPort` from the frontend directory. Keep API, queue and Reverb running and verify the preview origin is allowed by local API configuration. Explicit IPv4 binding avoids a localhost IPv6-only listener during local browser checks.
-
-For a local recovery drill, pause application writes, workers and maintenance first; capture MySQL with a protected credentials file and a transaction-consistent dump, plus required media and a checksum manifest. Restore into a separate empty database and media root, isolate queue/cache and provider writes, then resume saved progress through the UI. Do not overwrite the installed database or claim a dump import alone proves recovery. The 2026-11-03/04 local drill compared every restored table and 71 media checksums, then completed the saved game through the production frontend against the separate restored database/media root. The automated operational suite separately demonstrates isolated SQLite restoration.
-
-Use `mysqldump --defaults-extra-file=PRIVATE.cnf --single-transaction --routines --triggers --hex-blob --result-file=database.sql DATABASE` while writers remain paused. Copy `public/assets` at the same capture point, record relative-path SHA-256 values, create a new empty restore database and import with `mysql --defaults-extra-file=PRIVATE.cnf RESTORE_DATABASE` using the dump as standard input. Delete the temporary credentials file after the operation. Set the restore process's `DB_DATABASE` and a distinct `CACHE_PREFIX`; serve its copied public media root and start its own queue listener with the same database selection. Preserve the original `.env`, database and media. Validate table contents and checksums before opening the saved room. Do not run either game's workers against the other's queue. These are local manual recovery instructions; production scheduling and intended-VPS qualification remain deferred.
 
 ### Windows filesystem-security qualification (TASK-07)
 
@@ -129,7 +58,7 @@ Runtime: PHP >=8.2 with Composer lockfile platform requirements (including ZIP, 
 
 Set `BROADCAST_CONNECTION` to the actual provider. Reverb needs matching public app key and backend app credentials, reachable backend publish endpoint, and frontend `VITE_REVERB_HOST/PORT/SCHEME`; distinguish the internal listening address from the public TLS endpoint. A nonempty `VITE_PUSHER_APP_KEY` selects Pusher instead. Serve API, channel authorization, and WebSockets securely; verify CORS and WebSocket upgrade forwarding for the exact frontend origin. Trust only identified proxies that sanitize forwarding headers. Never put provider secrets in Vite variables.
 
-Preserve the database, `public/assets/cases`, any mutable signatures/other referenced local media, and `storage/app/public` if used across releases. Keep application keys and provider credentials outside images in the host's protected secret mechanism. Keep logs private with rotation and finite retention; use `LOG_CHANNEL=daily` or the existing host's protected log collection. Production exception reports intentionally omit raw messages/bindings/arguments; diagnose using class, source file/line, revision and safe operation identifiers. Failed-job records still contain Laravel exception details and payloads: restrict database access and never publish them. Apache case-media rules in the existing image forbid script execution; validate equivalent restrictions and permissions for mounted storage on the actual host. Bind mounts override image ownership. A persistent disk/mount is required for mutable files on ephemeral hosts; the image alone does not preserve uploads.
+Preserve the database and `storage/app/private/case-media` across releases. Preserve any configured local payment assets and `storage/app/public` if your deployment uses it. Keep application keys and provider credentials outside images in the host's protected secret mechanism. Keep logs private with rotation and finite retention; use `LOG_CHANNEL=daily` or the existing host's protected log collection. Production exception reports intentionally omit raw messages/bindings/arguments; diagnose using class, source file/line, revision and safe operation identifiers. Failed-job records still contain Laravel exception details and payloads: restrict database access and never publish them. Keep private case media outside the web root and verify storage permissions on the actual host. Bind mounts override image ownership. A persistent disk/mount is required for mutable files on ephemeral hosts; the image alone does not preserve uploads.
 
 #### Process lifecycle and failure detection
 
@@ -195,7 +124,6 @@ Enable PHP's ZIP extension for both CLI and web requests before running `compose
 
 New case media lives in `storage/app/private/case-media`. Back it up with the database. Laravel checks publication, room membership and revealed media on download. PHP also uses private storage for temporary bundle extraction. Allow disk space for the upload, up to 200 MiB of extraction and another copy during import.
 
-Run `php artisan case:privatize-media CASE_ID` to verify legacy references. Use `--inventory=PRIVATE_FILE` to write a private retirement inventory that contains old URLs and file hashes. Use `--source-root=PRIVATE_PUBLIC_ROOT` for a relocated legacy file tree and `--fetch-cloudinary` for owned Cloudinary assets. The operator must specify `--apply --confirm-database=DATABASE` to copy, verify and switch references. The command preserves originals. Retire old URLs in a separately authorized cutover after checking playback and backups.
 
 Enroll existing admin accounts with `php artisan admin:enroll USER_ID` from a trusted interactive terminal. Store the one-use codes privately. Use `--recover` for an approved owner recovery and add `--reset-password` only when a new password is required. Recovery invalidates the selected account's sessions. Authoring requires a password and authenticator or recovery code with each 15-minute grant.
 
