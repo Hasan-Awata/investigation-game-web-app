@@ -10,6 +10,7 @@ import TemplateRenderer from '@/features/evidence/presentation/TemplateRenderer'
 import { useRoomDragAndDrop } from '../../hooks/useRoomDragAndDrop';
 import EvidenceCard, { EvidenceCardOverlay } from './EvidenceCard';
 import EvidenceBoardTab from './EvidenceBoardTab';
+import { documentSnapshotKey, DocumentSnapshots, DocumentSnapshotsContext } from './documentSnapshots';
 
 const evidence = {
   id: 7,
@@ -85,6 +86,41 @@ function advance(ms: number) {
 }
 
 describe('Evidence cards', () => {
+  it('uses the same cached pages in the card and drag overlay without mounting a live preview', async () => {
+    const cache = new DocumentSnapshots();
+    const key = documentSnapshotKey(documentEvidence, i18n.language.startsWith('ar') ? 'ar' : 'en');
+    const source = document.createElement('div');
+    document.body.append(source);
+    const onInspect = vi.fn();
+    try {
+      cache.enqueue(key, source, async () => [new Blob(['page'], { type: 'image/png' })]);
+      cache.setPaused(false);
+      await waitFor(() => expect(cache.get(key)).toBeDefined());
+
+      const { container, rerender, unmount } = render(<DocumentSnapshotsContext value={cache}>
+        <DndContext><EvidenceCard evidence={documentEvidence} isNew onInspect={onInspect} /></DndContext>
+      </DocumentSnapshotsContext>);
+      const slide = () => container.querySelectorAll('img[src^="blob:"]');
+      expect(slide()).toHaveLength(1);
+      rerender(<DocumentSnapshotsContext value={cache}>
+        <DndContext>
+          <EvidenceCard evidence={documentEvidence} isNew onInspect={onInspect} />
+          <EvidenceCardOverlay evidence={documentEvidence} />
+        </DndContext>
+      </DocumentSnapshotsContext>);
+      expect(Array.from(slide(), image => image.getAttribute('src'))).toEqual([
+        cache.get(key)?.[0], cache.get(key)?.[0],
+      ]);
+      expect(container.querySelector('[data-document-preview-source]')).toBeNull();
+      fireEvent.keyDown(screen.getByRole('button', { name: documentEvidence.title }), { key: 'Enter' });
+      expect(onInspect).toHaveBeenCalledWith(documentEvidence);
+      unmount();
+    } finally {
+      cache.clear();
+      source.remove();
+    }
+  });
+
   it('clears the unread marker and description when evidence is read', () => {
     const onInspect = vi.fn();
     const { rerender } = render(

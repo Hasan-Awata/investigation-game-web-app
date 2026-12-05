@@ -111,7 +111,7 @@ describe('ImageEvidence preview loading', () => {
         accumulatedEvidences={[item]} accumulatedCharacters={[]} refreshRoomData={async () => {}}
       >
         <RoomMediaCacheProvider roomId={7} token="fixture-token">
-          <Activity mode={mode}><ImageEvidence evidence={item} /></Activity>
+          <Activity mode={mode}><ImageEvidence evidence={item} active={mode === 'visible'} /></Activity>
         </RoomMediaCacheProvider>
       </RoomDataProvider>
     );
@@ -131,9 +131,11 @@ describe('ImageEvidence preview loading', () => {
     expect(fetchMedia).toHaveBeenCalledTimes(2);
 
     view.rerender(panel('hidden'));
+    expect(photo.isConnected).toBe(true);
     view.rerender(panel('visible'));
     expect(screen.getByRole('img')).toBe(photo);
     expect(photo).toHaveStyle({ opacity: 1 });
+    expect(skeleton()).not.toBeInTheDocument();
     expect(fetchMedia).toHaveBeenCalledTimes(2);
     view.unmount();
     await waitFor(() => expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:protected-photo'));

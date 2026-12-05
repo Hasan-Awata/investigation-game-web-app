@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Evidence } from '@/types';
 import { assetUrl } from '@/utils/assetUrl';
-import { useRoomImageState } from '@/hooks/useCaseMedia';
+import { useEvidenceImageState } from '@/hooks/useCaseMedia';
 import { useMediaVisibility } from '@/hooks/useMediaVisibility';
+import type { ImageDimensions } from '@/services/roomMediaCache';
 import imageEvidence from './ImageEvidence.module.css';
 
 function MissingPhoto() {
@@ -13,7 +14,9 @@ function MissingPhoto() {
   </div>;
 }
 
-function PreviewImage({ src, title }: { src: string; title: string }) {
+function PreviewImage({ src, title, onLoad, onError }: {
+  src: string; title: string; onLoad: (dimensions: ImageDimensions) => void; onError: () => void;
+}) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   if (status === 'error') return <MissingPhoto />;
   return <>
@@ -23,22 +26,35 @@ function PreviewImage({ src, title }: { src: string; title: string }) {
       loading={src.startsWith('blob:') ? undefined : 'lazy'}
       alt={title}
       className={imageEvidence['actual-photo']}
-      onLoad={() => setStatus('loaded')}
-      onError={() => setStatus('error')}
+      onLoad={({ currentTarget }) => {
+        setStatus('loaded');
+        onLoad({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight });
+      }}
+      onError={() => {
+        setStatus('error');
+        onError();
+      }}
       style={{ opacity: status === 'loaded' ? 1 : 0 }}
     />
   </>;
 }
 
 function PhotoPreview({ imageUrl, title, active }: { imageUrl: string; title: string; active: boolean }) {
+  const [hasLoaded, setHasLoaded] = useState(false);
   const { ref, ready } = useMediaVisibility<HTMLDivElement>(active && Boolean(imageUrl));
-  const { url: src, pending } = useRoomImageState(ready ? imageUrl : '');
+  const { url: src, pending, setDimensions } = useEvidenceImageState(ready || hasLoaded ? imageUrl : '');
 
   return (
     <div className={imageEvidence['photo-frame']} ref={ref} aria-busy={pending || undefined}>
       {pending && <div className={imageEvidence['image-skeleton-loader']} aria-hidden="true" />}
       {(!imageUrl || (ready && !pending && !src)) && <MissingPhoto />}
-      {src && <PreviewImage key={src} src={src} title={title} />}
+      {src && <PreviewImage key={src} src={src} title={title}
+        onLoad={dimensions => {
+          setHasLoaded(true);
+          setDimensions(src, dimensions);
+        }}
+        onError={() => setDimensions(src)}
+      />}
       <div className={imageEvidence['photo-glare']} aria-hidden="true" />
     </div>
   );

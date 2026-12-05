@@ -70,8 +70,11 @@ function fitNote(characters: string[], start: number, fits: (text: string) => bo
 
 function ExhibitImage({ path, label, missing, style, resolved = false }: { path: string; label: string; missing: string; style?: React.CSSProperties; resolved?: boolean }) {
   const [failed, setFailed] = useState('');
-  const url = useCaseMedia(resolved || path.startsWith('blob:') ? path : assetUrl(path), window.location.pathname.startsWith('/admin'));
-  if (!url || failed === url) return <span className={styles.imageFallback}>{missing}</span>;
+  const { url, pending } = useCaseMediaState(resolved || path.startsWith('blob:') ? path : assetUrl(path),
+    window.location.pathname.startsWith('/admin'));
+  if (!url || failed === url) return <span className={styles.imageFallback}
+    data-document-media-pending={pending || undefined}
+    data-document-unavailable={path && !pending ? '' : undefined}>{missing}</span>;
   return <img src={url} alt={label} style={style} onError={() => setFailed(url)} draggable={false} />;
 }
 
@@ -327,7 +330,7 @@ export default function Layout(layout: LayoutProps) {
         </div>
       </div>
     </PaginationMeasurement>}
-    <DocumentPages layout={layout} totalPages={pages.length}
+    <DocumentPages layout={layout} totalPages={pages.length} paginationPending={!plan}
       className={stacked ? `${styles.report} ${styles.stackedReport}` : styles.report}>
       {index => {
         const { start, end, note } = pages[index];
@@ -348,4 +351,4 @@ export default function Layout(layout: LayoutProps) {
     </DocumentPages>
   </>;
 }
-import { useCaseMedia } from '@/hooks/useCaseMedia';
+import { useCaseMediaState } from '@/hooks/useCaseMedia';

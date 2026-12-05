@@ -103,7 +103,8 @@ export default function Layout(layout: LayoutProps) {
         <EvidenceLogPage values={values} locale={locale} exhibits={exhibits} index={0} totalPages={1} measurement suppressPhotos />
       </div>
     </PaginationMeasurement>}
-    <DocumentPages layout={layout} totalPages={totalPages} className={styles.pages} keepMounted={!preview}>
+    <DocumentPages layout={layout} totalPages={totalPages} className={styles.pages} keepMounted={!preview}
+      paginationPending={exhibits.length > 1 && !plan}>
       {(index, hidden) => <EvidenceLogPage values={values} locale={locale}
         exhibits={exhibits.slice(ends[index - 1] ?? 0, ends[index])} index={index} totalPages={totalPages}
         evidenceId={evidenceId} suppressPhotos={suppressPhotos} hidden={hidden}

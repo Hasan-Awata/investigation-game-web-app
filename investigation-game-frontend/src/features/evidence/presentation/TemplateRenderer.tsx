@@ -14,7 +14,9 @@ export default function TemplateRenderer({ template, renderPages, ...layout }: {
   const { i18n } = useTranslation();
   const locale = i18n.language?.startsWith('ar') ? 'ar' : 'en';
   const definition = template && templateDefinition(template.id, template.version);
-  const unavailable = <p role="status">{locale === 'ar' ? 'تعذّر فتح هذا المستند.' : 'This document could not be opened.'}</p>;
+  const unavailable = <p role="status" data-document-unavailable={renderPages ? '' : undefined}>
+    {locale === 'ar' ? 'تعذّر فتح هذا المستند.' : 'This document could not be opened.'}
+  </p>;
   const loading = <p className={styles.loading} role="status">{locale === 'ar' ? 'جارٍ تحميل المستند…' : 'Loading document…'}</p>;
   const stacked = layout.pageSelection && layout.pageSelection.index === undefined;
   const inPaper = (page: ReactNode) => <DocumentPaper locale={locale} stacked={stacked}>{page}</DocumentPaper>;

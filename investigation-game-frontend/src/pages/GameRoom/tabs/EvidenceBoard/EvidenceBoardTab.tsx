@@ -1,10 +1,11 @@
-import { memo, useState, useCallback, useLayoutEffect, useRef } from 'react';
+import { memo, useState, useCallback, useContext, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
 import type { Evidence } from '@/types';
 import EvidenceCard from './EvidenceCard';
 import EvidenceModal from './EvidenceModal';
 import { createDocumentPeekController, DocumentPeekContext } from './documentPeek';
+import { documentSnapshotKey, DocumentSnapshotsContext } from './documentSnapshots';
 import styles from './EvidenceBoardTab.module.css';
 
 const EvidenceGrid = memo(function EvidenceGrid({
@@ -46,6 +47,43 @@ export default function EvidenceBoardTab({ isVisible = true, isDragging = false 
   const [peek] = useState(createDocumentPeekController);
   const boardRef = useRef<HTMLDivElement>(null);
   const peekEnabled = isVisible && inspectedEvidence === null && !isDragging;
+  const snapshots = useContext(DocumentSnapshotsContext);
+
+  useLayoutEffect(() => {
+    if (!snapshots) return;
+    const keys = new Set<string>();
+    for (const evidence of accumulatedEvidences) {
+      if (evidence.evidence_type !== 'document') continue;
+      keys.add(documentSnapshotKey(evidence, 'ar'));
+      keys.add(documentSnapshotKey(evidence, 'en'));
+    }
+    snapshots.retain(keys);
+  }, [snapshots, accumulatedEvidences]);
+
+  useLayoutEffect(() => {
+    if (!snapshots || !peekEnabled) return;
+    const sync = () => {
+      if (!document.hidden) snapshots.deferCapture();
+      snapshots.setPaused(document.hidden);
+    };
+    const deferCapture = (event: Event) => {
+      const root = boardRef.current;
+      if (root && (event.target === document ||
+        (event.target instanceof Element && (event.target.contains(root) || root.contains(event.target))))) {
+        snapshots.deferCapture();
+      }
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    document.addEventListener('scroll', deferCapture, { capture: true, passive: true });
+    document.addEventListener('wheel', deferCapture, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      document.removeEventListener('scroll', deferCapture, true);
+      document.removeEventListener('wheel', deferCapture, true);
+      snapshots.setPaused(true);
+    };
+  }, [snapshots, peekEnabled]);
 
   useLayoutEffect(() => {
     if (peekEnabled && boardRef.current) return peek.connect(boardRef.current);

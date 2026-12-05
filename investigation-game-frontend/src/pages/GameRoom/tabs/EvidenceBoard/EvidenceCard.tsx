@@ -7,11 +7,13 @@ import ImageEvidence from './EvidenceVariants/ImageEvidence';
 import styles from './EvidenceCard.module.css';
 import { useTranslation } from 'react-i18next';
 
-function EvidenceCardContent({ evidence, active = true }: { evidence: Evidence; active?: boolean }) {
+function EvidenceCardContent({ evidence, active = true, holdSnapshot, overlay }: {
+  evidence: Evidence; active?: boolean; holdSnapshot?: boolean; overlay?: boolean;
+}) {
   const { t } = useTranslation();
   const { title, description } = evidence;
   switch (evidence.evidence_type) {
-    case 'document': return <DocumentEvidence evidence={evidence} />;
+    case 'document': return <DocumentEvidence evidence={evidence} holdSnapshot={holdSnapshot} overlay={overlay} />;
     case 'forensic': return <ForensicEvidence evidence={evidence} />;
     case 'audio': return <AudioEvidence evidence={evidence} />;
     case 'image': return <ImageEvidence evidence={evidence} active={active} />;
@@ -67,7 +69,7 @@ export default function EvidenceCard({ evidence, isNew, active, onInspect }: Evi
         if (!event.repeat) inspect();
       }}
     >
-      <EvidenceCardContent evidence={evidence} active={active} />
+      <EvidenceCardContent evidence={evidence} active={active} holdSnapshot={isDragging} />
     </div>
   );
 }
@@ -75,7 +77,7 @@ export default function EvidenceCard({ evidence, isNew, active, onInspect }: Evi
 export function EvidenceCardOverlay({ evidence }: { evidence: Evidence }) {
   return (
     <div className={styles.overlayClone} aria-hidden="true" inert>
-      <EvidenceCardContent evidence={evidence} />
+      <EvidenceCardContent evidence={evidence} overlay />
     </div>
   );
 }

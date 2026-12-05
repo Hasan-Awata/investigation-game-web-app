@@ -1,11 +1,12 @@
 import { Fragment, useLayoutEffect, type ReactNode } from 'react';
 import type { LayoutProps } from './catalog';
 
-export function DocumentPages({ layout, totalPages, className, keepMounted, children }: {
+export function DocumentPages({ layout, totalPages, className, keepMounted, paginationPending, children }: {
   layout: LayoutProps;
   totalPages: number;
   className: string;
   keepMounted?: boolean;
+  paginationPending?: boolean;
   children: (index: number, hidden: boolean) => ReactNode;
 }) {
   const { pageLimit, pageSelection, renderPages } = layout;
@@ -17,7 +18,9 @@ export function DocumentPages({ layout, totalPages, className, keepMounted, chil
 
   if (renderPages) {
     return renderPages(Array.from({ length: count }, (_, index) =>
-      <div className={className}>{children(index, false)}</div>));
+      <div className={className} data-document-page="" data-document-pagination-pending={paginationPending || undefined}>
+        {children(index, false)}
+      </div>));
   }
 
   const pages = Array.from({ length: count }, (_, index) => {

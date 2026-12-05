@@ -126,6 +126,53 @@ describe('Evidence images', () => {
     expect(screen.queryByAltText(evidence.title)).toBeNull();
   });
 
+  it('opens and reopens a warm photo with its dimensions and falls back after a display failure', async () => {
+    localStorage.setItem('auth_token', 'fixture-token');
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const fetchMedia = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('photo', { headers: { 'Content-Type': 'image/png' } }),
+    );
+    vi.stubGlobal('fetch', fetchMedia);
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL = () => 'blob:warm-photo';
+      static override revokeObjectURL = vi.fn();
+    });
+    const photo = { ...evidence, img_url: `/api/case-media/1/${'d'.repeat(64)}.png` };
+    const panel = (open: boolean) => (
+      <RoomDataProvider room={{ id: 7, case_id: 1, invite_code: 'FIXTURE', host_user_id: 1, status: 'active', management_trust: 100 }}
+        accumulatedEvidences={[photo]} accumulatedCharacters={[]} refreshRoomData={async () => {}}>
+        <RoomMediaCacheProvider roomId={7} token="fixture-token">
+          <ImageEvidence evidence={photo} />
+          {open && <MediaViewer evidence={photo} />}
+        </RoomMediaCacheProvider>
+      </RoomDataProvider>
+    );
+    const view = render(panel(false));
+    const card = await screen.findByAltText(photo.title);
+    Object.defineProperties(card, { naturalWidth: { value: 720 }, naturalHeight: { value: 960 } });
+    fireEvent.load(card);
+
+    for (let index = 0; index < 2; index++) {
+      view.rerender(panel(true));
+      const [, modal] = screen.getAllByAltText(photo.title);
+      expect(modal).toHaveAttribute('src', 'blob:warm-photo');
+      expect(modal).toHaveAttribute('data-loaded');
+      expect(modal.parentElement).toHaveAttribute('aria-busy', 'false');
+      expect(modal.parentElement).toHaveStyle({ aspectRatio: '720 / 960' });
+      view.rerender(panel(false));
+    }
+
+    view.rerender(panel(true));
+    fireEvent.error(screen.getAllByAltText(photo.title)[1]);
+    expect(screen.getByRole('status')).toBeVisible();
+    view.rerender(panel(false));
+    view.rerender(panel(true));
+    const [, modal] = screen.getAllByAltText(photo.title);
+    expect(modal).not.toHaveAttribute('data-loaded');
+    expect(modal.parentElement).toHaveAttribute('aria-busy', 'true');
+    expect(fetchMedia).toHaveBeenCalledOnce();
+  });
+
   it('shares a protected photo across thumbnail and fullscreen and retains separate document scopes', async () => {
     localStorage.setItem('auth_token', 'fixture-token');
     vi.stubGlobal('IntersectionObserver', undefined);

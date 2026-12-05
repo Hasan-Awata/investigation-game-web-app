@@ -71,11 +71,17 @@ it('retries a failed download on a later subscription, including while the thumb
 it('evicts the least recently used idle image at the count limit and keeps active images', async () => {
   const release = Array.from({ length: 66 }, (_, index) => cache.subscribe(endpoint(index + 1), vi.fn()));
   await waitFor(() => expect(createUrl).toHaveBeenCalledTimes(66));
+  cache.setImageDimensions(endpoint(2), 'blob:photo-2', { width: 720, height: 960 });
   for (const unsubscribe of release.slice(0, 64)) unsubscribe();
   cache.subscribe(endpoint(1), vi.fn())();
   release[64]();
   expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:photo-2');
   expect(cache.getSnapshot(endpoint(2)).pending).toBe(true);
+  expect(cache.getSnapshot(endpoint(2)).dimensions).toBeUndefined();
+  cache.subscribe(endpoint(2), vi.fn());
+  const replacement = await waitForPhoto(2);
+  cache.setImageDimensions(endpoint(2), 'blob:photo-2', { width: 250, height: 250 });
+  expect(cache.getSnapshot(endpoint(2))).toEqual({ url: replacement, pending: false });
   expect(cache.getSnapshot(endpoint(1)).url).toBe('blob:photo-1');
   expect(cache.getSnapshot(endpoint(66)).url).toBe('blob:photo-66');
 });

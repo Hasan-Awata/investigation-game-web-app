@@ -14,6 +14,7 @@ import RoomEntryState from './components/RoomStatus/RoomEntryState';
 import RoomSyncStatus from './components/RoomStatus/RoomSyncStatus';
 import { useRoomRealtime } from './hooks/useRoomRealtime';
 import GameRoomLayout from './GameRoomLayout';
+import DocumentSnapshotProvider from './tabs/EvidenceBoard/DocumentSnapshotProvider';
 
 export default function GameRoom({ accountId, verifiedToken }: { accountId?: number; verifiedToken: string | null }) {
   const { inviteCode } = useParams<{ inviteCode: string }>();
@@ -121,8 +122,10 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}
       >
         <RoomMediaCacheProvider key={room.id} roomId={room.id} token={token} room={room}>
-          <GameRoomLayout key={accountId} accountId={accountId} resolutionMessage={resolutionMessage}
-            finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
+          <DocumentSnapshotProvider key={accountId}>
+            <GameRoomLayout accountId={accountId} resolutionMessage={resolutionMessage}
+              finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
+          </DocumentSnapshotProvider>
         </RoomMediaCacheProvider>
       </RoomUIProvider>
     </RoomDataProvider>

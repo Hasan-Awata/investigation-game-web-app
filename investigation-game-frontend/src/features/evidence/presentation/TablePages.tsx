@@ -56,7 +56,8 @@ export function TablePages({ layout, template, rowCount, children }: {
     {measuring && <PaginationMeasurement locale={locale}>
       <div ref={measurement} className={styles.tableMeasurement}>{children(0, rowCount, true)}</div>
     </PaginationMeasurement>}
-    <DocumentPages layout={layout} totalPages={ends.length} className={styles.tablePages}>
+    <DocumentPages layout={layout} totalPages={ends.length} className={styles.tablePages}
+      paginationPending={rowCount > 1 && !plan}>
       {index => children(ends[index - 1] ?? 0, ends[index], index === ends.length - 1)}
     </DocumentPages>
   </>;

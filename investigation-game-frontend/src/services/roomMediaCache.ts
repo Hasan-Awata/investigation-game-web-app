@@ -12,11 +12,13 @@ const pending = { url: '', pending: true };
 const unavailable = { url: '', pending: false };
 
 type Prefetch = 'cover' | 'map' | 'speculative';
+export type ImageDimensions = { width: number; height: number };
+export type RoomMediaState = { url: string; pending: boolean; dimensions?: ImageDimensions };
 interface Entry {
   controller?: AbortController;
   prefetch?: Prefetch;
   listeners: Set<() => void>;
-  snapshot: { url: string; pending: boolean };
+  snapshot: RoomMediaState;
   bytes: number;
 }
 
@@ -60,9 +62,20 @@ export class RoomMediaCache {
     return !this.cleared && this.token === getToken() && (!this.allowed || this.allowed.has(endpoint));
   }
 
-  getSnapshot(endpoint: string) {
+  getSnapshot(endpoint: string): RoomMediaState {
     if (!this.accepts(endpoint)) return unavailable;
     return this.entries.get(endpoint)?.snapshot ?? pending;
+  }
+
+  setImageDimensions(endpoint: string, url: string, dimensions?: ImageDimensions) {
+    if (!url || !this.accepts(endpoint)) return;
+    const entry = this.entries.get(endpoint);
+    if (!entry || entry.snapshot.url !== url) return;
+    if (dimensions && !(dimensions.width > 0 && dimensions.height > 0)) return;
+    const current = entry.snapshot.dimensions;
+    if (current?.width === dimensions?.width && current?.height === dimensions?.height) return;
+    entry.snapshot = { ...entry.snapshot, dimensions };
+    entry.listeners.forEach(notify => notify());
   }
 
   subscribe(endpoint: string, listener: () => void) {

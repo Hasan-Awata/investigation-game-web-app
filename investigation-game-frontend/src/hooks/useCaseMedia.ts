@@ -4,23 +4,32 @@ import { RoomMediaCacheContext } from '@/context/RoomMediaCacheContext';
 import { getToken, requestBlob } from '@/services/request';
 import { getAdminGrant, subscribeAdminGrant } from '@/services/adminGrant';
 import { caseMediaPath, roomImageKey, roomMediaEndpoint } from '@/services/caseMediaEndpoint';
+import type { ImageDimensions, RoomMediaState } from '@/services/roomMediaCache';
 
 const isCaseMediaType = (type: string) => /^(?:image\/(?:jpeg|png|webp)|audio\/(?:mpeg|ogg|wav))$/.test(type);
-const emptyMedia = { url: '', pending: false };
+const emptyMedia: RoomMediaState = { url: '', pending: false };
 
 export function useCaseMedia(source?: string | null, admin = false): string {
   return useCaseMediaState(source, admin).url;
 }
 
 export function useCaseMediaState(source?: string | null, admin = false, evidenceId?: number) {
-  return useResolvedCaseMedia(source, admin, evidenceId, false);
+  return useMediaResolution(source, admin, evidenceId, false).media;
 }
 
 export function useRoomImageState(source?: string | null, evidenceId?: number, admin = false) {
-  return useResolvedCaseMedia(source, admin, evidenceId, true);
+  return useMediaResolution(source, admin, evidenceId, true).media;
 }
 
-function useResolvedCaseMedia(source: string | null | undefined, admin: boolean, evidenceId: number | undefined, image: boolean) {
+export function useEvidenceImageState(source: string) {
+  const { media, cache, cachedEndpoint } = useMediaResolution(source, false, undefined, true);
+  const setDimensions = useCallback((url: string, dimensions?: ImageDimensions) => {
+    if (cachedEndpoint) cache?.setImageDimensions(cachedEndpoint, url, dimensions);
+  }, [cache, cachedEndpoint]);
+  return { ...media, setDimensions };
+}
+
+function useMediaResolution(source: string | null | undefined, admin: boolean, evidenceId: number | undefined, image: boolean) {
   const roomId = useContext(RoomDataContext)?.room.id;
   const cache = useContext(RoomMediaCacheContext);
   const grant = useSyncExternalStore(subscribeAdminGrant, () => getAdminGrant(getToken())?.credential);
@@ -52,10 +61,11 @@ function useResolvedCaseMedia(source: string | null | undefined, admin: boolean,
     };
   }, [admin, cachedEndpoint, endpoint, grant]);
 
-  if (cachedEndpoint) return cachedMedia;
-  if (!path) return { url: source ?? '', pending: false };
-  if (object && !object.signal.aborted && object.endpoint === endpoint && object.grant === (admin ? grant : undefined)) {
-    return { url: object.url, pending: false };
-  }
-  return { url: '', pending: Boolean(endpoint) };
+  let media: RoomMediaState;
+  if (cachedEndpoint) media = cachedMedia;
+  else if (!path) media = { url: source ?? '', pending: false };
+  else if (object && !object.signal.aborted && object.endpoint === endpoint && object.grant === (admin ? grant : undefined)) {
+    media = { url: object.url, pending: false };
+  } else media = { url: '', pending: Boolean(endpoint) };
+  return { media, cache, cachedEndpoint };
 }
