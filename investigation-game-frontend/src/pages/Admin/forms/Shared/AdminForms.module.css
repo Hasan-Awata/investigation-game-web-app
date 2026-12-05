@@ -106,6 +106,12 @@
   gap: var(--space-2);
 }
 
+.media-uploader-group .admin-field-hint {
+  font-family: var(--font-primary);
+  line-height: 1.55;
+  text-align: start;
+}
+
 .media-uploader-preview {
   max-inline-size: 100%;
   max-height: 100px;

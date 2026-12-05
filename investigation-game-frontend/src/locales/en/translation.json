@@ -279,7 +279,10 @@
           "added": "Added to Suspects"
         },
         "map": {
-          "backToMap": "Back to map"
+          "backToMap": "Back to map",
+          "imageAlt": "Tactical region map",
+          "loading": "Loading case map…",
+          "unavailable": "Case map unavailable. Showing the regional map."
         },
         "levels": {
           "location": {

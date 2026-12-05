@@ -24,6 +24,23 @@
 .map-transform-wrapper { width: 100% !important; height: 100% !important; }
 .map-transform-content { width: 100% !important; height: auto !important; }
 
+.map-media-status {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-start: 1rem;
+  z-index: 51;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-inline-size: calc(100% - 2rem);
+  padding: 0.5rem 0.75rem;
+  border: var(--border-thin);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
 .custom-map-canvas {
   position: relative;
   width: 100%;

@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
+import { useTranslation } from 'react-i18next';
 import type { ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch';
 import type { Character, Zone } from '@/types';
-import { useCaseMedia } from '@/hooks/useCaseMedia';
+import { useRoomImageState } from '@/hooks/useCaseMedia';
+import { PendingIndicator } from '@/components/ChunkPending';
 import ZoneCard from './ZoneCard';
 import { assetUrl } from '@/utils/assetUrl';
 import campaignMap from './CampaignMap.module.css';
@@ -35,7 +37,10 @@ function getFallbackCoordinates(index: number) {
 }
 
 export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone, onEnterZone, returnPinId, mapImageUrl, isVisible = true }: CampaignMapProps) {
-  const mapSource = useCaseMedia(mapImageUrl ? assetUrl(mapImageUrl) : '');
+  const { t } = useTranslation();
+  const { url: mapSource, pending } = useRoomImageState(isVisible && mapImageUrl ? assetUrl(mapImageUrl) : '');
+  const [unreadableMap, setUnreadableMap] = useState('');
+  const map = mapSource !== unreadableMap ? mapSource : '';
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const centeredImageSrc = useRef<string | null>(null);
@@ -71,7 +76,13 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
   };
 
   return (
-    <div className={campaignMap['campaign-map-container']}>
+    <div className={campaignMap['campaign-map-container']} aria-busy={pending || undefined}>
+      {isVisible && mapImageUrl && (pending || !map) && (
+        <div className={campaignMap['map-media-status']} role="status">
+          {pending && <PendingIndicator inline />}
+          {t(pending ? 'pages.gameRoom.campaign.map.loading' : 'pages.gameRoom.campaign.map.unavailable')}
+        </div>
+      )}
       <TransformWrapper
         initialScale={MAP_SCALE}
         minScale={MAP_SCALE}
@@ -92,10 +103,11 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
             <div className={campaignMap['custom-map-canvas']}>
               <img
                 ref={imageRef}
-                src={mapSource || assetUrl('/Maps/tactical-damascus-blueprint.png')}
-                alt="Tactical Region Map"
+                src={map || assetUrl('/Maps/tactical-damascus-blueprint.png')}
+                alt={t('pages.gameRoom.campaign.map.imageAlt')}
                 className={campaignMap['custom-map-image']}
                 onLoad={() => centerLoadedMap(controls)}
+                onError={() => { if (map) setUnreadableMap(map); }}
               />
 
               {visibleZones.map(({ zone, pinId }, index) => {

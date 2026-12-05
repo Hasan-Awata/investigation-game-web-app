@@ -2,7 +2,7 @@ import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MediaEvidence } from '@/types/evidence';
 import { assetUrl } from '@/utils/assetUrl';
-import { useCaseMediaState } from '@/hooks/useCaseMedia';
+import { useRoomImageState } from '@/hooks/useCaseMedia';
 import ViewersContainer from './ViewersContainer';
 import styles from './MediaViewer.module.css';
 
@@ -18,7 +18,7 @@ function EvidenceImage({ src, pending, hasSource, title }: {
 
   if ((!src && !pending) || image.status === 'error') {
     return (
-      <div className={styles.imageUnavailable} role="status">
+      <div className={`${styles.imageFrame} ${styles.imageUnavailable}`} role="status">
         {t(hasSource
           ? 'pages.gameRoom.evidence.viewers.media.imageLoadFailed'
           : 'pages.gameRoom.evidence.viewers.media.noMediaFound')}
@@ -58,7 +58,7 @@ function EvidenceImage({ src, pending, hasSource, title }: {
 export default function MediaViewer({ evidence }: { evidence: MediaEvidence }) {
   const metadataUrl = evidence.metadata?.url;
   const source = assetUrl(evidence.img_url || (typeof metadataUrl === 'string' ? metadataUrl : ''));
-  const { url: src, pending } = useCaseMediaState(source);
+  const { url: src, pending } = useRoomImageState(source);
 
   return (
     <ViewersContainer>

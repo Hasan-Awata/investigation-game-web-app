@@ -10,10 +10,12 @@ import styles from './EvidenceBoardTab.module.css';
 const EvidenceGrid = memo(function EvidenceGrid({
   evidences,
   viewedEvidences,
+  active,
   onInspect
 }: {
   evidences: Evidence[];
   viewedEvidences: Set<number>;
+  active: boolean;
   onInspect: (evidence: Evidence) => void;
 }) {
   return (
@@ -23,6 +25,7 @@ const EvidenceGrid = memo(function EvidenceGrid({
           key={evidence.id}
           evidence={evidence}
           isNew={!viewedEvidences.has(evidence.id)}
+          active={active}
           onInspect={onInspect}
         />
       ))}
@@ -37,7 +40,9 @@ export default function EvidenceBoardTab({ isVisible = true, isDragging = false 
   const { t } = useTranslation();
   const { accumulatedEvidences } = useRoomData();
   const { viewedEvidences, markEvidenceAsViewed } = useRoomUI();
-  const [inspectedEvidence, setInspectedEvidence] = useState<Evidence | null>(null);
+  const [inspectedId, setInspectedId] = useState<number | null>(null);
+  const inspectedEvidence = accumulatedEvidences.find(evidence => evidence.id === inspectedId) ?? null;
+  if (inspectedId !== null && !inspectedEvidence) setInspectedId(null);
   const [peek] = useState(createDocumentPeekController);
   const boardRef = useRef<HTMLDivElement>(null);
   const peekEnabled = isVisible && inspectedEvidence === null && !isDragging;
@@ -48,7 +53,7 @@ export default function EvidenceBoardTab({ isVisible = true, isDragging = false 
 
   const handleInspect = useCallback((evidence: Evidence) => {
     peek.reset();
-    setInspectedEvidence(evidence);
+    setInspectedId(evidence.id);
     markEvidenceAsViewed(evidence.id);
   }, [markEvidenceAsViewed, peek]);
 
@@ -64,13 +69,14 @@ export default function EvidenceBoardTab({ isVisible = true, isDragging = false 
             <EvidenceGrid
               evidences={accumulatedEvidences}
               viewedEvidences={viewedEvidences}
+              active={isVisible}
               onInspect={handleInspect}
             />
           </DocumentPeekContext.Provider>
         )}
       </div>
 
-      <EvidenceModal evidence={inspectedEvidence} isVisible={isVisible} onClose={() => setInspectedEvidence(null)} />
+      <EvidenceModal evidence={inspectedEvidence} isVisible={isVisible} onClose={() => setInspectedId(null)} />
     </div>
   );
 }

@@ -103,8 +103,8 @@ class AdminEvidenceController extends Controller
                         $data[$column] = $request->input($column);
                     }
                     if (isset($data[$column])) {
-                        $reference = MediaService::privateReference($data[$column], $case->id);
-                        if ($reference && $this->mediaService->localPath($data[$column])) {
+                        $reference = $this->mediaService->existingCaseReference($data[$column], $case->id);
+                        if ($reference !== null) {
                             $data[$column] = $reference;
                         } elseif ($oldUrl === null || $scopeChanged || ! $this->mediaUrlsMatch($data[$column], $oldUrl)) {
                             throw ValidationException::withMessages([$column => 'Upload a file or select existing media from this case.']);
@@ -118,8 +118,8 @@ class AdminEvidenceController extends Controller
                 }
                 if (isset($data['metadata']['url'])) {
                     $url = $data['metadata']['url'];
-                    $reference = is_string($url) ? MediaService::privateReference($url, $case->id) : null;
-                    if ($reference && $this->mediaService->localPath($url)) {
+                    $reference = is_string($url) ? $this->mediaService->existingCaseReference($url, $case->id) : null;
+                    if ($reference !== null) {
                         $data['metadata']['url'] = $reference;
                     } elseif (($scopeChanged ?? false) || $url !== ($oldMetadata['url'] ?? null)) {
                         throw ValidationException::withMessages(['metadata.url' => 'Select existing media from this case.']);

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCaseMedia } from '@/hooks/useCaseMedia';
+import { useRoomImageState } from '@/hooks/useCaseMedia';
+import { useMediaVisibility } from '@/hooks/useMediaVisibility';
+import { PendingIndicator } from '@/components/ChunkPending';
 import styles from './CharacterCard.module.css';
 
 export function PersonIcon() {
@@ -12,15 +14,19 @@ export function PersonIcon() {
   );
 }
 
-export function CharacterPortrait({ source, className }: { source?: string | null; className?: string }) {
-  const src = useCaseMedia(source);
+export function CharacterPortrait({ source, className, deferred = false, active = true }: {
+  source?: string | null; className?: string; deferred?: boolean; active?: boolean;
+}) {
+  const { ref, ready } = useMediaVisibility<HTMLDivElement>(active && Boolean(source), '200px', !deferred);
+  const { url: src, pending } = useRoomImageState(ready ? source : undefined);
   const [failedSrc, setFailedSrc] = useState<string>();
 
   return (
-    <div className={`${styles.portrait} ${className ?? ''}`} aria-hidden="true">
+    <div ref={ref} className={`${styles.portrait} ${className ?? ''}`} aria-hidden="true">
       {src && src !== failedSrc ? (
-        <img key={src} src={src} alt="" draggable={false} onError={() => setFailedSrc(src)} />
-      ) : <PersonIcon />}
+        <img key={src} src={src} alt="" loading={deferred && !src.startsWith('blob:') ? 'lazy' : undefined}
+          draggable={false} onError={() => setFailedSrc(src)} />
+      ) : pending ? <PendingIndicator inline /> : <PersonIcon />}
     </div>
   );
 }

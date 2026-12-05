@@ -48,6 +48,7 @@ export default function AdminLocationForm({
             <MediaUploader
               label={t.envMapLabel}
               accept="image/*"
+              errors={status.imageErrors}
               ref={actions.registerFileRef('image')}
               onChange={setImage}
             />

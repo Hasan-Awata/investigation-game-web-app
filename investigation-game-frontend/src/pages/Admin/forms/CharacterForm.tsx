@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import type { ValidationErrors } from '@/utils/Result';
 import { useAdminContext } from '@/pages/Admin/context/AdminContext.shared';
 import { useAdminForm } from '@/pages/Admin/hooks/useAdminForm';
 import { useObjectUrl } from '@/pages/Admin/hooks/useObjectUrl';
@@ -18,6 +19,7 @@ export default function CharacterForm() {
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.characterForm;
   const fieldId = useId();
+  const [errors, setErrors] = useState<ValidationErrors>({});
   const characters = selectedCase?.characters ?? [];
 
   const {
@@ -27,6 +29,7 @@ export default function CharacterForm() {
     initialState: initialFormState,
     basePayload: { case_id: caseId },
     validator: data => validateCharacterForm(data, availableZones.map(zone => zone.id), t),
+    onValidationErrors: setErrors,
   });
   const imagePreviewUrl = useObjectUrl(formData.image);
   const savedPortrait = characters.find(character => character.id === editingId)?.img_url;
@@ -121,6 +124,7 @@ export default function CharacterForm() {
           label={t.portraitLabel}
           hint={t.imageHint}
           accept="image/*"
+          errors={errors.image}
           previewUrl={imagePreviewUrl ?? savedPortrait}
           onChange={file => updateField('image', file)}
         />

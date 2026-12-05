@@ -30,23 +30,3 @@ export const validateCharacterForm = (
   if (!data.statement.trim()) return messages.statementRequired;
   return null;
 };
-
-export const validateImageSize = (file: File | undefined, maxSizeMB: number = 4): string | null => {
-  if (!file) return null;
-  const MAX_FILE_SIZE = maxSizeMB * 1024 * 1024;
-  if (file.size > MAX_FILE_SIZE) {
-    const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
-    return `SECURITY WARNING: File size exceeds the ${maxSizeMB}MB limit (Current size: ${sizeInMB}MB). Please compress the image before uploading to prevent UI freezing and HTTP 413 errors.`;
-  }
-  return null;
-};
-
-export const validateAudioSize = (file: File | undefined): string | null => {
-  if (!file) return null;
-  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-  if (file.size > MAX_FILE_SIZE) {
-    const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
-    return `SECURITY WARNING: File size exceeds the 10MB limit (Current size: ${sizeInMB}MB). Please compress the audio before uploading to prevent UI freezing and HTTP 413 errors.`;
-  }
-  return null;
-};

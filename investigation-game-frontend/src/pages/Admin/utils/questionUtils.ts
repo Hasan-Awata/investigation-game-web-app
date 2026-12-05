@@ -78,6 +78,6 @@ export interface BaseNodeFormProps {
   state: { editingId: number | null; text: string; storeLocally: boolean; choices: DraftChoice[] };
   setters: { setText: (t: string) => void; setStoreLocally: (v: boolean) => void; setChoices: (c: DraftChoice[]) => void };
   actions: { registerFileRef: (key: string) => (el: HTMLInputElement | null) => void; handleSubmit: (e: React.FormEvent<HTMLFormElement>) => void; handleCancel: () => void };
-  status: { isProcessing: boolean }; 
+  status: { isProcessing: boolean; imageErrors?: string[] };
   previews: { image?: string | null };
 }

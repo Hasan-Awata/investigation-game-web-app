@@ -123,9 +123,11 @@ export function useNodeForm(defaultChoices: DraftChoice[] = []) {
   } = useAdminContext();
   const { adminT } = useAdminTranslation();
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [errors, setErrors] = useState<ValidationErrors>({});
 
   const form = useAdminForm<NodeFormState>({
     entityType: 'question',
+    onValidationErrors: setErrors,
     initialState: { text: '', store_locally: false, choices: defaultChoices },
     basePayload: { level_id: levelId },
     buildFormData: (data, files) => buildNodeFormData({
@@ -188,6 +190,6 @@ export function useNodeForm(defaultChoices: DraftChoice[] = []) {
       handleSubmit: form.handleSubmit,
       registerFileRef: form.registerFileRef,
     },
-    status: { isProcessing: form.isProcessing },
+    status: { isProcessing: form.isProcessing, imageErrors: errors.image },
   };
 }

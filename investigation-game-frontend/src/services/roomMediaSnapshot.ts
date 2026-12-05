@@ -1,0 +1,77 @@
+import type { GameRoom } from '@/types';
+import { readTemplate, templateDefinition } from '@/features/evidence/presentation/catalog';
+import { assetUrl } from '@/utils/assetUrl';
+import { browserImageSource, isImageEndpoint, roomImageKey, roomMediaEndpoint } from './caseMediaEndpoint';
+
+export function roomMediaSnapshot(room: GameRoom) {
+  const allowed = new Set<string>();
+  const add = (source?: string | null, evidenceId?: number) => {
+    const endpoint = roomMediaEndpoint(source, room.id, evidenceId);
+    if (endpoint) allowed.add(endpoint);
+    return endpoint;
+  };
+  const addImage = (source?: string | null, evidenceId?: number) => {
+    const key = roomImageKey(source, room.id, evidenceId);
+    if (key) allowed.add(key);
+    return key && (browserImageSource(key) || isImageEndpoint(key)) ? key : undefined;
+  };
+
+  const cover = addImage(room.game_case?.img_url);
+  const map = addImage(room.game_case?.map_url && assetUrl(room.game_case.map_url));
+  for (const zone of room.game_case?.zones ?? []) {
+    for (const level of zone.levels ?? []) {
+      add(level.img_url);
+      for (const question of level.questions ?? []) add(question.img_url);
+    }
+  }
+
+  const evidencePhotos = new Map<number, string[]>();
+  for (const evidence of room.accumulated_evidences ?? []) {
+    const photos = new Set<string>();
+    const metadataUrl = evidence.metadata && 'url' in evidence.metadata ? evidence.metadata.url : undefined;
+    add(evidence.img_url);
+    add(evidence.audio_url);
+    const fallback = typeof metadataUrl === 'string' ? metadataUrl : '';
+    add(fallback);
+    if (evidence.evidence_type === 'image') {
+      const image = addImage(assetUrl(evidence.img_url || fallback));
+      if (image) photos.add(image);
+    }
+
+    const template = readTemplate(evidence.metadata);
+    const definition = template && templateDefinition(template.id, template.version);
+    if (template && definition) {
+      for (const field of definition.fields) {
+        const value = template.values[field.key];
+        if (field.kind !== 'image' || typeof value !== 'string') continue;
+        // The exhibit viewer uses the exact evidence ID for template photo authorization.
+        const scoped = template.id === 'evidence_log';
+        const endpoint = scoped ? addImage(assetUrl(value), evidence.id) : add(value);
+        if (endpoint && (scoped || isImageEndpoint(endpoint))) photos.add(endpoint);
+      }
+    }
+    evidencePhotos.set(evidence.id, [...photos]);
+  }
+
+  const portraits = new Map<number, string[]>();
+  for (const character of room.accumulated_characters ?? []) {
+    const portrait = addImage(character.img_url);
+    portraits.set(character.id, portrait ? [portrait] : []);
+  }
+
+  return { allowed, cover, map, evidencePhotos, portraits };
+}
+
+export type RoomMediaSnapshot = ReturnType<typeof roomMediaSnapshot>;
+
+export function newlyReleasedPhotos(previous: RoomMediaSnapshot, current: RoomMediaSnapshot) {
+  const released = new Set<string>();
+  const collect = (before: ReadonlyMap<number, string[]>, after: ReadonlyMap<number, string[]>) => {
+    for (const [id, photos] of [...after].sort(([first], [second]) => first - second)) {
+      if (!before.has(id)) photos.forEach(photo => released.add(photo));
+    }
+  };
+  collect(previous.evidencePhotos, current.evidencePhotos);
+  collect(previous.portraits, current.portraits);
+  return released;
+}

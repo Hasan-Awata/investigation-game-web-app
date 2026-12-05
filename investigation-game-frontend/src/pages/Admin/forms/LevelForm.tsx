@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import type { ValidationErrors } from '@/utils/Result';
 import { useAdminContext } from '@/pages/Admin/context/AdminContext.shared';
 import { useAdminForm } from '@/pages/Admin/hooks/useAdminForm';
 import { useObjectUrl } from '@/pages/Admin/hooks/useObjectUrl';
@@ -19,6 +20,7 @@ export default function LevelForm() {
   const t = adminT.forms.levelForm;
 
   const [image, setImage] = useState<File | null>(null);
+  const [errors, setErrors] = useState<ValidationErrors>({});
   const imagePreviewUrl = useObjectUrl(image);
 
   const {
@@ -27,7 +29,8 @@ export default function LevelForm() {
     entityType: 'level',
     initialState: initialFormState,
     basePayload: {}, // Removed zone_id, now handled dynamically by the form state
-    validator: validateLevelForm
+    validator: validateLevelForm,
+    onValidationErrors: setErrors,
   });
 
   // Quality of Life: Auto-select the zone if the user *did* use the sidebar index
@@ -86,7 +89,8 @@ export default function LevelForm() {
         <AdminCheckbox checked={formData.is_initial} onChange={(e) => updateField('is_initial', e.target.checked)} labelTitle={t.initialLevelLabel} description={t.initialLevelDesc} className={adminForms['status-live']} />
         <AdminInput label={t.levelTitleLabel} type="text" required value={formData.title} onChange={(e) => updateField('title', e.target.value)} />
         <AdminTextarea label={t.levelDetailsLabel} required value={formData.details} onChange={(e) => updateField('details', e.target.value)} />
-        <MediaUploader label={`${t.bgImageLabel} ${editingId ? t.bgImageEditSuffix : ''}`} hint={t.bgImageHint} accept="image/*" previewUrl={imagePreviewUrl} onChange={setImage} />
+        <MediaUploader label={`${t.bgImageLabel} ${editingId ? t.bgImageEditSuffix : ''}`} hint={t.bgImageHint} accept="image/*"
+          previewUrl={imagePreviewUrl} errors={errors.image} onChange={setImage} />
       </form>
     </EntityDashboard>
   );

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useCaseMediaState } from '@/hooks/useCaseMedia';
+import { useRoomImageState } from '@/hooks/useCaseMedia';
+import { useMediaVisibility } from '@/hooks/useMediaVisibility';
+import { PendingIndicator } from '@/components/ChunkPending';
 import { assetUrl } from '@/utils/assetUrl';
 import type { LayoutProps } from '../../../catalog';
 import { DocumentPages } from '../../../DocumentPages';
@@ -37,19 +39,20 @@ const copy = {
   },
 };
 
-function ExhibitPhoto({ path, label, text, evidenceId }: {
-  path: string; label: string; text: typeof copy.en; evidenceId?: number;
+function ExhibitPhoto({ path, label, text, evidenceId, eager }: {
+  path: string; label: string; text: typeof copy.en; evidenceId?: number; eager: boolean;
 }) {
-  const { url: src, pending } = useCaseMediaState(path.startsWith('blob:') ? path : assetUrl(path),
-    window.location.pathname.startsWith('/admin'), evidenceId);
+  const { url: src, pending } = useRoomImageState(path.startsWith('blob:') ? path : assetUrl(path),
+    evidenceId, window.location.pathname.startsWith('/admin'));
   const [failed, setFailed] = useState('');
 
   return (
     <div className={styles.photo}>
       {src && src !== failed
-        ? <img src={src} alt={label} onError={() => setFailed(src)} draggable={false} />
-        : pending ? <span role="status" className={rendererStyles.loading}>{text.loadingPhoto}</span>
-        : <span>{text.missingPhoto}</span>}
+        ? <img src={src} alt={label} loading={!eager && !src.startsWith('blob:') ? 'lazy' : undefined}
+          onError={() => setFailed(src)} draggable={false} />
+        : pending ? <span role="status" className={rendererStyles.loading}><PendingIndicator inline /> {text.loadingPhoto}</span>
+        : <span role="status">{text.missingPhoto}</span>}
     </div>
   );
 }
@@ -108,12 +111,13 @@ export default function Layout(layout: LayoutProps) {
     <DocumentPages layout={layout} totalPages={totalPages} className={styles.pages} keepMounted={!preview}>
       {(index, hidden) => <EvidenceLogPage values={values} locale={locale}
         exhibits={exhibits.slice(ends[index - 1] ?? 0, ends[index])} index={index} totalPages={totalPages}
-        evidenceId={evidenceId} suppressPhotos={suppressPhotos} hidden={hidden} />}
+        evidenceId={evidenceId} suppressPhotos={suppressPhotos} hidden={hidden}
+        selected={layout.pageSelection?.index !== undefined} />}
     </DocumentPages>
   </>;
 }
 
-function EvidenceLogPage({ values, locale, exhibits, index, totalPages, hidden, measurement, suppressPhotos, evidenceId }:
+function EvidenceLogPage({ values, locale, exhibits, index, totalPages, hidden, measurement, suppressPhotos, evidenceId, selected }:
 Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
   exhibits: Exhibit[];
   index: number;
@@ -121,10 +125,14 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
   hidden?: boolean;
   measurement?: boolean;
   suppressPhotos?: boolean;
+  selected?: boolean;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
+  const eager = Boolean(selected) || evidenceId === undefined;
+  const photosVisible = !suppressPhotos && !hidden && exhibits.some(exhibit => exhibit.photo);
+  const { ref: pageRef, ready: loadPhotos } = useMediaVisibility<HTMLElement>(photosVisible, '0px', eager);
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -167,7 +175,7 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
   };
 
   return (
-    <article hidden={hidden} className={styles.sheet} aria-label={pageNumber ? `${title}, ${pageNumber}` : title}>
+    <article ref={pageRef} hidden={hidden} className={styles.sheet} aria-label={pageNumber ? `${title}, ${pageNumber}` : title}>
       <div className={styles.frame} ref={frameRef}>
         <div className={styles.content} ref={contentRef} style={scale < 1 ? { transform: `scale(${scale})` } : undefined}>
           <header className={styles.header}>
@@ -199,8 +207,10 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
                 <tr key={exhibit.number}>
                   <th scope="row">
                     {exhibit.description && <bdi className={styles.exhibitName}>{exhibit.description}</bdi>}
-                    {exhibit.photo && (suppressPhotos ? <div className={styles.photo} /> :
-                      <ExhibitPhoto path={exhibit.photo} label={label(`exhibit_${exhibit.number}_photo`)} text={text} evidenceId={evidenceId} />)}
+                    {exhibit.photo && (loadPhotos
+                      ? <ExhibitPhoto key={exhibit.photo} path={exhibit.photo} label={label(`exhibit_${exhibit.number}_photo`)}
+                        text={text} evidenceId={evidenceId} eager={eager} />
+                      : <div className={styles.photo} />)}
                   </th>
                   {exhibit.details.map((content, index) => <td key={text.columns[index + 1]}><bdi>{content || '—'}</bdi></td>)}
                 </tr>
@@ -220,7 +230,7 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
                     <dd>
                       {value(signoff.name) && <bdi>{value(signoff.name)}</bdi>}
                       {asset && (measurement ? <span className={styles.signature} /> :
-                        <img className={styles.signature} src={asset.url} alt={label(signoff.signature)} draggable={false} />)}
+                        <img className={styles.signature} src={asset.url} alt={label(signoff.signature)} loading="lazy" draggable={false} />)}
                     </dd>
                   </div>
                   {detail(signoff.date, true)}

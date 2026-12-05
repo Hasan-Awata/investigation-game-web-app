@@ -1,12 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
 import { ConfirmContext } from '@/pages/Admin/components/AdminUI/ConfirmContext';
 import TemplateEditor from './TemplateEditor';
 
-vi.mock('react-i18next', async importOriginal => ({
-  ...await importOriginal<typeof import('react-i18next')>(),
-  useTranslation: () => ({ i18n: { language: 'en' } }),
-}));
+beforeEach(async () => { await i18n.changeLanguage('en'); });
 
 it('lets an admin replace an unavailable version with the current layout of the same template', async () => {
   const onChange = vi.fn();

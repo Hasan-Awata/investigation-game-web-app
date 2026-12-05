@@ -209,7 +209,7 @@ export default function EvidenceForm() {
             label: t.evidenceImageLabel, hint: t.imageHint, urlLabel: t.imageUrlLabel, removeLabel: t.removeImage,
             accept: 'image/*', input: imageInput, file: image, preview: imagePreviewUrl, setFile: setImage },
           { key: 'audio', urlField: 'audio_url', clear: 'clear_audio', supported: supportsAudio, saved: savedEvidence?.audio_url,
-            label: t.audioLabel, hint: t.audioHint, urlLabel: t.audioUrlLabel, removeLabel: t.removeAudio,
+            label: t.audioLabel, hint: undefined, urlLabel: t.audioUrlLabel, removeLabel: t.removeAudio,
             accept: 'audio/*', input: audioInput, file: audio, preview: audioPreviewUrl, setFile: setAudio },
         ] as const).map(({ key, urlField, clear, supported, saved, label, hint, urlLabel, removeLabel, accept, input, file, preview, setFile }) => {
           if (!supported && !saved) return null;

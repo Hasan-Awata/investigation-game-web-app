@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import '@/i18n';
@@ -27,6 +27,68 @@ const evidence: MediaEvidence = {
 afterEach(() => {
   localStorage.removeItem('auth_token');
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('waits for a document page to enter view and loads a selected fullscreen page with the same evidence scope', async () => {
+  localStorage.setItem('auth_token', 'fixture-token');
+  const callbacks = new Map<Element, () => void>();
+  vi.stubGlobal('IntersectionObserver', class {
+    private target?: Element;
+    private readonly callback: IntersectionObserverCallback;
+    constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit) {
+      this.callback = callback;
+      expect(options.rootMargin).toBe('0px');
+    }
+    observe(target: Element) {
+      this.target = target;
+      callbacks.set(target, () => this.callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+    }
+    disconnect() { if (this.target) callbacks.delete(this.target); }
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'TR' ? new DOMRect(0, 200, 500, 150) : new DOMRect(0, 0, 500, 440);
+  });
+  const fetchMedia = vi.fn<typeof fetch>().mockImplementation(async () =>
+    new Response('photo', { headers: { 'Content-Type': 'image/png' } }));
+  vi.stubGlobal('fetch', fetchMedia);
+  let next = 0;
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL = () => `blob:exhibit-${++next}`;
+    static override revokeObjectURL = vi.fn();
+  });
+
+  const first = `/api/case-media/1/${'d'.repeat(64)}.png`;
+  const second = `/api/case-media/1/${'e'.repeat(64)}.png`;
+  const metadata = { template: { id: 'evidence_log', version: 1, values: { exhibit_1_photo: first, exhibit_2_photo: second } } };
+  const release = { ...evidence, evidence_type: 'document' as const, metadata };
+  const room = {
+    id: 7, case_id: 1, invite_code: 'FIXTURE', host_user_id: 1, status: 'active' as const,
+    management_trust: 100, accumulated_evidences: [release],
+  };
+  const onPageCountChange = vi.fn();
+  const panel = (index?: number) => (
+    <RoomDataProvider room={room} accumulatedEvidences={[release]} accumulatedCharacters={[]} refreshRoomData={async () => {}}>
+      <RoomMediaCacheProvider roomId={7} token="fixture-token" room={room}>
+        <TemplateRenderer template={metadata.template} evidenceId={release.id} pageSelection={{ index, onPageCountChange }} />
+      </RoomMediaCacheProvider>
+    </RoomDataProvider>
+  );
+  const view = render(panel());
+  await waitFor(() => expect(callbacks.size).toBe(2));
+  expect(fetchMedia).not.toHaveBeenCalled();
+  const [pageOne] = screen.getAllByRole('article');
+  act(() => callbacks.get(pageOne)?.());
+  await waitFor(() => expect(document.querySelector('[src="blob:exhibit-1"]')).toBeInTheDocument());
+  expect(fetchMedia).toHaveBeenCalledOnce();
+
+  view.rerender(panel(1));
+  await waitFor(() => expect(document.querySelector('[src="blob:exhibit-2"]')).toBeInTheDocument());
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  view.rerender(panel(0));
+  await waitFor(() => expect(document.querySelector('[src="blob:exhibit-1"]')).toBeVisible());
+  expect(fetchMedia.mock.calls.map(([url]) => String(url).slice(String(url).indexOf('/api/case-media'))))
+    .toEqual([`${first}?room=7&evidence=7`, `${second}?room=7&evidence=7`]);
 });
 
 describe('Evidence images', () => {

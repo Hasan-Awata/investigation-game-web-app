@@ -56,14 +56,16 @@ export const AdminCheckbox = ({ labelTitle, description, accentColor, bgColor, c
 );
 
 interface FileInputProps extends React.InputHTMLAttributes<HTMLInputElement> { label: string; hint?: string; }
-export const AdminFileInput = forwardRef<HTMLInputElement, FileInputProps>(({ label, hint, id, ...props }, ref) => {
+export const AdminFileInput = forwardRef<HTMLInputElement, FileInputProps>(({ label, hint, id, 'aria-describedby': describedBy, ...props }, ref) => {
   const generatedId = useId();
   const inputId = id ?? generatedId;
+  const hintId = hint ? `${inputId}-hint` : undefined;
   return (
     <div className={adminDashboard['form-group']}>
       <label htmlFor={inputId}>{label}</label>
-      {hint && <p className={adminForms['admin-field-hint']}>{hint}</p>}
-      <input type="file" className={adminDashboard['admin-file-input']} ref={ref} id={inputId} {...props} />
+      {hint && <p id={hintId} className={adminForms['admin-field-hint']}>{hint}</p>}
+      <input type="file" className={adminDashboard['admin-file-input']} ref={ref} id={inputId}
+        aria-describedby={[hintId, describedBy].filter(Boolean).join(' ') || undefined} {...props} />
     </div>
   );
 });

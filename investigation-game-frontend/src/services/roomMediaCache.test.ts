@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { RoomMediaCache } from './roomMediaCache';
+import { getToken } from './request';
+import { roomImageKey } from './caseMediaEndpoint';
 
 const endpoint = (evidence: number) => `/case-media/1/${'a'.repeat(64)}.png?room=7&evidence=${evidence}`;
 const audioEndpoint = (extension: string) => `/case-media/1/${'b'.repeat(64)}.${extension}?room=7`;
@@ -121,4 +123,123 @@ it('clears active and idle URLs, aborts pending requests, and ignores late resul
   expect(cache.getSnapshot(audioEndpoint('ogg'))).toEqual({ url: '', pending: false });
   cache.subscribe(audioEndpoint('ogg'), vi.fn());
   expect(fetchMedia).toHaveBeenCalledTimes(3);
+});
+
+function holdDownloads() {
+  const started: { endpoint: string; signal?: AbortSignal | null; finish: (response: Response) => void }[] = [];
+  fetchMedia.mockImplementation((url, options) => new Promise(resolve => {
+    started.push({ endpoint: String(url).slice(String(url).indexOf('/case-media/')), signal: options?.signal, finish: resolve });
+  }));
+  return started;
+}
+
+it('keeps four slots, starts the cover before the map, and gives queued viewers priority', async () => {
+  const downloads = holdDownloads();
+  const [cover, map, first, second, third, fourth, fifth, speculative] = Array.from({ length: 8 }, (_, index) => endpoint(index + 1));
+  const allowed = new Set([cover, map, first, second, third, fourth, fifth, speculative]);
+  cache.update(allowed, cover);
+  for (const viewer of [first, second, third]) cache.subscribe(viewer, vi.fn());
+  cache.update(allowed, undefined, map, [speculative]);
+  cache.subscribe(fourth, vi.fn());
+  cache.subscribe(fifth, vi.fn());
+  expect(downloads.map(item => item.endpoint)).toEqual([cover, first, second, third]);
+
+  downloads[0].finish(photo());
+  await waitFor(() => expect(downloads[4]?.endpoint).toBe(fourth));
+  downloads[1].finish(photo());
+  await waitFor(() => expect(downloads[5]?.endpoint).toBe(fifth));
+  downloads[2].finish(photo());
+  await waitFor(() => expect(downloads[6]?.endpoint).toBe(map));
+  downloads[3].finish(photo());
+  await waitFor(() => expect(downloads[7]?.endpoint).toBe(speculative));
+});
+
+it('bounds each unlock update, deduplicates waiting requests, and starts only one speculative download', async () => {
+  const downloads = holdDownloads();
+  const allowed = new Set(Array.from({ length: 9 }, (_, index) => endpoint(index + 1)));
+  cache.update(allowed, undefined, undefined, [endpoint(1), endpoint(2), endpoint(9)]);
+  cache.update(allowed, undefined, undefined, [endpoint(2), endpoint(3), endpoint(4)]);
+  cache.update(allowed, undefined, undefined, [endpoint(4), endpoint(5), endpoint(6)]);
+  cache.update(allowed, undefined, undefined, [endpoint(7), endpoint(8)]);
+  expect(downloads.map(item => item.endpoint)).toEqual([endpoint(1)]);
+  for (let index = 0; index < 5; index++) {
+    const request = downloads[index];
+    expect(request.endpoint).toBe(endpoint(index + 1));
+    request.finish(photo());
+    await waitFor(() => expect(cache.getSnapshot(request.endpoint).pending).toBe(false));
+    expect(downloads).toHaveLength(Math.min(index + 2, 5));
+  }
+});
+
+it('preempts an unobserved prefetch for a viewer and promotes a viewer of an in-flight photo without duplication', async () => {
+  const downloads = holdDownloads();
+  const allowed = new Set(Array.from({ length: 7 }, (_, index) => endpoint(index + 1)));
+  cache.update(allowed, undefined, undefined, [endpoint(1), endpoint(2)]);
+  for (let id = 4; id < 8; id++) cache.subscribe(endpoint(id), vi.fn());
+  expect(downloads[0].signal?.aborted).toBe(true);
+  expect(downloads.map(item => item.endpoint)).toEqual([endpoint(1), endpoint(4), endpoint(5), endpoint(6)]);
+  downloads[0].finish(photo());
+  await waitFor(() => expect(downloads[4]?.endpoint).toBe(endpoint(7)));
+  expect(createUrl).not.toHaveBeenCalled();
+
+  downloads[1].finish(photo());
+  await waitFor(() => expect(downloads[5]?.endpoint).toBe(endpoint(1)));
+  cache.subscribe(endpoint(1), vi.fn());
+  cache.setSpeculativePaused(true);
+  expect(downloads[5].signal?.aborted).toBe(false);
+  expect(downloads).toHaveLength(6);
+  downloads[5].finish(photo());
+  expect(await waitForPhoto(1)).toMatch(/^blob:/);
+});
+
+it('revokes withdrawn URLs, aborts replaced requests, and ignores stale denied responses', async () => {
+  const downloads = holdDownloads();
+  const allowed = new Set([endpoint(1), endpoint(2)]);
+  cache.update(allowed, endpoint(1), endpoint(2));
+  downloads[0].finish(photo());
+  const loaded = await waitForPhoto(1);
+  const oldMap = downloads[1];
+  cache.update(new Set([endpoint(3)]), undefined, endpoint(3));
+  expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(loaded);
+  expect(oldMap.signal?.aborted).toBe(true);
+  expect(cache.getSnapshot(endpoint(2))).toEqual({ url: '', pending: false });
+  oldMap.finish(new Response(null, { status: 401 }));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(getToken()).toBe('test-session');
+  expect(createUrl).toHaveBeenCalledOnce();
+  downloads[2].finish(photo());
+  await waitForPhoto(3);
+});
+
+it('rejects a wrong MIME type and leaves the viewer able to retry', async () => {
+  fetchMedia.mockResolvedValueOnce(new Response('recording', { headers: { 'Content-Type': 'audio/ogg' } }));
+  cache.subscribe(endpoint(1), vi.fn());
+  await waitFor(() => expect(cache.getSnapshot(endpoint(1))).toEqual({ url: '', pending: false }));
+  expect(createUrl).not.toHaveBeenCalled();
+  cache.subscribe(endpoint(1), vi.fn());
+  await waitForPhoto(1);
+  expect(fetchMedia).toHaveBeenCalledTimes(2);
+});
+
+it('loads legacy browser images through the same scheduler without sending a bearer token', async () => {
+  const nativeImages: { src: string; onload?: () => void; onerror?: () => void }[] = [];
+  vi.stubGlobal('Image', class {
+    src = '';
+    onload?: () => void;
+    onerror?: () => void;
+    constructor() { nativeImages.push(this); }
+    removeAttribute() { this.src = ''; }
+  });
+  const url = '/assets/cover.jpg';
+  const cover = roomImageKey(url, 7)!;
+  const map = roomImageKey('https://assets.example.test/map.png', 7)!;
+  cache.update(new Set([cover, map]), cover, map);
+  cache.subscribe(cover, vi.fn());
+  expect(nativeImages.map(image => image.src)).toEqual([url, 'https://assets.example.test/map.png']);
+  nativeImages[0].onload?.();
+  await waitFor(() => expect(cache.getSnapshot(cover)).toEqual({ url, pending: false }));
+  expect(fetchMedia).not.toHaveBeenCalled();
+  cache.clear();
+  expect(nativeImages[1].src).toBe('');
+  expect(revokeUrl).not.toHaveBeenCalled();
 });

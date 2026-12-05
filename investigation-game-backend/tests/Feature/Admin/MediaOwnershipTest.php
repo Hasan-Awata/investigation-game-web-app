@@ -54,24 +54,39 @@ class MediaOwnershipTest extends TestCase
         ]);
     }
 
-    public function test_symlink_escape_cannot_authorize_reads_or_deletes(): void
+    #[DataProvider('filesystemAliases')]
+    public function test_filesystem_alias_cannot_authorize_media_access(bool $directoryAlias): void
     {
         config(['app.url' => 'https://game.test']);
         Http::fake();
         $disk = Storage::disk('local');
-        $case = GameCase::create(['title' => 'Symlink escape', 'story' => 'Story', 'XP_on_solve' => 10]);
-        $disk->makeDirectory("case-media/{$case->id}");
-        file_put_contents(public_path('marker.png'), 'outside');
+        $case = GameCase::create(['title' => 'Aliased media', 'story' => 'Story', 'XP_on_solve' => 10]);
         $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
-        $key = "case-media/{$case->id}/".hash('sha256', $bytes).'.png';
-        $link = $disk->path($key);
-        if (! @symlink(public_path('marker.png'), $link)) {
-            $this->markTestSkipped('Creating symlinks requires OS permission.');
+        $filename = hash('sha256', $bytes).'.png';
+        $directory = "case-media/{$case->id}";
+        $key = "{$directory}/{$filename}";
+        $target = public_path($filename);
+        file_put_contents($target, $bytes);
+
+        if ($directoryAlias) {
+            $disk->makeDirectory('case-media');
+            $link = $disk->path($directory);
+            // Laravel creates a junction for directory links on Windows.
+            @File::link(public_path(), $link);
+            if (! is_dir($link)) {
+                $this->markTestSkipped('Creating directory aliases requires OS permission.');
+            }
+        } else {
+            $disk->makeDirectory($directory);
+            $link = $disk->path($key);
+            if (! @symlink($target, $link)) {
+                $this->markTestSkipped('Creating file symlinks requires OS permission.');
+            }
         }
 
         try {
             $url = '/api/'.$key;
-            $this->assertTrue(is_link($link));
+            $this->assertSame(realpath($target), realpath($disk->path($key)));
             $this->assertNull(app(CaseBundleMediaResolver::class)->archiveLocal($url, $case->id));
             $case->update(['img_url' => 'https://game.test'.$url]);
             $this->actingAsAdmin();
@@ -83,16 +98,29 @@ class MediaOwnershipTest extends TestCase
                 'image' => UploadedFile::fake()->createWithContent('photo.png', $bytes),
                 'is_initial' => false, 'is_vital_for_conviction' => false,
             ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('media');
+            $this->postJson('/api/admin/evidences', [
+                'case_id' => $case->id, 'title' => 'Exhibit', 'evidence_type' => 'document',
+                'is_initial' => false, 'is_vital_for_conviction' => false,
+                'metadata' => ['template' => ['id' => 'evidence_log', 'version' => 1, 'values' => [
+                    'exhibit_1_description' => 'Brass key', 'exhibit_1_photo' => $url,
+                ]]],
+            ])->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibit_1_photo');
             $this->assertDatabaseCount('evidences', 0);
             Http::assertNothingSent();
             app(MediaService::class)->delete($url);
-            $this->assertFileExists(public_path('marker.png'));
-            $this->assertSame('outside', file_get_contents(public_path('marker.png')));
+            $this->assertSame($bytes, file_get_contents($target));
         } finally {
-            if (is_link($link)) {
+            if ($directoryAlias && windows_os()) {
+                rmdir($link);
+            } else {
                 unlink($link);
             }
         }
+    }
+
+    public static function filesystemAliases(): array
+    {
+        return ['file symlink' => [false], 'directory alias' => [true]];
     }
 
     public function test_owned_media_exports_and_is_deleted_only_after_its_last_reference(): void

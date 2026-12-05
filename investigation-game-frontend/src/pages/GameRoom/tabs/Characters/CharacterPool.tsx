@@ -16,11 +16,11 @@ interface CharacterPoolProps {
 
 // Keep list work separate from the droppable's drag-context subscription.
 const CharacterList = memo(function CharacterList({
-  characters, viewedCharacters, emptyMessage,
-}: Omit<CharacterPoolProps, 'title' | 'pool' | 'disabled'>) {
+  characters, viewedCharacters, emptyMessage, disabled,
+}: Omit<CharacterPoolProps, 'title' | 'pool'>) {
   return <div className={styles.cards}>
     {characters.map(character => <CharacterCard key={character.id} character={character}
-      isUnread={!viewedCharacters.has(character.id)} />)}
+      isUnread={!viewedCharacters.has(character.id)} active={!disabled} />)}
     {!characters.length && <p className={styles.placeholder}>{emptyMessage}</p>}
   </div>;
 });
@@ -33,6 +33,6 @@ export default function CharacterPool({ title, pool, disabled = false, ...listPr
 
   return <section ref={setNodeRef} aria-labelledby={headingId} className={className}>
     <header className={styles.poolHeader}><h3 id={headingId}>{title}</h3></header>
-    <CharacterList {...listProps} />
+    <CharacterList {...listProps} disabled={disabled} />
   </section>;
 }

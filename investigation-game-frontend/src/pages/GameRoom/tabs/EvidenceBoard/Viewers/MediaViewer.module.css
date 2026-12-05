@@ -38,6 +38,9 @@
 .image[data-loaded] { opacity: 1; }
 
 .imageUnavailable {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
   padding: 2rem;
   text-align: center;
   color: var(--text-secondary);

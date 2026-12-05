@@ -93,12 +93,17 @@
 }
 
 .photo-placeholder span {
-  color: #555;
+  color: var(--text-primary);
   font-family: var(--font-mono);
   font-weight: bold;
   border: 2px solid #555;
   padding: 4px 8px;
   transform: rotate(-10deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-skeleton-loader { animation: none; }
+  .actual-photo { transition: none; }
 }
 
 /* 3. GLOSSY REFLECTION */

@@ -139,11 +139,19 @@ class MediaService
         return str_starts_with($candidate, $prefix) ? $real : null;
     }
 
-    public function caseImageReference(string $url, int $caseId): ?string
+    public function existingCaseReference(?string $url, int $caseId): ?string
     {
         $reference = self::privateReference($url, $caseId);
 
-        return $reference && preg_match('/\.(?:jpeg|jpg|png|webp)\z/', $reference) && $this->localPath($url)
+        return $reference !== null && $this->localPath($reference, caseId: $caseId) !== null
+            ? $reference : null;
+    }
+
+    public function caseImageReference(string $url, int $caseId): ?string
+    {
+        $reference = $this->existingCaseReference($url, $caseId);
+
+        return $reference !== null && preg_match('/\.(?:jpeg|jpg|png|webp)\z/', $reference)
             ? $reference : null;
     }
 
@@ -168,7 +176,7 @@ class MediaService
             'image/webp' => 'image/webp',
             'audio/mpeg', 'audio/mp3' => 'audio/mpeg',
             'audio/ogg', 'application/ogg' => 'audio/ogg',
-            'audio/wav', 'audio/x-wav', 'audio/vnd.wave' => 'audio/wav',
+            'audio/wav', 'audio/x-wav', 'audio/vnd.wave', 'audio/wave' => 'audio/wav',
             default => null,
         };
     }

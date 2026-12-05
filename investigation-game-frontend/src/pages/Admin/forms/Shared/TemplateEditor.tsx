@@ -129,7 +129,8 @@ export default function TemplateEditor({ type, template, files, errors, characte
           const id = `${fieldId}-${field.key}`;
           const path = `metadata.template.values.${field.key}`;
           if (field.kind === 'image') return <div key={id}>
-            <MediaUploader key={`${definition.id}:${definition.version}:${field.key}`} ref={input => { imageInputs.current[field.key] = input; }} label={field.label[locale]} accept="image/*" onChange={file => {
+            <MediaUploader key={`${definition.id}:${definition.version}:${field.key}`} ref={input => { imageInputs.current[field.key] = input; }}
+              label={field.label[locale]} accept="image/*" errors={[...(errors[path] ?? []), ...(errors[`template_images.${field.key}`] ?? [])]} onChange={file => {
               const next = { ...files };
               if (file) {
                 next[field.key] = file;
@@ -138,7 +139,6 @@ export default function TemplateEditor({ type, template, files, errors, characte
               else delete next[field.key];
               onChange(template, next);
             }} />
-            {issue(path)}{issue(`template_images.${field.key}`)}
             {(value || files[field.key]) && <button type="button" onClick={() => {
               const next = { ...files };
               delete next[field.key];

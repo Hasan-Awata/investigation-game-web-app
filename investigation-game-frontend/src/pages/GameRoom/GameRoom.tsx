@@ -120,7 +120,7 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
         addGlobalToast={addGlobalToast}
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}
       >
-        <RoomMediaCacheProvider key={room.id} roomId={room.id} token={token}>
+        <RoomMediaCacheProvider key={room.id} roomId={room.id} token={token} room={room}>
           <GameRoomLayout key={accountId} accountId={accountId} resolutionMessage={resolutionMessage}
             finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
         </RoomMediaCacheProvider>

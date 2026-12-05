@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRoomData } from '@/context/RoomContext.shared';
+import { useRoomImageState } from '@/hooks/useCaseMedia';
 import type { GameCase } from '@/types';
 import caseDetailsTab from './CaseDetailsTab.module.css';
 
@@ -17,13 +18,15 @@ const CaseDetailsTab = () => {
     tags: []
   };
 
-  const heroImageUrl = useCaseMedia(gameCase.img_url) || '/placeholder-crime-scene.jpg';
+  const { url: heroImageUrl } = useRoomImageState(gameCase.img_url);
 
   return (
     <div className={caseDetailsTab['case-details-tab']}>
       <div
         className={caseDetailsTab['tab-hero-bg']}
-        style={{ backgroundImage: `url(${heroImageUrl}), url('/placeholder-crime-scene.jpg')` }}
+        style={{ backgroundImage: heroImageUrl
+          ? `url("${heroImageUrl}"), url('/placeholder-crime-scene.jpg')`
+          : "url('/placeholder-crime-scene.jpg')" }}
       />
       <div className={caseDetailsTab['tab-hero-overlay']} />
 
@@ -54,4 +57,3 @@ const CaseDetailsTab = () => {
 }
 
 export default React.memo(CaseDetailsTab);
-import { useCaseMedia } from '@/hooks/useCaseMedia';

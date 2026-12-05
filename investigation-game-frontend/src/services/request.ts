@@ -133,6 +133,7 @@ export async function requestBlob(endpoint: string, options: RequestInit = {}, c
         ...(grant ? { 'X-Admin-Grant': grant } : {}),
       },
     });
+    if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);
     if (!response.ok) {
       if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (response.status === 401) handleUnauthorized(token);

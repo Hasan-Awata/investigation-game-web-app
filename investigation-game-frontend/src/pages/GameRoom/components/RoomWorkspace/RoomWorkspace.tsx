@@ -41,7 +41,7 @@ export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, bo
       <RoomNavigation {...navigation} managementTrust={managementTrust} />
       {boardPersistenceError && <p className={styles.boardPersistenceNotice} role="status">{t('pages.gameRoom.characterFolio.persistenceUnavailable')}</p>}
 
-      <div className={styles.tabContentArea}>
+      <div className={styles.tabContentArea} data-room-media-viewport="">
         <Activity key={`details:${roomId}`} mode={activeTab === 'details' ? 'visible' : 'hidden'}>
           <CaseDetailsTab />
         </Activity>

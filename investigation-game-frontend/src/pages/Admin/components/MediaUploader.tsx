@@ -1,8 +1,6 @@
-import { notificationIcons } from '@/components/notificationIcons';
 import { forwardRef, useId, useState } from 'react';
-import toast from 'react-hot-toast';
 import { AdminFileInput } from './AdminUI';
-import { validateImageSize, validateAudioSize } from '../utils/validators';
+import { useAdminTranslation } from '../hooks/useAdminTranslation';
 import adminForms from '../forms/Shared/AdminForms.module.css';
 import { useCaseMediaState } from '@/hooks/useCaseMedia';
 
@@ -11,7 +9,6 @@ interface MediaUploaderProps {
   hint?: string;
   accept: 'image/*' | 'audio/*';
   previewUrl?: string | null;
-  maxSizeMB?: number;
   errors?: string[];
   disabled?: boolean;
   previewFeedback?: { loading: string; unavailable: string };
@@ -19,43 +16,42 @@ interface MediaUploaderProps {
 }
 
 const MediaUploader = forwardRef<HTMLInputElement, MediaUploaderProps>(({
-  label, hint, accept, previewUrl: source, maxSizeMB, errors, disabled, previewFeedback, onChange
+  label, hint, accept, previewUrl: source, errors, disabled, previewFeedback, onChange
 }, ref) => {
+  const { adminT } = useAdminTranslation();
+  const isImage = accept === 'image/*';
+  const { imageHint, audioHint, imageTooLarge, audioTooLarge } = adminT.component.mediaUpload;
   const { url: previewUrl, pending } = useCaseMediaState(source, true);
   const [unreadableUrl, setUnreadableUrl] = useState('');
+  const [sizeRejected, setSizeRejected] = useState(false);
   const errorId = useId();
-  const showError = Boolean(errors?.length);
+  const error = sizeRejected ? (isImage ? imageTooLarge : audioTooLarge) : errors?.join(' ');
   const previewFailed = previewFeedback && source && !pending && (!previewUrl || previewUrl === unreadableUrl);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) { onChange(null); return; }
-
-    const error = accept === 'image/*' ? validateImageSize(file, maxSizeMB) : validateAudioSize(file);
-
-    if (!error) {
-      onChange(file);
-    } else {
-      toast.error(error, { icon: notificationIcons.validationError });
-      onChange(null);
-      e.target.value = ''; 
+    const tooLarge = Boolean(file && file.size > (isImage ? 4 : 10) * 1024 * 1024);
+    setSizeRejected(tooLarge);
+    if (tooLarge) {
+      e.target.value = '';
     }
+    onChange(tooLarge ? null : file ?? null);
   };
 
   return (
     <div className={adminForms['media-uploader-group']}>
       <AdminFileInput
         label={label}
-        hint={hint}
-        accept={accept}
+        hint={[isImage ? imageHint : audioHint, hint].filter(Boolean).join(' ')}
+        accept={isImage ? '.jpg,.jpeg,.png,.webp' : '.mp3,.ogg,.wav'}
         disabled={disabled}
-        aria-invalid={showError || undefined}
-        aria-describedby={showError ? errorId : undefined}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? errorId : undefined}
         ref={ref}
         onChange={handleFileChange}
       />
       
-      {showError && <p id={errorId} role="alert">{errors?.join(' ')}</p>}
+      {error && <p id={errorId} role="alert">{error}</p>}
       {previewFeedback && pending && (
         <div role="status" className={adminForms['media-preview-status']}>
           <progress aria-hidden="true" />

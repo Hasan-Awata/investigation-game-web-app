@@ -8,7 +8,7 @@ import ImageEvidence from './EvidenceVariants/ImageEvidence';
 import styles from './EvidenceCard.module.css';
 import { useTranslation } from 'react-i18next';
 
-function EvidenceCardContent({ evidence }: { evidence: Evidence }) {
+function EvidenceCardContent({ evidence, active = true }: { evidence: Evidence; active?: boolean }) {
   const { t } = useTranslation();
   const { title, description } = evidence;
   switch (evidence.evidence_type) {
@@ -16,7 +16,7 @@ function EvidenceCardContent({ evidence }: { evidence: Evidence }) {
     case 'forensic': return <ForensicEvidence evidence={evidence} />;
     case 'testimony': return <TestimonyEvidence evidence={evidence} />;
     case 'audio': return <AudioEvidence evidence={evidence} />;
-    case 'image': return <ImageEvidence evidence={evidence} />;
+    case 'image': return <ImageEvidence evidence={evidence} active={active} />;
     default:
       return (
         <div className={styles.unclassifiedEvidence}>
@@ -31,10 +31,11 @@ function EvidenceCardContent({ evidence }: { evidence: Evidence }) {
 interface EvidenceCardProps {
   evidence: Evidence;
   isNew: boolean;
+  active?: boolean;
   onInspect: (evidence: Evidence) => void;
 }
 
-export default function EvidenceCard({ evidence, isNew, onInspect }: EvidenceCardProps) {
+export default function EvidenceCard({ evidence, isNew, active, onInspect }: EvidenceCardProps) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: evidence.id,
@@ -68,7 +69,7 @@ export default function EvidenceCard({ evidence, isNew, onInspect }: EvidenceCar
         if (!event.repeat) inspect();
       }}
     >
-      <EvidenceCardContent evidence={evidence} />
+      <EvidenceCardContent evidence={evidence} active={active} />
     </div>
   );
 }

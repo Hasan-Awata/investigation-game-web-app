@@ -71,6 +71,21 @@ describe('ImageEvidence preview loading', () => {
     expect(signal?.aborted).toBe(true);
   });
 
+  it('only observes a card on its active tab and ignores callbacks from the hidden tab', () => {
+    const item = evidence('/photo.jpg');
+    const { rerender } = render(<ImageEvidence evidence={item} active={false} />);
+    expect(observers).toHaveLength(0);
+    rerender(<ImageEvidence evidence={item} />);
+    expect(observers).toHaveLength(1);
+    rerender(<ImageEvidence evidence={item} active={false} />);
+    intersect();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    rerender(<ImageEvidence evidence={item} />);
+    expect(observers).toHaveLength(2);
+    intersect();
+    expect(screen.getByRole('img')).toHaveAttribute('loading', 'lazy');
+  });
+
   it('shows a missing URL placeholder without observing', () => {
     render(<ImageEvidence evidence={evidence('')} />);
     expect(observers).toHaveLength(0);

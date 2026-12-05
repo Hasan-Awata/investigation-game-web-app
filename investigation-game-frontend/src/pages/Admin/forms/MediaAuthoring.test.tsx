@@ -76,6 +76,8 @@ it('previews a saved and selected map, keeps a rejected replacement ready to ret
     headers: expect.objectContaining({ Authorization: 'Bearer media-token', 'X-Admin-Grant': 'media-grant' }),
   }));
   const input = screen.getByLabelText('Case map');
+  expect(input).toHaveAccessibleDescription('JPEG, PNG or WebP. Up to 4 MiB and 4096 × 4096 pixels.');
+  expect(input).toHaveAttribute('accept', '.jpg,.jpeg,.png,.webp');
   const upload = new File(['replacement'], 'map.png', { type: 'image/png' });
   fireEvent.change(input, { target: { files: [upload] } });
   expect(await screen.findByRole('img', { name: 'Case map' })).toHaveAttribute('src', 'blob:selected');
@@ -119,7 +121,18 @@ it.each([
     : screen.findByLabelText(label, { selector: 'audio' });
   expect(await preview()).toHaveAttribute('src', 'blob:saved');
   const file = new File(['replacement'], 'evidence.' + extension, { type: mime });
-  fireEvent.change(screen.getByLabelText(label, { selector: 'input' }), { target: { files: [file] } });
+  const input = screen.getByLabelText(label, { selector: 'input' });
+  expect(input).toHaveAccessibleDescription(type === 'audio'
+    ? 'MP3, Ogg or WAV. Up to 10 MiB.'
+    : expect.stringContaining('JPEG, PNG or WebP. Up to 4 MiB and 4096 × 4096 pixels.'));
+  if (type === 'audio') {
+    const oversized = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big.wav', { type: mime });
+    fireEvent.change(input, { target: { files: [oversized] } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose an audio file that is 10 MiB or smaller.');
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('Choose an audio file that is 10 MiB or smaller.'));
+  }
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(await preview()).toHaveAttribute('src', 'blob:selected');
   fireEvent.click(screen.getByRole('button', { name: 'Update Evidence' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Choose a valid attachment.');
