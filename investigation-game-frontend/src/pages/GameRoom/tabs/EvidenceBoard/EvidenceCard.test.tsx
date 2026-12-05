@@ -15,7 +15,7 @@ const evidence = {
   id: 7,
   case_id: 1,
   title: 'Witness statement',
-  evidence_type: 'testimony',
+  evidence_type: 'document',
   is_initial: false,
   metadata: {},
 } as Evidence;
@@ -25,7 +25,7 @@ const documentEvidence: DocEvidence = {
   evidence_type: 'document',
   title: 'Chain of custody',
   description: 'Collected at the scene',
-  metadata: { template: { id: 'background_check', version: 3, values: { subject: 'Evidence inventory' } } },
+  metadata: { template: { id: 'background_check', version: 4, values: { subject: 'Evidence inventory' } } },
 };
 
 const noop = () => undefined;
@@ -156,9 +156,8 @@ describe('Evidence cards', () => {
     });
     const template: Template = {
       id: 'evidence_log',
-      version: 1,
-      values: Object.fromEntries(Array.from({ length: total }, (_, index) =>
-        [`exhibit_${index + 1}_description`, `Exhibit ${index + 1}`])),
+      version: 2,
+      values: { exhibits: Array.from({ length: total }, (_, index) => ({ description: `Exhibit ${index + 1}` })) },
     };
     const documentEvidence: DocEvidence = {
       ...evidence, title: 'Evidence folder', evidence_type: 'document', metadata: { template },
@@ -374,7 +373,7 @@ describe('Evidence cards', () => {
     }
   });
 
-  it('renders the title of a testimony in the card and drag preview', () => {
+  it('renders the title of a statement in the card and drag preview', () => {
     const { container } = render(
       <DndContext>
         <EvidenceCard evidence={evidence} isNew={false} onInspect={vi.fn()} />

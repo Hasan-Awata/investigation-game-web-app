@@ -8,7 +8,6 @@ import MediaUploader from '@/pages/Admin/components/MediaUploader';
 import TemplateEditor from './Shared/TemplateEditor';
 import { readTemplate, templateDefinition } from '@/features/evidence/presentation/catalog';
 import { useTranslation } from 'react-i18next';
-import EvidenceMetadataFields from './Shared/EvidenceMetadataFields';
 import { AdminCheckbox, AdminInput } from '@/pages/Admin/components/AdminUI';
 import type { AdminEvidence } from '@/types/evidence';
 import type { ValidationErrors } from '@/utils/Result';
@@ -16,23 +15,6 @@ import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
 const isPaper = (type: string) => type === 'document' || type === 'forensic';
-
-const getEvidenceMetadataTemplate = (evidenceType: string): Record<string, unknown> => {
-  if (evidenceType === 'testimony') {
-    return {
-      agency: "",
-      title: "",
-      date: "",
-      case_number: "",
-      subject_name: "",
-      interviewer: "",
-      context: "",
-      transcript: ""
-    };
-  }
-
-  return {};
-};
 
 const initialFormState = {
   title: '',
@@ -57,6 +39,7 @@ export default function EvidenceForm() {
 
   const [image, setImage] = useState<File | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
+  const [editorRevision, setEditorRevision] = useState(0);
   const [templateFiles, setTemplateFiles] = useState<Record<string, File>>({});
   const [errors, setErrors] = useState<ValidationErrors>({});
   const imageInput = useRef<HTMLInputElement>(null);
@@ -72,6 +55,7 @@ export default function EvidenceForm() {
     basePayload: { case_id: caseId },
     onValidationErrors: setErrors,
     onReset: () => {
+      setEditorRevision(revision => revision + 1);
       setImage(null);
       setAudio(null);
       setTemplateFiles({});
@@ -81,13 +65,13 @@ export default function EvidenceForm() {
     validator: data => {
       if (!isPaper(data.evidence_type)) return null;
       const selected = readTemplate(data.metadata);
-      return selected && templateDefinition(selected.id, selected.version) ? null :
+      return selected && templateDefinition(selected.id, selected.version)?.types.some(type => type === data.evidence_type) ? null :
         locale === 'ar' ? 'اختر قالبًا للدليل.' : 'Choose an evidence template.';
     }
   });
 
   const isDocType = isPaper(formData.evidence_type);
-  const supportsImage = formData.evidence_type === 'image' || formData.evidence_type === 'testimony';
+  const supportsImage = formData.evidence_type === 'image';
   const supportsAudio = formData.evidence_type === 'audio';
   const savedEvidence = selectedCase?.evidences.find(ev => ev.id === editingId);
   const template = readTemplate(formData.metadata);
@@ -97,26 +81,17 @@ export default function EvidenceForm() {
     if (supportsImage && image) files.image = image;
     if (supportsAudio && audio) files.audio = audio;
     if (isDocType && template) Object.entries(templateFiles).forEach(([key, file]) => {
-      files[`template_images[${key}]`] = file;
+      files[`template_images${key.split('.').map(segment => `[${segment}]`).join('')}`] = file;
     });
     handleSubmit(e, files);
   };
 
   const onEdit = (ev: AdminEvidence) => {
-    let rawMetadata = ev.metadata;
-    const savedTemplate = readTemplate(rawMetadata);
-    if (rawMetadata && savedTemplate?.id === 'financial_records' && savedTemplate.version === 1) {
-      const values = { ...savedTemplate.values };
-      delete values.agent;
-      delete values.inquiry_date;
-      delete values.handling;
-      rawMetadata = { ...rawMetadata, template: { ...savedTemplate, values } };
-    }
     handleEditInit(ev, (ed): typeof initialFormState => ({
       title: ed.title,
       description: ed.description || '',
       evidence_type: ed.evidence_type,
-      metadata: { ...rawMetadata },
+      metadata: { ...ed.metadata },
       is_initial: !!ed.is_initial,
       is_vital_for_conviction: !!ed.is_vital_for_conviction,
       img_url: null,
@@ -167,7 +142,7 @@ export default function EvidenceForm() {
             onChange={(e) => {
               const type = e.target.value;
               updateField('evidence_type', type);
-              if (type !== 'image' && type !== 'testimony') {
+              if (type !== 'image') {
                 setImage(null);
                 updateField('img_url', null);
               }
@@ -181,13 +156,12 @@ export default function EvidenceForm() {
               setTemplateFiles({});
               setFormData(prev => ({
                 ...prev,
-                metadata: getEvidenceMetadataTemplate(type),
+                metadata: {},
               }));
             }}
           >
             <option value="document">{t.docOption}</option>
             <option value="forensic">{t.forensicOption}</option>
-            <option value="testimony">{t.testimonyOption}</option>
             <option value="audio">{t.audioOption}</option>
             <option value="image">{t.imageOption}</option>
           </select>
@@ -196,12 +170,12 @@ export default function EvidenceForm() {
         <AdminInput label={t.evidenceDescLabel} value={formData.description} onChange={(e) => updateField('description', e.target.value)} />
 
         {isDocType
-          ? <TemplateEditor key={`${caseId}:${editingId ?? 'new'}`} type={formData.evidence_type} template={template}
+          ? <TemplateEditor key={`${caseId}:${editingId ?? 'new'}:${editorRevision}`} type={formData.evidence_type} template={template}
               files={templateFiles} errors={errors} characters={selectedCase?.characters ?? []} onChange={(next, files) => {
                 updateField('metadata', { ...formData.metadata, template: next });
                 setTemplateFiles(files);
               }} />
-          : formData.evidence_type === 'testimony' && <EvidenceMetadataFields metadata={formData.metadata} updateMeta={(key, value) => setFormData(prev => ({ ...prev, metadata: { ...prev.metadata, [key]: value } }))} />}
+          : null}
 
 
         {([

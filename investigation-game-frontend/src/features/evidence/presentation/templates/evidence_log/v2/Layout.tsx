@@ -15,7 +15,7 @@ import definition from './definition.json';
 import styles from './Layout.module.css';
 
 const labels = new Map(definition.fields.map(field => [field.key, field.label]));
-const exhibitNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
+const exhibitFields = definition.fields.find(field => field.key === 'exhibits')?.fields;
 const useExhibitPlan = createPagePlan<number[]>((a, b) => a.join() === b.join());
 type Exhibit = { number: number; description: string; photo: string; details: string[] };
 const signoffs = [
@@ -25,14 +25,12 @@ const signoffs = [
 const copy = {
   en: {
     columns: ['Exhibit / Description', 'Collected', 'Location', 'Condition', 'Custody'],
-    classification: 'Top Secret',
     empty: 'No exhibits recorded.',
     missingPhoto: 'Photograph unavailable',
     loadingPhoto: 'Loading photograph…',
   },
   ar: {
     columns: ['المضبوطة / الوصف', 'الجمع', 'الموقع', 'الحالة', 'العهدة'],
-    classification: 'سري للغاية',
     empty: 'لا توجد مضبوطات مسجّلة.',
     missingPhoto: 'الصورة غير متوفرة',
     loadingPhoto: 'جارٍ تحميل الصورة…',
@@ -60,16 +58,13 @@ function ExhibitPhoto({ path, label, text, evidenceId, eager }: {
 export default function Layout(layout: LayoutProps) {
   const { values, locale, evidenceId, preview } = layout;
   const measurement = useRef<HTMLDivElement>(null);
-  const value = (key: string) => typeof values[key] === 'string' ? values[key].trim() : '';
-  const exhibits: Exhibit[] = exhibitNumbers.map(number => {
-    const key = `exhibit_${number}_`;
-    return {
-      number,
-      description: value(key + 'description'),
-      photo: value(key + 'photo'),
-      details: ['collected', 'location', 'condition', 'custody'].map(field => value(key + field)),
-    };
-  }).filter(exhibit => exhibit.description || exhibit.photo || exhibit.details.some(Boolean));
+  const rows = Array.isArray(values.exhibits) ? values.exhibits : [];
+  const exhibits: Exhibit[] = rows.map((row, index) => ({
+    number: index + 1,
+    description: row.description?.trim() || row.reference?.trim() || '',
+    photo: row.photo?.trim() ?? '',
+    details: ['collected', 'location', 'condition', 'custody'].map(field => row[field]?.trim() ?? ''),
+  })).filter(exhibit => exhibit.description || exhibit.photo || exhibit.details.some(Boolean));
   const { plan, publish, measuring } = useExhibitPlan(values, locale, exhibits.length > 1);
 
   useLayoutEffect(() => {
@@ -182,7 +177,7 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
             <div className={styles.caseDetails}>
               <dl>{detail('case_number')}</dl>
               <div className={styles.classification}>
-                <bdi className={stampText.ink}>{value('classification') || text.classification}</bdi>
+                <bdi className={stampText.ink}>مضبوطة موثّقة</bdi>
               </div>
             </div>
             {measurement ? <div className={styles.seal} /> :
@@ -208,7 +203,7 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
                   <th scope="row">
                     {exhibit.description && <bdi className={styles.exhibitName}>{exhibit.description}</bdi>}
                     {exhibit.photo && (loadPhotos
-                      ? <ExhibitPhoto key={exhibit.photo} path={exhibit.photo} label={label(`exhibit_${exhibit.number}_photo`)}
+                      ? <ExhibitPhoto key={exhibit.photo} path={exhibit.photo} label={`${exhibitFields?.find(field => field.key === 'photo')?.label[locale]} ${format.format(exhibit.number)}`}
                         text={text} evidenceId={evidenceId} eager={eager} />
                       : <div className={styles.photo} />)}
                   </th>

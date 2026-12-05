@@ -304,21 +304,14 @@
           },
           "image": {
             "noImage": "لا توجد صورة"
-          },
-          "testimony": {
-            "transcript": "نسخة طبق الأصل"
           }
         },
         "viewers": {
-          "testimony": {
-            "policeDept": "قسم شرطة المدينة",
-            "officialTranscript": "سجل شهادة رسمي",
+          "statement": {
             "date": "التاريخ",
             "caseNo": "رقم القضية",
             "subject": "الموضوع المستجوب:",
             "interviewer": "المحقق:",
-            "subjectFallback": "محجوب",
-            "interviewerFallback": "محجوب",
             "watermark": "نسخة رسمية",
             "certStatement": "أقر بموجب هذا أن هذه الوثيقة هي نسخة صحيحة ودقيقة من الاستجواب المسجل الوارد في المرجع.",
             "stenoSignature": "كاتب المحكمة / مسؤول التسجيل"

@@ -6,6 +6,8 @@ use App\Enums\EvidenceType;
 use App\Support\EvidenceTemplateCatalog;
 use App\Support\MediaValidationRules;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator as Validation;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Validator;
@@ -42,7 +44,7 @@ class EvidenceRequest extends FormRequest
             $existing = $this->route('evidence');
             $inputType = $this->input('evidence_type');
             $type = is_string($inputType) ? EvidenceType::tryFrom($inputType) : $existing?->evidence_type;
-            $uploads = $this->file('template_images', []);
+            $uploads = $this->templateUploads();
             $metadataProvided = $this->exists('metadata');
             $sameRecordScope = $existing && $type === $existing->evidence_type && (int) $this->input('case_id') === $existing->case_id;
             $storedMetadata = $existing?->metadata ?? [];
@@ -52,7 +54,7 @@ class EvidenceRequest extends FormRequest
             if (! $metadataProvided && ! $sameRecordScope && (array_key_exists('template', $storedMetadata) || array_key_exists('doc', $storedMetadata))) {
                 $validator->errors()->add('metadata.template', 'Include evidence metadata when changing the case or type of a paper record.');
             } elseif ($hasTemplate || $type?->isPaper()) {
-                foreach (EvidenceTemplateCatalog::errors($hasTemplate ? $metadata['template'] : null, $type?->value ?? '', is_array($uploads) ? $uploads : []) as $path => $messages) {
+                foreach (EvidenceTemplateCatalog::errors($hasTemplate ? $metadata['template'] : null, $type?->value ?? '', $uploads) as $path => $messages) {
                     foreach ($messages as $message) {
                         $validator->errors()->add($path, $message);
                     }
@@ -60,6 +62,15 @@ class EvidenceRequest extends FormRequest
             }
             if (is_array($metadata) && array_key_exists('doc', $metadata)) {
                 $validator->errors()->add('metadata.doc', 'Convert the legacy document to a template before saving.');
+            }
+            if (count($uploads) > 20) {
+                $validator->errors()->add('template_images', 'Upload up to 20 template images per request.');
+            }
+            foreach ($uploads as $path => $file) {
+                $uploadValidator = Validation::make(['image' => $file], ['image' => ['required', ...MediaValidationRules::IMAGE]]);
+                foreach ($uploadValidator->errors()->get('image') as $message) {
+                    $validator->errors()->add("template_images.{$path}", $message);
+                }
             }
             if ($uploads && (! $metadataProvided || ! $hasTemplate)) {
                 $validator->errors()->add('template_images', 'Include template metadata when attaching images.');
@@ -69,10 +80,17 @@ class EvidenceRequest extends FormRequest
                 $validator->errors()->add('audio', 'Audio files can only be uploaded for audio evidence.');
             }
 
-            if ($this->hasFile('image') && ! in_array($type, [EvidenceType::Image, EvidenceType::Testimony], true)) {
-                $validator->errors()->add('image', 'Direct image uploads are only supported for image and testimony evidence types.');
+            if ($this->hasFile('image') && $type !== EvidenceType::Image) {
+                $validator->errors()->add('image', 'Direct image uploads are only supported for image evidence.');
             }
         });
+    }
+
+    public function templateUploads(): array
+    {
+        $files = $this->file('template_images', []);
+
+        return is_array($files) ? Arr::dot($files) : [];
     }
 
     public function rules(): array
@@ -92,7 +110,6 @@ class EvidenceRequest extends FormRequest
             'image' => ['nullable', ...MediaValidationRules::IMAGE],
             'audio' => ['nullable', ...MediaValidationRules::AUDIO],
             'template_images' => ['sometimes', 'array', 'max:20'],
-            'template_images.*' => ['required', ...MediaValidationRules::IMAGE],
             'img_url' => ['nullable', 'string', 'max:2048'],
             'audio_url' => ['nullable', 'string', 'max:2048'],
             'clear_img' => ['nullable', 'boolean'],

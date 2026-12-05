@@ -23,22 +23,31 @@ export function TablePages({ layout, template, rowCount, children }: {
     const sheet = measurement.current?.querySelector('article');
     const table = sheet?.querySelector('table');
     const footer = sheet?.querySelector('footer');
-    if (!sheet || !table || !footer) return;
-    const body = table.tBodies[0];
-    const rows = Array.from(body.rows);
+    const body = table?.tBodies[0] ?? sheet?.querySelector<HTMLElement>('[data-document-rows]');
+    if (!sheet || !body || !footer) return;
+    const region = table ?? body;
+    const rows = Array.from(body.children);
     const measure = () => {
-      if (!table.offsetHeight) return;
-      const { minHeight, paddingBottom } = getComputedStyle(sheet);
-      const available = parseFloat(minHeight) - parseFloat(paddingBottom)
-        - table.offsetTop - (table.offsetHeight - body.offsetHeight) - 1;
-      const signoff = footer.offsetTop + footer.offsetHeight - table.offsetTop - table.offsetHeight;
-      const heights = rows.map(row => parseFloat(getComputedStyle(row).height));
+      if (!region.offsetHeight) return;
+      const { minHeight } = getComputedStyle(sheet);
+      const content = region.parentElement ?? sheet;
+      const bottomPadding = [sheet, ...(content === sheet ? [] : [content])]
+        .reduce((total, element) => total + parseFloat(getComputedStyle(element).paddingBottom), 0);
+      const sheetTop = sheet.getBoundingClientRect().top;
+      const bodyTop = body.getBoundingClientRect().top;
+      const regionBottom = region.getBoundingClientRect().bottom;
+      const available = parseFloat(minHeight) - bottomPadding - (bodyTop - sheetTop)
+        - (table ? regionBottom - body.getBoundingClientRect().bottom : 0) - 1;
+      const signoff = footer.getBoundingClientRect().bottom - regionBottom;
+      const heights = rows.map((row, index) => table
+        ? parseFloat(getComputedStyle(row).height)
+        : (rows[index + 1]?.getBoundingClientRect().top ?? body.getBoundingClientRect().bottom) - row.getBoundingClientRect().top);
       publish(paginateRows(heights, available, signoff));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
-    [sheet, table, footer, ...rows].forEach(element => observer.observe(element, { box: 'border-box' }));
+    [sheet, region, footer, ...rows].forEach(element => observer.observe(element, { box: 'border-box' }));
     return () => observer.disconnect();
   }, [measuring, publish]);
 

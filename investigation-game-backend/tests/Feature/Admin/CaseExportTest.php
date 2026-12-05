@@ -20,7 +20,6 @@ class CaseExportTest extends TestCase
 
     private const FIXTURES = __DIR__.'/../../Fixtures/case-bundles';
 
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -145,7 +144,7 @@ class CaseExportTest extends TestCase
             'id' => 'background_check', 'version' => 999, 'values' => ['subject' => 'Case subject'],
         ]]]);
         Evidence::create([...$record, 'metadata' => ['template' => [
-            'id' => 'background_check', 'version' => 3, 'values' => [],
+            'id' => 'background_check', 'version' => 4, 'values' => [],
         ]]]);
         Evidence::create([...$record, 'metadata' => ['doc' => ['blocks' => []]]]);
 
@@ -162,7 +161,7 @@ class CaseExportTest extends TestCase
         $case = GameCase::create(['title' => 'Missing document images', 'story' => 'Story', 'XP_on_solve' => 10]);
         $missing = "/api/case-media/{$case->id}/".str_repeat('a', 64).'.png';
         $metadata = ['url' => $missing, 'template' => [
-            'id' => 'background_check', 'version' => 3,
+            'id' => 'background_check', 'version' => 4,
             'values' => ['subject' => 'Case subject', 'portrait' => $missing],
         ]];
         Evidence::create(['case_id' => $case->id, 'title' => 'Document', 'evidence_type' => 'document', 'metadata' => $metadata]);

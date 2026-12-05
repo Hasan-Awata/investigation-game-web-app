@@ -4,7 +4,6 @@ import { CaretLeftIcon } from '@phosphor-icons/react/dist/icons/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/icons/CaretRight';
 import type { Evidence } from '@/types/evidence';
 import UniversalDocViewer from './DocViewer/UniversalDocViewer';
-import TestimonyViewer from './Viewers/TestimonyViewer';
 import MediaViewer from './Viewers/MediaViewer';
 import EvidenceDialog from './EvidenceDialog';
 import AudioEvidenceModal from './AudioEvidenceModal';
@@ -52,8 +51,6 @@ function ActiveEvidenceModal({ evidence, isVisible, onClose }: { evidence: Evide
         return <UniversalDocViewer evidence={evidence} pageSelection={{
           index: isFullscreen ? pageIndex : undefined, onPageCountChange: updatePageCount,
         }} />;
-      case 'testimony':
-        return <TestimonyViewer evidence={evidence} />;
       case 'image':
         return <MediaViewer evidence={evidence} />;
     }

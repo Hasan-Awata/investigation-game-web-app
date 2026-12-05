@@ -1,7 +1,7 @@
 [
   {
     "id": "background_check",
-    "version": 3,
+    "version": 4,
     "name": {
       "en": "Background Check",
       "ar": "سيرة ذاتية"
@@ -11,8 +11,7 @@
       "ar": "مكتب السجلات"
     },
     "types": [
-      "document",
-      "forensic"
+      "document"
     ],
     "characterPrefill": {
       "name": "subject",
@@ -200,7 +199,6 @@
       {
         "key": "arrests",
         "kind": "rows",
-        "max": 100,
         "label": {
           "en": "Arrest and sentencing history",
           "ar": "سجل التوقيف والأحكام"
@@ -305,6 +303,7 @@
           "en": "Reviewing officer’s signature",
           "ar": "توقيع الضابط المراجع"
         },
+        "default": "signature_03",
         "assetIds": [
           "signature_01",
           "signature_02",
@@ -335,25 +334,9 @@
           "en": "Fingerprint pattern",
           "ar": "نمط البصمات"
         },
+        "default": "default",
         "assetIds": [
           "default"
-        ]
-      },
-      {
-        "key": "stamp_asset",
-        "kind": "asset",
-        "group": "stamp",
-        "label": {
-          "en": "Stamp",
-          "ar": "الختم"
-        },
-        "assetIds": [
-          "filed",
-          "officially_certified",
-          "reviewed",
-          "top_secret",
-          "under_investigation",
-          "verified_evidence"
         ]
       },
       {
@@ -369,7 +352,7 @@
   },
   {
     "id": "evidence_log",
-    "version": 1,
+    "version": 2,
     "types": [
       "document"
     ],
@@ -418,15 +401,6 @@
         "max": 30
       },
       {
-        "key": "classification",
-        "kind": "text",
-        "label": {
-          "en": "Header stamp text",
-          "ar": "نص ختم الترويسة"
-        },
-        "max": 24
-      },
-      {
         "key": "handling",
         "kind": "text",
         "label": {
@@ -436,500 +410,78 @@
         "max": 120
       },
       {
-        "key": "exhibit_1_reference",
-        "kind": "text",
+        "key": "exhibits",
+        "kind": "rows",
         "label": {
-          "en": "Exhibit 1 ID",
-          "ar": "رمز المضبوطة 1"
+          "en": "Exhibits",
+          "ar": "المضبوطات"
         },
-        "max": 24
-      },
-      {
-        "key": "exhibit_1_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 1 description",
-          "ar": "وصف المضبوطة 1"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_1_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 1 photograph",
-          "ar": "صورة المضبوطة 1"
-        }
-      },
-      {
-        "key": "exhibit_1_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 1 collection details",
-          "ar": "تفاصيل جمع المضبوطة 1"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_1_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 1 recovery location",
-          "ar": "موقع العثور على المضبوطة 1"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_1_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 1 condition",
-          "ar": "حالة المضبوطة 1"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_1_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 1 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 1"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_2_reference",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 2 ID",
-          "ar": "رمز المضبوطة 2"
-        },
-        "max": 24
-      },
-      {
-        "key": "exhibit_2_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 2 description",
-          "ar": "وصف المضبوطة 2"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_2_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 2 photograph",
-          "ar": "صورة المضبوطة 2"
-        }
-      },
-      {
-        "key": "exhibit_2_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 2 collection details",
-          "ar": "تفاصيل جمع المضبوطة 2"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_2_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 2 recovery location",
-          "ar": "موقع العثور على المضبوطة 2"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_2_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 2 condition",
-          "ar": "حالة المضبوطة 2"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_2_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 2 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 2"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_3_reference",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 3 ID",
-          "ar": "رمز المضبوطة 3"
-        },
-        "max": 24
-      },
-      {
-        "key": "exhibit_3_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 3 description",
-          "ar": "وصف المضبوطة 3"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_3_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 3 photograph",
-          "ar": "صورة المضبوطة 3"
-        }
-      },
-      {
-        "key": "exhibit_3_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 3 collection details",
-          "ar": "تفاصيل جمع المضبوطة 3"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_3_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 3 recovery location",
-          "ar": "موقع العثور على المضبوطة 3"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_3_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 3 condition",
-          "ar": "حالة المضبوطة 3"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_3_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 3 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 3"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_4_reference",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 4 ID",
-          "ar": "رمز المضبوطة 4"
-        },
-        "max": 24
-      },
-      {
-        "key": "exhibit_4_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 4 description",
-          "ar": "وصف المضبوطة 4"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_4_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 4 photograph",
-          "ar": "صورة المضبوطة 4"
-        }
-      },
-      {
-        "key": "exhibit_4_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 4 collection details",
-          "ar": "تفاصيل جمع المضبوطة 4"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_4_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 4 recovery location",
-          "ar": "موقع العثور على المضبوطة 4"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_4_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 4 condition",
-          "ar": "حالة المضبوطة 4"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_4_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 4 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 4"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_5_reference",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 5 ID",
-          "ar": "رمز المضبوطة 5"
-        },
-        "max": 24
-      },
-      {
-        "key": "exhibit_5_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 5 description",
-          "ar": "وصف المضبوطة 5"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_5_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 5 photograph",
-          "ar": "صورة المضبوطة 5"
-        }
-      },
-      {
-        "key": "exhibit_5_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 5 collection details",
-          "ar": "تفاصيل جمع المضبوطة 5"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_5_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 5 recovery location",
-          "ar": "موقع العثور على المضبوطة 5"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_5_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 5 condition",
-          "ar": "حالة المضبوطة 5"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_5_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 5 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 5"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_6_reference",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 6 ID",
-          "ar": "رمز المضبوطة 6"
-        },
-        "max": 24
-      },
-      {
-        "key": "exhibit_6_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 6 description",
-          "ar": "وصف المضبوطة 6"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_6_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 6 photograph",
-          "ar": "صورة المضبوطة 6"
-        }
-      },
-      {
-        "key": "exhibit_6_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 6 collection details",
-          "ar": "تفاصيل جمع المضبوطة 6"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_6_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 6 recovery location",
-          "ar": "موقع العثور على المضبوطة 6"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_6_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 6 condition",
-          "ar": "حالة المضبوطة 6"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_6_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 6 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 6"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_7_reference",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 7 ID",
-          "ar": "رمز المضبوطة 7"
-        },
-        "max": 24
-      },
-      {
-        "key": "exhibit_7_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 7 description",
-          "ar": "وصف المضبوطة 7"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_7_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 7 photograph",
-          "ar": "صورة المضبوطة 7"
-        }
-      },
-      {
-        "key": "exhibit_7_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 7 collection details",
-          "ar": "تفاصيل جمع المضبوطة 7"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_7_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 7 recovery location",
-          "ar": "موقع العثور على المضبوطة 7"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_7_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 7 condition",
-          "ar": "حالة المضبوطة 7"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_7_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 7 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 7"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_8_reference",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 8 ID",
-          "ar": "رمز المضبوطة 8"
-        },
-        "max": 24
-      },
-      {
-        "key": "exhibit_8_description",
-        "kind": "text",
-        "label": {
-          "en": "Exhibit 8 description",
-          "ar": "وصف المضبوطة 8"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_8_photo",
-        "kind": "image",
-        "label": {
-          "en": "Exhibit 8 photograph",
-          "ar": "صورة المضبوطة 8"
-        }
-      },
-      {
-        "key": "exhibit_8_collected",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 8 collection details",
-          "ar": "تفاصيل جمع المضبوطة 8"
-        },
-        "max": 80
-      },
-      {
-        "key": "exhibit_8_location",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 8 recovery location",
-          "ar": "موقع العثور على المضبوطة 8"
-        },
-        "max": 76
-      },
-      {
-        "key": "exhibit_8_condition",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 8 condition",
-          "ar": "حالة المضبوطة 8"
-        },
-        "max": 72
-      },
-      {
-        "key": "exhibit_8_custody",
-        "kind": "textarea",
-        "label": {
-          "en": "Exhibit 8 custody details",
-          "ar": "تفاصيل عهدة المضبوطة 8"
-        },
-        "max": 76
+        "required": true,
+        "substantive": true,
+        "fields": [
+          {
+            "key": "reference",
+            "kind": "text",
+            "label": {
+              "en": "Exhibit ID",
+              "ar": "رمز المضبوطة"
+            },
+            "max": 24
+          },
+          {
+            "key": "description",
+            "kind": "text",
+            "label": {
+              "en": "Description",
+              "ar": "وصف المضبوطة"
+            },
+            "max": 72
+          },
+          {
+            "key": "photo",
+            "kind": "image",
+            "label": {
+              "en": "Photograph",
+              "ar": "صورة المضبوطة"
+            }
+          },
+          {
+            "key": "collected",
+            "kind": "textarea",
+            "label": {
+              "en": "Collection details",
+              "ar": "تفاصيل جمع المضبوطة"
+            },
+            "max": 80
+          },
+          {
+            "key": "location",
+            "kind": "textarea",
+            "label": {
+              "en": "Recovery location",
+              "ar": "موقع العثور على المضبوطة"
+            },
+            "max": 76
+          },
+          {
+            "key": "condition",
+            "kind": "textarea",
+            "label": {
+              "en": "Condition",
+              "ar": "حالة المضبوطة"
+            },
+            "max": 72
+          },
+          {
+            "key": "custody",
+            "kind": "textarea",
+            "label": {
+              "en": "Custody details",
+              "ar": "تفاصيل عهدة المضبوطة"
+            },
+            "max": 76
+          }
+        ]
       },
       {
         "key": "notes",
@@ -957,6 +509,7 @@
           "ar": "توقيع مسؤول التسجيل"
         },
         "group": "signature",
+        "default": "signature_01",
         "assetIds": [
           "signature_01",
           "signature_02",
@@ -1004,6 +557,7 @@
           "ar": "توقيع مسؤول الاعتماد"
         },
         "group": "signature",
+        "default": "signature_03",
         "assetIds": [
           "signature_01",
           "signature_02",
@@ -1047,7 +601,7 @@
   },
   {
     "id": "financial_records",
-    "version": 1,
+    "version": 2,
     "types": [
       "document"
     ],
@@ -1060,15 +614,6 @@
       "ar": "السجلات المالية"
     },
     "fields": [
-      {
-        "key": "classification",
-        "kind": "text",
-        "label": {
-          "en": "Header stamp text",
-          "ar": "نص ختم الترويسة"
-        },
-        "max": 32
-      },
       {
         "key": "case_number",
         "kind": "text",
@@ -1129,7 +674,6 @@
           "en": "Transactions",
           "ar": "المعاملات المالية"
         },
-        "max": 14,
         "required": true,
         "fields": [
           {
@@ -1205,6 +749,7 @@
           "en": "Preparer’s signature",
           "ar": "توقيع المُعدّ"
         },
+        "default": "signature_08",
         "assetIds": [
           "signature_01",
           "signature_02",
@@ -1252,6 +797,7 @@
           "en": "Approver’s signature",
           "ar": "توقيع المُعتمِد"
         },
+        "default": "signature_03",
         "assetIds": [
           "signature_01",
           "signature_02",
@@ -1292,32 +838,6 @@
         "max": 40
       },
       {
-        "key": "certification",
-        "kind": "text",
-        "label": {
-          "en": "Certification mark",
-          "ar": "عبارة التصديق"
-        },
-        "max": 60
-      },
-      {
-        "key": "stamp_asset",
-        "kind": "asset",
-        "group": "stamp",
-        "label": {
-          "en": "Filing stamp",
-          "ar": "ختم الملف"
-        },
-        "assetIds": [
-          "filed",
-          "officially_certified",
-          "reviewed",
-          "top_secret",
-          "under_investigation",
-          "verified_evidence"
-        ]
-      },
-      {
         "key": "file_id",
         "kind": "text",
         "label": {
@@ -1339,7 +859,7 @@
   },
   {
     "id": "phone_records",
-    "version": 1,
+    "version": 2,
     "types": [
       "document"
     ],
@@ -1395,7 +915,6 @@
           "en": "Phone activity",
           "ar": "سجل المكالمات"
         },
-        "max": 14,
         "required": true,
         "fields": [
           {
@@ -1463,6 +982,164 @@
           "en": "Approval signature",
           "ar": "توقيع الاعتماد"
         },
+        "assetIds": [
+          "signature_01",
+          "signature_02",
+          "signature_03",
+          "signature_04",
+          "signature_05",
+          "signature_06",
+          "signature_07",
+          "signature_08",
+          "signature_09",
+          "signature_10",
+          "signature_11",
+          "signature_12",
+          "signature_13",
+          "signature_14",
+          "signature_15",
+          "signature_16",
+          "signature_17",
+          "signature_18",
+          "signature_19"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "statement",
+    "version": 1,
+    "name": {
+      "en": "Statement",
+      "ar": "إفادة"
+    },
+    "category": {
+      "en": "Investigation",
+      "ar": "التحقيق"
+    },
+    "types": [
+      "document"
+    ],
+    "fields": [
+      {
+        "key": "agency",
+        "kind": "text",
+        "label": {
+          "en": "Agency",
+          "ar": "الجهة"
+        },
+        "max": 120
+      },
+      {
+        "key": "title",
+        "kind": "text",
+        "label": {
+          "en": "Report title",
+          "ar": "عنوان المحضر"
+        },
+        "max": 140
+      },
+      {
+        "key": "date",
+        "kind": "date",
+        "label": {
+          "en": "Date",
+          "ar": "التاريخ"
+        }
+      },
+      {
+        "key": "case_number",
+        "kind": "text",
+        "label": {
+          "en": "Case number",
+          "ar": "رقم القضية"
+        },
+        "max": 40
+      },
+      {
+        "key": "subject",
+        "kind": "text",
+        "label": {
+          "en": "Subject",
+          "ar": "صاحب الإفادة"
+        },
+        "max": 120
+      },
+      {
+        "key": "interviewer",
+        "kind": "text",
+        "label": {
+          "en": "Interviewer",
+          "ar": "المحقّق"
+        },
+        "max": 120
+      },
+      {
+        "key": "context",
+        "kind": "textarea",
+        "label": {
+          "en": "Context",
+          "ar": "سياق الإفادة"
+        },
+        "max": 500
+      },
+      {
+        "key": "transcript",
+        "kind": "rows",
+        "label": {
+          "en": "Transcript",
+          "ar": "نص الإفادة"
+        },
+        "required": true,
+        "fields": [
+          {
+            "key": "speaker",
+            "kind": "text",
+            "label": {
+              "en": "Speaker",
+              "ar": "المتحدث"
+            },
+            "max": 120,
+            "required": true
+          },
+          {
+            "key": "text",
+            "kind": "textarea",
+            "label": {
+              "en": "Statement text",
+              "ar": "نص الإفادة"
+            },
+            "max": 900,
+            "required": true
+          },
+          {
+            "key": "type",
+            "kind": "choice",
+            "label": {
+              "en": "Entry type",
+              "ar": "نوع المداخلة"
+            },
+            "options": {
+              "q": {
+                "en": "Question",
+                "ar": "سؤال"
+              },
+              "a": {
+                "en": "Answer",
+                "ar": "إجابة"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "key": "signature_asset",
+        "kind": "asset",
+        "label": {
+          "en": "Stenographer signature",
+          "ar": "توقيع كاتب المحضر"
+        },
+        "group": "signature",
         "assetIds": [
           "signature_01",
           "signature_02",

@@ -1,0 +1,137 @@
+{
+  "id": "statement",
+  "version": 1,
+  "name": {
+    "en": "Statement",
+    "ar": "إفادة"
+  },
+  "category": {
+    "en": "Investigation",
+    "ar": "التحقيق"
+  },
+  "types": [
+    "document"
+  ],
+  "fields": [
+    {
+      "key": "agency",
+      "kind": "text",
+      "label": {
+        "en": "Agency",
+        "ar": "الجهة"
+      },
+      "max": 120
+    },
+    {
+      "key": "title",
+      "kind": "text",
+      "label": {
+        "en": "Report title",
+        "ar": "عنوان المحضر"
+      },
+      "max": 140
+    },
+    {
+      "key": "date",
+      "kind": "date",
+      "label": {
+        "en": "Date",
+        "ar": "التاريخ"
+      }
+    },
+    {
+      "key": "case_number",
+      "kind": "text",
+      "label": {
+        "en": "Case number",
+        "ar": "رقم القضية"
+      },
+      "max": 40
+    },
+    {
+      "key": "subject",
+      "kind": "text",
+      "label": {
+        "en": "Subject",
+        "ar": "صاحب الإفادة"
+      },
+      "max": 120
+    },
+    {
+      "key": "interviewer",
+      "kind": "text",
+      "label": {
+        "en": "Interviewer",
+        "ar": "المحقّق"
+      },
+      "max": 120
+    },
+    {
+      "key": "context",
+      "kind": "textarea",
+      "label": {
+        "en": "Context",
+        "ar": "سياق الإفادة"
+      },
+      "max": 500
+    },
+    {
+      "key": "transcript",
+      "kind": "rows",
+      "label": {
+        "en": "Transcript",
+        "ar": "نص الإفادة"
+      },
+      "required": true,
+      "fields": [
+        {
+          "key": "speaker",
+          "kind": "text",
+          "label": {
+            "en": "Speaker",
+            "ar": "المتحدث"
+          },
+          "max": 120,
+          "required": true
+        },
+        {
+          "key": "text",
+          "kind": "textarea",
+          "label": {
+            "en": "Statement text",
+            "ar": "نص الإفادة"
+          },
+          "max": 900,
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "choice",
+          "label": {
+            "en": "Entry type",
+            "ar": "نوع المداخلة"
+          },
+          "options": {
+            "q": {
+              "en": "Question",
+              "ar": "سؤال"
+            },
+            "a": {
+              "en": "Answer",
+              "ar": "إجابة"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "signature_asset",
+      "kind": "asset",
+      "label": {
+        "en": "Stenographer signature",
+        "ar": "توقيع كاتب المحضر"
+      },
+      "group": "signature"
+    }
+  ]
+}

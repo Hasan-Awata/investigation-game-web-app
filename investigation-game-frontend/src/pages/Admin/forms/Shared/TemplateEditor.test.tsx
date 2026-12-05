@@ -23,7 +23,7 @@ it('lets an admin replace an unavailable version with the current layout of the 
   expect(onChange).not.toHaveBeenCalled();
 
   fireEvent.change(picker, { target: { value: 'background_check' } });
-  await waitFor(() => expect(onChange).toHaveBeenCalledWith({ id: 'background_check', version: 3, values: {} }, {}));
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith({ id: 'background_check', version: 4, values: { fingerprint_asset: 'default', signature_asset: 'signature_03' } }, {}));
 });
 
 it('edits the shared fingerprint choice without affecting the portrait', () => {
@@ -35,7 +35,7 @@ it('edits the shared fingerprint choice without affecting the portrait', () => {
     portrait: '/api/case-media/1/' + 'a'.repeat(64) + '.png',
     arrests: [{ description: 'File 41-S', disposition: 'Released' }],
   };
-  const template = { id: 'background_check', version: 3, values };
+  const template = { id: 'background_check', version: 4, values };
   render(
     <ConfirmContext.Provider value={vi.fn()}>
       <TemplateEditor type="document" template={template}

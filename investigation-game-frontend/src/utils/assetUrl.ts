@@ -1,7 +1,7 @@
 /**
  * Resolves backend-served static asset paths to absolute URLs.
  *
- * Case images and testimony signatures are served by the Laravel app out
+ * Case images and document signatures are served by the Laravel app out
  * of `public/assets/`, but the frontend runs on a different origin in dev
  * (Vite on :5173, API on :8000). A relative path like `/assets/x.png` inside
  * template fields would otherwise resolve against the Vite origin. The model's

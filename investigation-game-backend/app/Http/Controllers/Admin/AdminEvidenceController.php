@@ -8,6 +8,7 @@ use App\Models\Evidence;
 use App\Models\GameCase;
 use App\Services\Case\EvidenceTemplateMedia;
 use App\Services\MediaService;
+use App\Support\EvidenceTemplateCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -114,7 +115,10 @@ class AdminEvidenceController extends Controller
                     }
                 }
                 if (isset($data['metadata']['template'])) {
-                    $data['metadata'] = $this->templateMedia->resolve($data['metadata'], $case, $request->file('template_images', []), $created);
+                    if ($evidence === null) {
+                        $data['metadata']['template'] = EvidenceTemplateCatalog::withDefaults($data['metadata']['template']);
+                    }
+                    $data['metadata'] = $this->templateMedia->resolve($data['metadata'], $case, $request->templateUploads(), $created);
                 }
                 if (isset($data['metadata']['url'])) {
                     $url = $data['metadata']['url'];

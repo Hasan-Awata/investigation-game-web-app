@@ -60,7 +60,7 @@ it('waits for a document page to enter view and loads a selected fullscreen page
 
   const first = `/api/case-media/1/${'d'.repeat(64)}.png`;
   const second = `/api/case-media/1/${'e'.repeat(64)}.png`;
-  const metadata = { template: { id: 'evidence_log', version: 1, values: { exhibit_1_photo: first, exhibit_2_photo: second } } };
+  const metadata = { template: { id: 'evidence_log', version: 2, values: { exhibits: [{ photo: first }, { photo: second }] } } };
   const release = { ...evidence, evidence_type: 'document' as const, metadata };
   const room = {
     id: 7, case_id: 1, invite_code: 'FIXTURE', host_user_id: 1, status: 'active' as const,
@@ -139,7 +139,7 @@ describe('Evidence images', () => {
     });
     const source = `/api/case-media/1/${'c'.repeat(64)}.png`;
     const photo = { ...evidence, img_url: source };
-    const template = { id: 'evidence_log', version: 1, values: { exhibit_1_photo: source } };
+    const template = { id: 'evidence_log', version: 2, values: { exhibits: [{ photo: source }] } };
     const panel = (fullscreen: boolean, documentId?: number) => (
       <RoomDataProvider room={{ id: 7, case_id: 1, invite_code: 'FIXTURE', host_user_id: 1, status: 'active', management_trust: 100 }}
         accumulatedEvidences={[photo]} accumulatedCharacters={[]} refreshRoomData={async () => {}}>

@@ -86,7 +86,7 @@ class CaseMediaAuthorizationTest extends TestCase
         $case->update(['map_url' => $map]);
 
         $image = $case->evidences()->create(['title' => 'Photo', 'evidence_type' => 'image', 'img_url' => $photo]);
-        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 1, 'values' => ['exhibit_1_photo' => $exhibit]]];
+        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 2, 'values' => ['exhibits' => [['description' => 'Exhibit', 'photo' => $exhibit]]]]];
         $log = $case->evidences()->create(['title' => 'Log', 'evidence_type' => 'document', 'metadata' => $metadata]);
         $otherLog = $case->evidences()->create(['title' => 'Other log', 'evidence_type' => 'document', 'metadata' => $metadata]);
 

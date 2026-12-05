@@ -196,8 +196,14 @@ class CaseManifestValidator
                 continue;
             }
 
-            $type = EvidenceType::tryFrom($evidence['evidence_type'] ?? '');
+            $typeName = $evidence['evidence_type'] ?? null;
+            $type = is_string($typeName) ? EvidenceType::tryFrom($typeName) : null;
+            $label = $evidence['title'] ?? null;
+            $label = is_string($label) ? $label : (string) ($i + 1);
+            $reexport = "Evidence \"{$label}\" uses an unsupported type or template. Migrate the case and re-export the bundle.";
             if ($type === null) {
+                $errors["evidences.{$i}.evidence_type"][] = $reexport;
+
                 continue;
             }
 
@@ -218,17 +224,18 @@ class CaseManifestValidator
             }
 
             $metadata ??= [];
-            if (array_key_exists('template', $metadata)) {
-                if (array_key_exists('doc', $metadata)) {
-                    $errors["evidences.{$i}.metadata.template"][] = 'Template evidence requires a single template payload.';
-                }
-                foreach (EvidenceTemplateCatalog::errors($metadata['template'], $type->value) as $path => $messages) {
-                    foreach ($messages as $message) {
-                        $errors["evidences.{$i}.{$path}"][] = $message;
+            if (array_key_exists('doc', $metadata) || array_key_exists('terminal', $metadata)) {
+                $errors["evidences.{$i}.metadata.template"][] = $reexport;
+
+                continue;
+            }
+            if (array_key_exists('template', $metadata) || $type->isPaper()) {
+                foreach (EvidenceTemplateCatalog::errors($metadata['template'] ?? null, $type->value) as $path => $messages) {
+                    if (in_array($path, ['metadata.template', 'metadata.template.id', 'metadata.template.version'], true)) {
+                        $messages[] = $reexport;
                     }
+                    $errors["evidences.{$i}.{$path}"] = $messages;
                 }
-            } elseif ($type->isPaper() || array_key_exists('doc', $metadata)) {
-                $errors["evidences.{$i}.metadata.template"][] = 'Paper evidence requires metadata.template.';
             }
         }
 

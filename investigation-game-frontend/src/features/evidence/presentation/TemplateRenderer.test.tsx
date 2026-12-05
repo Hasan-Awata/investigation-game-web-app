@@ -1,21 +1,22 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { Template } from '../model';
 import TemplateRenderer from './TemplateRenderer';
 import { latestTemplates, readTemplate, templateDefinition } from './catalog';
 import { documentAssetOptions, documentStamp } from './documentAssets';
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'ar' } }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'ar' } }) }));
 
 describe('paper evidence templates', () => {
-  it('discovers Background Check for both paper types and renders saved mixed-script values in Arabic', async () => {
+  it('discovers Background Check as a document and renders saved mixed-script values in Arabic', async () => {
     expect(latestTemplates('document').map(entry => entry.id)).toContain('background_check');
-    expect(latestTemplates('forensic').map(entry => entry.id)).toContain('background_check');
+    expect(latestTemplates('forensic')).toEqual([]);
     expect(latestTemplates('audio')).toEqual([]);
     expect(templateDefinition('background_check', 1)).toBeUndefined();
     expect(templateDefinition('background_check', 2)).toBeUndefined();
 
-    render(<TemplateRenderer template={{ id: 'background_check', version: 3, values: {
-      subject: 'ناصر حداد — Nasser Haddad', arrests: [{ description: '41-S' }],
+    render(<TemplateRenderer template={{ id: 'background_check', version: 4, values: {
+      subject: 'ناصر حداد — Nasser Haddad', fingerprint_asset: 'default', arrests: [{ description: '41-S' }],
     } }} />);
 
     const heading = await screen.findByRole('heading', { name: 'سيرة ذاتية' });
@@ -32,9 +33,9 @@ describe('paper evidence templates', () => {
   });
 
   it('renders the expanded identity, sentence and fingerprint fields on the mirrored sheet', async () => {
-    expect(latestTemplates('document').find(entry => entry.id === 'background_check')?.version).toBe(3);
+    expect(latestTemplates('document').find(entry => entry.id === 'background_check')?.version).toBe(4);
 
-    render(<TemplateRenderer template={{ id: 'background_check', version: 3, values: {
+    render(<TemplateRenderer template={{ id: 'background_check', version: 4, values: {
       subject: 'ناصر حداد',
       record_id: '051H42',
       aliases: 'أبو نائل',
@@ -56,8 +57,8 @@ describe('paper evidence templates', () => {
   });
 
   it('reuses a single shared fingerprint in ten slots and renders the localized stamp', async () => {
-    render(<TemplateRenderer template={{ id: 'background_check', version: 3, values: {
-      subject: 'Test subject', fingerprint_asset: 'default', stamp_asset: 'reviewed', signature_asset: 'signature_07',
+    render(<TemplateRenderer template={{ id: 'background_check', version: 4, values: {
+      subject: 'Test subject', fingerprint_asset: 'default', signature_asset: 'signature_07',
     } }} />);
     const heading = await screen.findByRole('heading', { name: 'سيرة ذاتية' });
     const sheet = heading.closest('article')!;
@@ -76,15 +77,12 @@ describe('paper evidence templates', () => {
   });
 
   it('renders the Evidence Log with localized seal, sparse exhibit photos and a signed footer', async () => {
-    expect(latestTemplates('document').find(entry => entry.id === 'evidence_log')?.version).toBe(1);
+    expect(latestTemplates('document').find(entry => entry.id === 'evidence_log')?.version).toBe(2);
     const onPageCountChange = vi.fn();
-    render(<TemplateRenderer pageSelection={{ index: 0, onPageCountChange }} template={{ id: 'evidence_log', version: 1, values: {
+    render(<TemplateRenderer pageSelection={{ index: 0, onPageCountChange }} template={{ id: 'evidence_log', version: 2, values: {
       case_number: 'CASE-42',
       form_number: 'GIO-EL-06',
-      exhibit_2_description: 'مفتاح نحاسي',
-      exhibit_2_reference: 'EX-02',
-      exhibit_2_photo: 'blob:exhibit-photo',
-      exhibit_2_custody: 'A. West',
+      exhibits: [{ description: 'مفتاح نحاسي', reference: 'EX-02', photo: 'blob:exhibit-photo', custody: 'A. West' }],
       registration_signature: 'signature_07',
       registration_date: '2026-11-27',
     } }} />);
@@ -97,7 +95,7 @@ describe('paper evidence templates', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(2);
     expect(within(table).getByRole('rowheader')).toHaveTextContent('مفتاح نحاسي');
     expect(within(table).queryByText('EX-02')).not.toBeInTheDocument();
-    expect(within(table).getByRole('img', { name: 'صورة المضبوطة 2' })).toHaveAttribute('src', 'blob:exhibit-photo');
+    expect(within(table).getByRole('img', { name: 'صورة المضبوطة 1' })).toHaveAttribute('src', 'blob:exhibit-photo');
     expect(within(table).getByRole('cell', { name: 'A. West' })).toBeVisible();
     expect(screen.getByRole('img', { name: 'مكتب التحقيقات العام' })).toHaveAttribute('src',
       expect.stringContaining('/agency-seals/general-investigations-office-ar.svg?v=2'));
@@ -117,11 +115,12 @@ describe('paper evidence templates', () => {
       return new DOMRect();
     });
     const onPageCountChange = vi.fn();
-    const template = { id: 'evidence_log', version: 1, values: {
-      exhibit_1_description: 'Brass key', exhibit_1_photo: 'blob:brass-key', exhibit_2_description: 'Matchbook',
-      exhibit_3_description: 'Film strip', exhibit_4_description: 'Note',
-      exhibit_5_description: 'Ribbon',
-      exhibit_6_description: 'Pocket watch', exhibit_6_photo: 'blob:pocket-watch',
+    const template: Template = { id: 'evidence_log', version: 2, values: {
+      exhibits: [
+        { description: 'Brass key', photo: 'blob:brass-key' }, { description: 'Matchbook' },
+        { description: 'Film strip' }, { description: 'Note' }, { description: 'Ribbon' },
+        { description: 'Pocket watch', photo: 'blob:pocket-watch' },
+      ],
       authorized_by: 'R. Sinclair',
     } };
     const { rerender } = render(<TemplateRenderer template={template} pageSelection={{ onPageCountChange }} />);
@@ -146,23 +145,20 @@ describe('paper evidence templates', () => {
     expect(screen.queryByRole('rowheader', { name: 'Pocket watch' })).not.toBeInTheDocument();
   });
 
-  it('renders five Phone Records columns, legacy call data and a signed approval footer', async () => {
-    expect(latestTemplates('document').find(entry => entry.id === 'phone_records')?.version).toBe(1);
+  it('renders five Phone Records columns, ordered call data and a signed approval footer', async () => {
+    expect(latestTemplates('document').find(entry => entry.id === 'phone_records')?.version).toBe(2);
     expect(latestTemplates('forensic').some(entry => entry.id === 'phone_records')).toBe(false);
-    expect(templateDefinition('phone_records', 2)).toBeUndefined();
+    expect(templateDefinition('phone_records', 1)).toBeUndefined();
     const onPageCountChange = vi.fn();
-    render(<TemplateRenderer pageSelection={{ index: 0, onPageCountChange }} template={{ id: 'phone_records', version: 1, values: {
-      date: '2026-10-01',
+    render(<TemplateRenderer pageSelection={{ index: 0, onPageCountChange }} template={{ id: 'phone_records', version: 2, values: {
       case_number: 'CR-2026-0417',
       main_line: '4 / جناح الردهة',
       line_owner: 'برج غلاسهاوس',
       provider: 'مزود تجريبي',
       calls: [
-        { time: '03:07', direction: 'in', number: 'LOOP 0992-C', seconds: '12' },
+        { date_time: '2026-10-01 03:07', originating: 'LOOP 0992-C', destination: '4 / جناح الردهة', duration: '00:00:12', type: 'CALL' },
         { date_time: '2026-10-01 03:09', originating: '+1 202-555-0101', destination: '+1 202-555-0102', duration: '00:00:00', type: 'SMS' },
       ],
-      annotation: 'قارن الداخلي 3313 بسجلات الرحلات.',
-      barcode: 'EXCH-T4-0930',
       approved_by: 'ليلى منصور',
       signature_asset: 'signature_07',
     } }} />);
@@ -192,19 +188,13 @@ describe('paper evidence templates', () => {
     expect(latestTemplates('document').filter(entry => entry.id === 'financial_records')).toHaveLength(1);
     expect(latestTemplates('forensic').some(entry => entry.id === 'financial_records')).toBe(false);
     const onPageCountChange = vi.fn();
-    render(<TemplateRenderer pageSelection={{ index: 0, onPageCountChange }} template={{ id: 'financial_records', version: 1, values: {
+    render(<TemplateRenderer pageSelection={{ index: 0, onPageCountChange }} template={{ id: 'financial_records', version: 2, values: {
       target: 'Meridian Holdings',
-      classification: 'سري',
       depository_institution: 'مصرف المرفأ',
       account_opening_date: '2022-03-14',
-      agent: 'ناصر حداد',
-      inquiry_date: '2026-10-02',
-      handling: 'للاستخدام الداخلي',
       approved_by: 'ليلى منصور',
       prepared_signature: 'signature_07',
       approved_signature: 'signature_12',
-      stamp_asset: 'filed',
-      certification: 'نسخة للمراجعة الأولية',
       file_id: 'FFD-2048',
       transactions: [{ date: '2026-08-03', source: 'Bank 005', beneficiary: 'شركة الساحل', amount: 'USD 1,920.00', transaction_id: 'TX-34', status: 'غير مؤكدة' }],
     } }} />);
@@ -228,12 +218,11 @@ describe('paper evidence templates', () => {
     expect(screen.getByText('ليلى منصور')).toBeVisible();
     expect(screen.getByRole('img', { name: 'توقيع المُعدّ' })).toHaveAttribute('src', expect.stringContaining('/signatures/signature_07.svg'));
     expect(screen.getByRole('img', { name: 'توقيع المُعتمِد' })).toHaveAttribute('src', expect.stringContaining('/signatures/signature_12.svg'));
-    expect(screen.getByText('مؤرشف')).toBeVisible();
+    expect(screen.getByText('نسخة مصدّقة')).toBeVisible();
     expect(screen.queryByText('سري', { exact: true })).not.toBeInTheDocument();
-    const roundStamp = screen.getByRole('img', { name: 'وثيقة رسمية · قيد التحقيق' });
-    expect(roundStamp).toHaveAttribute('src', expect.stringContaining('/stamps/under-investigation-ar.png'));
-    expect(roundStamp.parentElement).toContainElement(screen.getByText('نسخة للمراجعة الأولية'));
-    const authorityStamp = screen.getByRole('img', { name: 'معتمد رسميًا' });
+    const [roundStamp, authorityStamp] = screen.getAllByRole('img', { name: 'معتمد رسميًا' });
+    expect(roundStamp).toHaveAttribute('src', expect.stringContaining('/stamps/officially-certified-ar.png'));
+    expect(roundStamp.parentElement).toContainElement(screen.getByText('طُوبقت القيود مع كشف الأمانات الأصلي'));
     expect(authorityStamp.parentElement).toContainElement(screen.getByText('هيئة مكافحة الفساد'));
     expect(screen.getByText('FFD-2048')).toBeVisible();
     expect(onPageCountChange).toHaveBeenCalledWith(1);
@@ -252,7 +241,7 @@ describe('paper evidence templates', () => {
   });
 
   it('reads empty field maps from the API and rejects a list of field values', () => {
-    const template = { id: 'background_check', version: 3 };
+    const template = { id: 'background_check', version: 4 };
     expect(readTemplate({ template: { ...template, values: [] } })).toEqual({ ...template, values: {} });
     expect(readTemplate({ template: { ...template, values: ['Unexpected field'] } })).toBeUndefined();
   });

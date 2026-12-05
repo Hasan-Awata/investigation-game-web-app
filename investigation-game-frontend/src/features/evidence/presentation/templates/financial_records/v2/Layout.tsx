@@ -13,10 +13,9 @@ const columns = fields.find(field => field.kind === 'rows')?.fields ?? [];
 const caseFields = ['case_number', 'subject', 'target', 'depository_institution', 'account_opening_date', 'case_status'];
 const signoffFields = ['prepared_by', 'prepared_date', 'approved_by', 'approved_date'];
 const signatureFields = new Map([['prepared_by', 'prepared_signature'], ['approved_by', 'approved_signature']]);
-const legacyHeaderLabels = new Set(['سري', 'سرّي', 'secret', 'classified', 'archived', 'مؤرشف']);
 const copy = {
-  en: { title: 'Financial Record', empty: 'No transactions recorded.', archived: 'Archived', authority: 'Anti-Corruption Authority' },
-  ar: { title: 'كشف سجل مالي', empty: 'لا توجد معاملات مسجّلة.', archived: 'مؤرشف', authority: 'هيئة مكافحة الفساد' },
+  en: { title: 'Financial Record', empty: 'No transactions recorded.', authority: 'Anti-Corruption Authority' },
+  ar: { title: 'كشف سجل مالي', empty: 'لا توجد معاملات مسجّلة.', authority: 'هيئة مكافحة الفساد' },
 };
 
 function amountWithoutCurrency(amount: string) {
@@ -31,10 +30,7 @@ export default function Layout(layout: LayoutProps) {
   const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
   const transactions = Array.isArray(values.transactions) ? values.transactions : [];
 
-  const headerLabel = value('classification').trim();
-  const archiveLabel = !headerLabel || legacyHeaderLabels.has(headerLabel.toLowerCase()) ? copy[locale].archived : headerLabel;
-  const certification = value('certification');
-  const filingStamp = documentStamp(value('stamp_asset') || 'under_investigation', locale);
+  const filingStamp = documentStamp('officially_certified', locale);
   const classificationStamp = documentStamp('top_secret', locale);
   const authorityStamp = documentStamp('officially_certified', locale);
   const fileId = value('file_id');
@@ -67,7 +63,7 @@ export default function Layout(layout: LayoutProps) {
           <h1 className={styles.title}>{copy[locale].title}</h1>
           <div className={styles.archiveStamp}
             style={classificationStamp && { borderImageSource: `url("${classificationStamp.url}")` }}>
-            <bdi className={stampText.ink}>{archiveLabel}</bdi>
+            <bdi className={stampText.ink}>نسخة مصدّقة</bdi>
           </div>
         </header>
 
@@ -112,7 +108,7 @@ export default function Layout(layout: LayoutProps) {
             <dl>{detail('declassification')}</dl>
             {filingStamp && <div className={styles.roundStamp}>
               <img src={filingStamp.url} alt={filingStamp.frame ? '' : filingStamp.label[locale]} draggable={false} />
-              <bdi className={stampText.ink}>{certification || (filingStamp.frame ? filingStamp.label[locale] : '')}</bdi>
+              <bdi className={stampText.ink}>طُوبقت القيود مع كشف الأمانات الأصلي</bdi>
             </div>}
             {authorityStamp && <div className={styles.authorityStamp}>
               <img src={authorityStamp.url} alt={authorityStamp.label[locale]} width={359} height={441} draggable={false} />

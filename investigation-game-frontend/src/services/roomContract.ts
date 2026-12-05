@@ -110,23 +110,12 @@ const templateValues = <T>(decode: Decoder<T>) => (value: unknown): Record<strin
 };
 const fieldValue = (value: unknown) => typeof value === 'string' ? value : list(templateValues(string))(value);
 const template = object({ id: nonempty, version: id, values: templateValues(fieldValue) });
-const transcriptLine = object({ type: optionalAuthoredField(oneOf('q', 'a')), speaker: string, text: string });
-const testimonyText = optionalAuthoredField((value: unknown) => typeof value === 'number' ? number(value) : string(value));
-const testimony = object({
-  agency: testimonyText, title: testimonyText, date: testimonyText, case_number: testimonyText,
-  subject_name: testimonyText, subject: testimonyText, interviewer: testimonyText, context: testimonyText,
-  transcript: optionalAuthoredField((value: unknown) => typeof value === 'string' ? value : list(transcriptLine)(value)),
-});
 const evidenceFields = {
   id, case_id: id, title: string, is_initial: boolean, description: optionalText,
   img_url: optionalText, audio_url: optionalText, created_at: optional(date), updated_at: optional(date),
 };
-const evidenceType = oneOf('document', 'forensic', 'testimony', 'image', 'audio');
-const legacyPaper = object({ doc: object({ blocks: list(dictionary((value: unknown) => value)) }) });
-const versionedPaper = object({ template });
-const decodePaper = nullable((metadata: unknown) =>
-  isRecord(metadata) && Object.hasOwn(metadata, 'template') ? versionedPaper(metadata) : legacyPaper(metadata));
-const decodeTestimony = nullable((metadata: unknown) => testimony(emptyPhpObject(metadata)));
+const evidenceType = oneOf('document', 'forensic', 'image', 'audio');
+const decodePaper = nullable(object({ template }));
 const decodeMedia = optional(nullable(phpMap((item: unknown) => item)));
 export function evidence(value: unknown): Evidence {
   const { evidence_type } = object({ evidence_type: evidenceType })(value);
@@ -134,9 +123,6 @@ export function evidence(value: unknown): Evidence {
   if (!isRecord(value)) return invalid();
   if (evidence_type === 'document' || evidence_type === 'forensic') {
     return { ...fields, evidence_type, metadata: decodePaper(value.metadata) };
-  }
-  if (evidence_type === 'testimony') {
-    return { ...fields, evidence_type, metadata: decodeTestimony(value.metadata) };
   }
   return { ...fields, evidence_type, metadata: decodeMedia(value.metadata) };
 }

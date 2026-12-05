@@ -7,13 +7,13 @@ export type ScalarField = {
   label: Label;
   required?: boolean;
   max?: number;
-} & ({ kind: 'text' | 'textarea' | 'date' | 'image' } | { kind: 'asset'; group: AssetGroup });
+} & ({ kind: 'text' | 'textarea' | 'date' | 'image' } | { kind: 'asset'; group: AssetGroup; default?: string } | { kind: 'choice'; options: Record<string, Label> });
 export type Field = ScalarField | {
   key: string;
   kind: 'rows';
   label: Label;
   required?: boolean;
-  max: number;
+  substantive?: boolean;
   fields: ScalarField[];
 };
 export type Values = Record<string, string | Record<string, string>[]>;

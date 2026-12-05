@@ -233,21 +233,14 @@
           },
           "image": {
             "noImage": "No Image"
-          },
-          "testimony": {
-            "transcript": "Transcript"
           }
         },
         "viewers": {
-          "testimony": {
-            "policeDept": "City Police Department",
-            "officialTranscript": "Official Interview Transcript",
+          "statement": {
             "date": "Date",
             "caseNo": "Case Number",
             "subject": "Subject:",
             "interviewer": "Interviewer:",
-            "subjectFallback": "REDACTED",
-            "interviewerFallback": "REDACTED",
             "watermark": "OFFICIAL RECORD",
             "certStatement": "I certify that this document is a true and accurate copy of the recorded interview referenced herein.",
             "stenoSignature": "Court Reporter / Recording Officer"

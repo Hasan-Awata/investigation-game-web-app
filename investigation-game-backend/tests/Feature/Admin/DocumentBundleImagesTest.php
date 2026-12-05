@@ -51,7 +51,7 @@ class DocumentBundleImagesTest extends TestCase
             'is_initial' => '0',
             'is_vital_for_conviction' => '0',
             'store_locally' => $flag,
-            'metadata' => json_encode(['template' => ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'Case subject']]]),
+            'metadata' => json_encode(['template' => ['id' => 'background_check', 'version' => 4, 'values' => ['subject' => 'Case subject']]]),
             'template_images' => ['portrait' => UploadedFile::fake()->createWithContent('image.png', $bytes)],
         ])->assertCreated()->assertJsonPath('evidence.metadata.template.values.portrait', '/api/'.$key);
         $this->assertSame($bytes, Storage::disk('local')->get($key));
@@ -66,21 +66,18 @@ class DocumentBundleImagesTest extends TestCase
     {
         $case = GameCase::create(['title' => 'Exhibit photos', 'story' => 'Story', 'XP_on_solve' => 100]);
         $photos = [
-            'exhibit_1_photo' => base64_decode(self::IMAGE),
-            'exhibit_5_photo' => base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVQIHWP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
+            0 => base64_decode(self::IMAGE),
+            4 => base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVQIHWP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
         ];
-        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 1, 'values' => [
-            'exhibit_1_description' => 'Brass key',
-            'exhibit_2_description' => 'Matchbook',
-            'exhibit_3_description' => 'Film strip',
-            'exhibit_4_description' => 'Note',
-            'exhibit_5_description' => 'Pocket watch',
+        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 2, 'values' => [
+            'exhibits' => array_map(fn ($name) => ['description' => $name], ['Brass key', 'Matchbook', 'Film strip', 'Note', 'Pocket watch']),
         ]]];
+        $uploads = array_map(fn ($bytes) => ['photo' => UploadedFile::fake()->createWithContent('exhibit.png', $bytes)], $photos);
         $this->withHeaders(['Accept' => 'application/json'])->post('/api/admin/evidences', [
             'case_id' => $case->id, 'title' => 'Evidence Log', 'evidence_type' => 'document',
             'is_initial' => true, 'is_vital_for_conviction' => false,
             'metadata' => $metadata,
-            'template_images' => array_map(fn ($bytes) => UploadedFile::fake()->createWithContent('exhibit.png', $bytes), $photos),
+            'template_images' => ['exhibits' => $uploads],
         ])->assertCreated();
 
         $export = app(CaseExportService::class)->export($case);
@@ -91,8 +88,8 @@ class DocumentBundleImagesTest extends TestCase
                 $manifest = json_decode($zip->getFromName('case.json'), true);
                 $values = $manifest['evidences'][0]['metadata']['template']['values'];
                 foreach ($photos as $key => $bytes) {
-                    $this->assertStringStartsWith('media/evidences/', $values[$key]);
-                    $this->assertSame($bytes, $zip->getFromName($values[$key]));
+                    $this->assertStringStartsWith('media/evidences/', $values['exhibits'][$key]['photo']);
+                    $this->assertSame($bytes, $zip->getFromName($values['exhibits'][$key]['photo']));
                 }
             } finally {
                 $zip->close();
@@ -103,7 +100,7 @@ class DocumentBundleImagesTest extends TestCase
             $evidence = $imported->evidences()->firstOrFail();
             $this->assertTrue($evidence->is_initial);
             foreach ($photos as $key => $bytes) {
-                $reference = $evidence->metadata['template']['values'][$key];
+                $reference = $evidence->metadata['template']['values']['exhibits'][$key]['photo'];
                 $this->assertStringStartsWith("/api/case-media/{$imported->id}/", $reference);
                 $this->assertSame($bytes, file_get_contents(app(MediaService::class)->localPath($reference)));
             }
@@ -133,7 +130,7 @@ class DocumentBundleImagesTest extends TestCase
             $this->assertSame([], Storage::disk('local')->allDirectories('tmp'));
             $this->putJson("/api/admin/evidences/{$evidence->id}", [
                 'case_id' => $source->id, 'title' => $evidence->title, 'evidence_type' => 'document',
-                'metadata' => $evidence->metadata, 'is_initial' => false, 'is_vital_for_conviction' => false
+                'metadata' => $evidence->metadata, 'is_initial' => false, 'is_vital_for_conviction' => false,
             ])->assertOk();
 
             $export = app(CaseExportService::class)->export($source);
@@ -157,7 +154,7 @@ class DocumentBundleImagesTest extends TestCase
                 $copy = GameCase::findOrFail($response->json('case_id'))->evidences()->firstOrFail();
                 foreach ([self::DOCUMENT_URL, self::PORTRAIT] as $path) {
                     $url = Arr::get($copy->metadata, $path);
-                    $this->assertSame($path === self::PORTRAIT ? $nestedImage : base64_decode(self::IMAGE), file_get_contents(app(\App\Services\MediaService::class)->localPath($url)));
+                    $this->assertSame($path === self::PORTRAIT ? $nestedImage : base64_decode(self::IMAGE), file_get_contents(app(MediaService::class)->localPath($url)));
                 }
                 $this->assertNotSame($copy->metadata['url'], Arr::get($copy->metadata, self::PORTRAIT));
                 $this->assertSame($evidence->metadata, $evidence->fresh()->metadata);
@@ -236,7 +233,7 @@ class DocumentBundleImagesTest extends TestCase
                 $stored = $evidence->getRawOriginal('img_url');
                 $this->assertSame($stored, Arr::get($evidence->metadata, self::PORTRAIT));
                 $this->assertSame($stored, Arr::get($evidence->metadata, self::DOCUMENT_URL));
-                $this->assertSame(base64_decode(self::IMAGE), file_get_contents(app(\App\Services\MediaService::class)->localPath($stored)));
+                $this->assertSame(base64_decode(self::IMAGE), file_get_contents(app(MediaService::class)->localPath($stored)));
                 $this->assertCount(1, Storage::disk('local')->allFiles('case-media'));
             }
             $this->assertSame([], Storage::disk('local')->allDirectories('tmp'));
@@ -274,7 +271,7 @@ class DocumentBundleImagesTest extends TestCase
         $this->putJson("/api/admin/evidences/{$document->id}", [
             'case_id' => $case->id, 'title' => 'Document', 'evidence_type' => 'document',
             'is_initial' => false, 'is_vital_for_conviction' => false,
-            'metadata' => ['template' => ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'No images']]],
+            'metadata' => ['template' => ['id' => 'background_check', 'version' => 4, 'values' => ['subject' => 'No images']]],
         ])->assertOk();
         $disk->assertExists($sharedKey);
         $disk->assertExists($unusedKey);
@@ -282,7 +279,7 @@ class DocumentBundleImagesTest extends TestCase
         $this->putJson("/api/admin/evidences/{$retained->id}", [
             'case_id' => $case->id, 'title' => 'Document', 'evidence_type' => 'document',
             'is_initial' => false, 'is_vital_for_conviction' => false,
-            'metadata' => ['template' => ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'With portrait', 'portrait' => $unused]]],
+            'metadata' => ['template' => ['id' => 'background_check', 'version' => 4, 'values' => ['subject' => 'With portrait', 'portrait' => $unused]]],
         ])->assertOk();
         $disk->assertMissing($sharedKey);
         $disk->assertExists($unusedKey);
@@ -296,7 +293,7 @@ class DocumentBundleImagesTest extends TestCase
     {
         return ['url' => $url, 'template' => [
             'id' => 'background_check',
-            'version' => 3,
+            'version' => 4,
             'values' => ['subject' => 'Case subject', 'portrait' => $portrait],
         ]];
     }

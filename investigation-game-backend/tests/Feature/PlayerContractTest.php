@@ -11,7 +11,6 @@ use App\Events\ManagementTrustChanged;
 use App\Models\GameCase;
 use App\Models\User;
 use App\Services\GameRoomService;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -27,15 +26,15 @@ final class PlayerContractTest extends TestCase
         $metadata = json_decode(file_get_contents(base_path('../investigation-game-frontend/src/services/fixtures/nullable-evidence.json')), true, flags: JSON_THROW_ON_ERROR);
         $case = GameCase::create(['title' => 'Nullable evidence', 'story' => 'Fixture', 'XP_on_solve' => 10]);
         $this->actingAsAdmin();
-        foreach (['paper' => 'forensic', 'testimony' => 'testimony'] as $key => $type) {
+        foreach (['paper', 'statement'] as $key) {
             $this->postJson('/api/admin/evidences', [
-                'case_id' => $case->id, 'title' => $key, 'evidence_type' => $type, 'metadata' => $metadata[$key],
-                'is_initial' => true, 'is_vital_for_conviction' => true
+                'case_id' => $case->id, 'title' => $key, 'evidence_type' => 'document', 'metadata' => $metadata[$key],
+                'is_initial' => true, 'is_vital_for_conviction' => true,
             ])->assertCreated()->assertJsonPath('evidence.metadata', $metadata[$key]);
         }
         $this->getJson("/api/admin/cases/{$case->id}/evidences")->assertOk()
             ->assertJsonPath('evidences.0.metadata', $metadata['paper'])
-            ->assertJsonPath('evidences.1.metadata', $metadata['testimony']);
+            ->assertJsonPath('evidences.1.metadata', $metadata['statement']);
 
         $player = User::factory()->create();
         $room = app(GameRoomService::class)->createRoom($case, $player)->value;
@@ -43,7 +42,7 @@ final class PlayerContractTest extends TestCase
         $this->withToken($player->createToken('fixture')->plainTextToken)
             ->getJson("/api/rooms/{$room->id}")->assertOk()
             ->assertJsonPath('room.accumulated_evidences.0.metadata', $metadata['paper'])
-            ->assertJsonPath('room.accumulated_evidences.1.metadata', $metadata['testimony']);
+            ->assertJsonPath('room.accumulated_evidences.1.metadata', $metadata['statement']);
         $event = (new ItemsUnlocked($room, $case->evidences()->get()))->broadcastWith();
         $this->assertSame(array_values($metadata), array_column($event['unlocked_evidences'], 'metadata'));
     }

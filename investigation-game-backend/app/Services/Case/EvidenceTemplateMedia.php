@@ -26,7 +26,7 @@ final class EvidenceTemplateMedia
             Arr::set($metadata, $path, $reference);
         }
         foreach ($uploads as $key => $file) {
-            $metadata['template']['values'][$key] = $this->media->store($file, $case->id, $created);
+            Arr::set($metadata, "template.values.{$key}", $this->media->store($file, $case->id, $created));
         }
 
         return $metadata;

@@ -2,7 +2,6 @@ import { useDraggable } from '@dnd-kit/core';
 import type { Evidence } from '@/types';
 import DocumentEvidence from './EvidenceVariants/DocumentEvidence';
 import ForensicEvidence from './EvidenceVariants/ForensicEvidence';
-import TestimonyEvidence from './EvidenceVariants/TestimonyEvidence';
 import AudioEvidence from './EvidenceVariants/AudioEvidence';
 import ImageEvidence from './EvidenceVariants/ImageEvidence';
 import styles from './EvidenceCard.module.css';
@@ -14,7 +13,6 @@ function EvidenceCardContent({ evidence, active = true }: { evidence: Evidence; 
   switch (evidence.evidence_type) {
     case 'document': return <DocumentEvidence evidence={evidence} />;
     case 'forensic': return <ForensicEvidence evidence={evidence} />;
-    case 'testimony': return <TestimonyEvidence evidence={evidence} />;
     case 'audio': return <AudioEvidence evidence={evidence} />;
     case 'image': return <ImageEvidence evidence={evidence} active={active} />;
     default:

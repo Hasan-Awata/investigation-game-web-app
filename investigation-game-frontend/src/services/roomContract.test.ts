@@ -143,10 +143,10 @@ it('rejects an unexpected successful export media type', async () => {
   expect(await exportAdminCase(1)).toMatchObject({ isSuccess: false, kind: 'invalid-response' });
 });
 
-it('accepts known legacy document records and rejects a malformed versioned template', () => {
+it('rejects legacy paper and malformed versioned templates', () => {
   const photo = fixture.active.room.accumulated_evidences[0];
   const legacy = { doc: { blocks: [{ type: 'prose', props: { html: 'Legacy text' } }] } };
-  expect(evidence({ ...photo, evidence_type: 'document', metadata: legacy })).toMatchObject({ metadata: legacy });
+  expect(() => evidence({ ...photo, evidence_type: 'document', metadata: legacy })).toThrow('invalid response');
   expect(() => evidence({
     ...photo, evidence_type: 'document', metadata: { template: { id: 'report', version: 1, values: { author: false } } },
   })).toThrow('invalid response');
@@ -155,12 +155,12 @@ it('accepts known legacy document records and rejects a malformed versioned temp
 it('normalizes Laravel-accepted nullable evidence on every shared read boundary', () => {
   const photo = fixture.active.room.accumulated_evidences[0];
   const items = [
-    { ...photo, evidence_type: 'forensic', metadata: nullableEvidence.paper },
-    { ...photo, id: 2, evidence_type: 'testimony', metadata: nullableEvidence.testimony },
+    { ...photo, evidence_type: 'document', metadata: nullableEvidence.paper },
+    { ...photo, id: 2, evidence_type: 'document', metadata: nullableEvidence.statement },
   ];
   const expected = [
-    { template: { id: 'background_check', version: 3, values: { subject: 'Fixture Subject', arrests: [{ description: 'Fixture entry' }] } } },
-    { transcript: [{ speaker: 'Witness', text: 'Fixture transcript' }] },
+    { template: { id: 'background_check', version: 4, values: { subject: 'Fixture Subject', arrests: [{ description: 'Fixture entry' }] } } },
+    { template: { id: 'statement', version: 1, values: { transcript: [{ speaker: 'Witness', text: 'Fixture transcript' }] } } },
   ];
   expect(roomSnapshot({ room: { ...fixture.active.room, accumulated_evidences: items } })
     .room.accumulated_evidences.map(item => item.metadata)).toEqual(expected);

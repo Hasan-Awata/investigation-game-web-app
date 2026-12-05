@@ -1,0 +1,207 @@
+{
+  "id": "evidence_log",
+  "version": 2,
+  "types": [
+    "document"
+  ],
+  "name": {
+    "en": "Evidence Log",
+    "ar": "سجل الأدلة"
+  },
+  "category": {
+    "en": "Evidence Handling",
+    "ar": "إدارة الأدلة"
+  },
+  "fields": [
+    {
+      "key": "case_number",
+      "kind": "text",
+      "label": {
+        "en": "Case file",
+        "ar": "ملف القضية"
+      },
+      "max": 40
+    },
+    {
+      "key": "form_number",
+      "kind": "text",
+      "label": {
+        "en": "Form number",
+        "ar": "رقم النموذج"
+      },
+      "max": 32
+    },
+    {
+      "key": "issue_date",
+      "kind": "date",
+      "label": {
+        "en": "Issue date",
+        "ar": "تاريخ الإصدار"
+      }
+    },
+    {
+      "key": "page_reference",
+      "kind": "text",
+      "label": {
+        "en": "Original page reference",
+        "ar": "مرجع الصفحة الأصلية"
+      },
+      "max": 30
+    },
+    {
+      "key": "handling",
+      "kind": "text",
+      "label": {
+        "en": "Handling instructions",
+        "ar": "تعليمات التعامل"
+      },
+      "max": 120
+    },
+    {
+      "key": "exhibits",
+      "kind": "rows",
+      "label": {
+        "en": "Exhibits",
+        "ar": "المضبوطات"
+      },
+      "required": true,
+      "substantive": true,
+      "fields": [
+        {
+          "key": "reference",
+          "kind": "text",
+          "label": {
+            "en": "Exhibit ID",
+            "ar": "رمز المضبوطة"
+          },
+          "max": 24
+        },
+        {
+          "key": "description",
+          "kind": "text",
+          "label": {
+            "en": "Description",
+            "ar": "وصف المضبوطة"
+          },
+          "max": 72
+        },
+        {
+          "key": "photo",
+          "kind": "image",
+          "label": {
+            "en": "Photograph",
+            "ar": "صورة المضبوطة"
+          }
+        },
+        {
+          "key": "collected",
+          "kind": "textarea",
+          "label": {
+            "en": "Collection details",
+            "ar": "تفاصيل جمع المضبوطة"
+          },
+          "max": 80
+        },
+        {
+          "key": "location",
+          "kind": "textarea",
+          "label": {
+            "en": "Recovery location",
+            "ar": "موقع العثور على المضبوطة"
+          },
+          "max": 76
+        },
+        {
+          "key": "condition",
+          "kind": "textarea",
+          "label": {
+            "en": "Condition",
+            "ar": "حالة المضبوطة"
+          },
+          "max": 72
+        },
+        {
+          "key": "custody",
+          "kind": "textarea",
+          "label": {
+            "en": "Custody details",
+            "ar": "تفاصيل عهدة المضبوطة"
+          },
+          "max": 76
+        }
+      ]
+    },
+    {
+      "key": "notes",
+      "kind": "textarea",
+      "label": {
+        "en": "Evidence notes",
+        "ar": "ملاحظات الأدلة"
+      },
+      "max": 140
+    },
+    {
+      "key": "registered_by",
+      "kind": "text",
+      "label": {
+        "en": "Registered by",
+        "ar": "سجّله"
+      },
+      "max": 60
+    },
+    {
+      "key": "registration_signature",
+      "kind": "asset",
+      "label": {
+        "en": "Registrar’s signature",
+        "ar": "توقيع مسؤول التسجيل"
+      },
+      "group": "signature",
+      "default": "signature_01"
+    },
+    {
+      "key": "registration_date",
+      "kind": "date",
+      "label": {
+        "en": "Registration date",
+        "ar": "تاريخ التسجيل"
+      }
+    },
+    {
+      "key": "authorized_by",
+      "kind": "text",
+      "label": {
+        "en": "Authorized by",
+        "ar": "اعتمده"
+      },
+      "max": 60
+    },
+    {
+      "key": "authorization_signature",
+      "kind": "asset",
+      "label": {
+        "en": "Approver’s signature",
+        "ar": "توقيع مسؤول الاعتماد"
+      },
+      "group": "signature",
+      "default": "signature_03"
+    },
+    {
+      "key": "authorization_date",
+      "kind": "date",
+      "label": {
+        "en": "Approval date",
+        "ar": "تاريخ الاعتماد"
+      }
+    },
+    {
+      "key": "storage_notice",
+      "kind": "text",
+      "label": {
+        "en": "Storage notice",
+        "ar": "تعليمات التخزين"
+      },
+      "max": 100
+    }
+  ]
+}

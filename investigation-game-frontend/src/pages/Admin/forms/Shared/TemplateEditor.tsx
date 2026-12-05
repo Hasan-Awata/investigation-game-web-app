@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import TemplateRenderer, { PAPER_WIDTH } from '@/features/evidence/presentation/TemplateRenderer';
 import { latestTemplates, templateDefinition } from '@/features/evidence/presentation/catalog';
 import { documentAssetOptions } from '@/features/evidence/presentation/documentAssets';
-import type { ScalarField, Template } from '@/features/evidence/model';
+import type { Field, ScalarField, Template } from '@/features/evidence/model';
 import { useConfirm } from '@/pages/Admin/components/AdminUI/ConfirmContext';
 import MediaUploader from '@/pages/Admin/components/MediaUploader';
 import type { ValidationErrors } from '@/utils/Result';
@@ -27,7 +27,9 @@ export default function TemplateEditor({ type, template, files, errors, characte
   const fieldId = useId();
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
-  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [urls, setUrls] = useState<Map<File, string>>(new Map());
+  const [rowKeys, setRowKeys] = useState<Record<string, string[]>>({});
+  const nextRowKey = useRef(0);
   const [zoom, setZoom] = useState(0.5);
   const preview = useRef<HTMLDivElement>(null);
   const imageInputs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -37,11 +39,11 @@ export default function TemplateEditor({ type, template, files, errors, characte
 
   useEffect(() => {
     if (Object.keys(files).length === 0) return;
-    const created = Object.fromEntries(Object.entries(files).map(([key, file]) => [key, URL.createObjectURL(file)]));
+    const created = new Map(Object.values(files).map(file => [file, URL.createObjectURL(file)]));
     const frame = requestAnimationFrame(() => setUrls(created));
     return () => {
       cancelAnimationFrame(frame);
-      Object.values(created).forEach(url => URL.revokeObjectURL(url));
+      created.forEach(url => URL.revokeObjectURL(url));
     };
   }, [files]);
 
@@ -62,7 +64,10 @@ export default function TemplateEditor({ type, template, files, errors, characte
     if (!target || target.id === definition?.id) return;
     if (template && !await confirm({ message: tr('Replace this document with the selected template?', 'هل تريد استبدال هذا المستند بالقالب المحدد؟') })) return;
     setNotice('');
-    onChange({ id: target.id, version: target.version, values: {} }, {});
+    setRowKeys({});
+    const values = Object.fromEntries(target.fields.flatMap(field =>
+      field.kind === 'asset' && field.default ? [[field.key, field.default]] : []));
+    onChange({ id: target.id, version: target.version, values }, {});
   };
 
   const prefill = async (characterId: string) => {
@@ -79,7 +84,7 @@ export default function TemplateEditor({ type, template, files, errors, characte
     const values = { ...template.values, [name]: character.name };
     if (portraitField) {
       delete remainingFiles[portraitField];
-      const input = imageInputs.current[portraitField];
+      const input = imageInputs.current[`${fieldId}-${portraitField}`];
       if (input) input.value = '';
       values[portraitField] = managed ? portrait : '';
     }
@@ -91,16 +96,61 @@ export default function TemplateEditor({ type, template, files, errors, characte
     const errorId = `${id}-error`;
     const invalid = Boolean(errors[path]?.length);
     const accessibility = { 'aria-invalid': invalid, 'aria-describedby': invalid ? errorId : undefined };
-    const editor = field.kind === 'asset'
+    const editor = field.kind === 'asset' || field.kind === 'choice'
       ? <select id={id} className={admin['admin-input']} {...accessibility} required={field.required} value={value} onChange={event => change(event.target.value)}>
           <option value="">{tr('None', 'بدون')}</option>
-          {documentAssetOptions(field.group).map(([key, asset]) => <option key={key} value={key}>{asset.label[locale]}</option>)}
+          {(field.kind === 'asset' ? documentAssetOptions(field.group).map(([key, asset]) => [key, asset.label] as const) : Object.entries(field.options)).map(([key, label]) => <option key={key} value={key}>{label[locale]}</option>)}
         </select>
       : field.kind === 'textarea'
       ? <textarea id={id} className={admin['admin-input']} dir="auto" {...accessibility} required={field.required} maxLength={field.max} rows={5} value={value} onChange={event => change(event.target.value)} />
       : <input id={id} className={admin['admin-input']} dir={field.kind === 'date' ? 'ltr' : 'auto'} {...accessibility} required={field.required} maxLength={field.max} type={field.kind === 'date' ? 'date' : 'text'} value={value} onChange={event => change(event.target.value)} />;
     return <label key={field.key} htmlFor={id}>{field.label[locale]}{field.required && ' *'}{editor}{issue(path, errorId)}</label>;
   };
+
+  const imageField = (field: ScalarField, value: string, key: string, id: string,
+    change: (value: string, files: Record<string, File>) => void) => {
+    const path = `metadata.template.values.${key}`;
+    return <div key={id}>
+      <MediaUploader key={`${definition?.id}:${id}`} ref={input => { imageInputs.current[id] = input; }}
+        label={field.label[locale]} accept="image/*"
+        errors={[...(errors[path] ?? []), ...(errors[`template_images.${key}`] ?? [])]}
+        onChange={file => {
+          const next = { ...files };
+          if (file) next[key] = file;
+          else delete next[key];
+          if (key === definition?.characterPrefill?.portrait) setNotice('');
+          change(value, next);
+        }} />
+      {(value || files[key]) && <button type="button" onClick={() => {
+        const next = { ...files };
+        delete next[key];
+        const input = imageInputs.current[id];
+        if (input) input.value = '';
+        change('', next);
+      }}>{tr('Remove image', 'إزالة الصورة')}</button>}
+    </div>;
+  };
+
+  const previewValues: Template['values'] = Object.fromEntries(Object.entries(template?.values ?? {}).map(([key, value]) => {
+    if (!Array.isArray(value)) return [key, value];
+    const group = definition?.fields.find((field): field is Extract<Field, { kind: 'rows' }> =>
+      field.key === key && field.kind === 'rows');
+    const images = group?.fields.filter(field => field.kind === 'image') ?? [];
+    const rows = value.map((row, index) => {
+      const current = { ...row };
+      for (const field of images) {
+        const url = urls.get(files[`${key}.${index}.${field.key}`]);
+        if (url) current[field.key] = url;
+      }
+      return current;
+    });
+    return [key, rows];
+  }));
+  for (const [key, file] of Object.entries(files)) {
+    const url = urls.get(file);
+    if (url && !key.includes('.')) previewValues[key] = url;
+  }
+  const previewTemplate = template && { ...template, values: previewValues };
 
   return <div className={styles.editor}>
     <div className={styles.fields}>
@@ -115,7 +165,9 @@ export default function TemplateEditor({ type, template, files, errors, characte
         </select>
       </label>
       {['metadata.template', 'metadata.template.id', 'metadata.template.version'].map(path => <div key={path} hidden={!errors[path]?.length}>{issue(path)}</div>)}
-      {!filtered.length && <p role="status">{tr('No templates match your search.', 'لا توجد قوالب تطابق البحث.')}</p>}
+      {!filtered.length && <p role="status">{choices.length
+        ? tr('No templates match your search.', 'لا توجد قوالب تطابق البحث.')
+        : tr('No templates are available for this evidence type.', 'لا توجد قوالب متاحة لهذا النوع من الأدلة.')}</p>}
       {template && definition && <>
         {characters.length > 0 && definition.characterPrefill && <label>{tr('Copy from a case character', 'نسخ معلومات شخصية من القضية')}
           <select className={admin['admin-input']} value="" onChange={e => void prefill(e.target.value)}>
@@ -128,41 +180,54 @@ export default function TemplateEditor({ type, template, files, errors, characte
           const value = template.values[field.key];
           const id = `${fieldId}-${field.key}`;
           const path = `metadata.template.values.${field.key}`;
-          if (field.kind === 'image') return <div key={id}>
-            <MediaUploader key={`${definition.id}:${definition.version}:${field.key}`} ref={input => { imageInputs.current[field.key] = input; }}
-              label={field.label[locale]} accept="image/*" errors={[...(errors[path] ?? []), ...(errors[`template_images.${field.key}`] ?? [])]} onChange={file => {
-              const next = { ...files };
-              if (file) {
-                next[field.key] = file;
-                if (field.key === definition.characterPrefill?.portrait) setNotice('');
-              }
-              else delete next[field.key];
-              onChange(template, next);
-            }} />
-            {(value || files[field.key]) && <button type="button" onClick={() => {
-              const next = { ...files };
-              delete next[field.key];
-              const input = imageInputs.current[field.key];
-              if (input) input.value = '';
-              onChange({ ...template, values: { ...template.values, [field.key]: '' } }, next);
-            }}>{tr('Remove image', 'إزالة الصورة')}</button>}
-          </div>;
+          if (field.kind === 'image') return imageField(field, typeof value === 'string' ? value : '', field.key, id,
+            (next, nextFiles) => onChange({ ...template, values: { ...template.values, [field.key]: next } }, nextFiles));
           if (field.kind !== 'rows') return scalar(field, typeof value === 'string' ? value : '', next => update(field.key, next), id, path);
           const rows = Array.isArray(value) ? value : [];
+          const keys = rowKeys[field.key] ?? rows.map((_, index) => `saved-${index}`);
+          const updateRow = (index: number, column: string, next: string, nextFiles = files) => {
+            const updated = rows.map((row, position) => position === index ? { ...row, [column]: next } : row);
+            onChange({ ...template, values: { ...template.values, [field.key]: updated } }, nextFiles);
+          };
+          const remove = (index: number) => {
+            const nextFiles = { ...files };
+            rows.forEach((_, position) => {
+              if (position < index) return;
+              field.fields.filter(column => column.kind === 'image').forEach(column => {
+                const currentKey = `${field.key}.${position}.${column.key}`;
+                delete nextFiles[currentKey];
+                const following = files[`${field.key}.${position + 1}.${column.key}`];
+                if (following) nextFiles[currentKey] = following;
+              });
+            });
+            setRowKeys(previous => ({ ...previous, [field.key]: keys.filter((_, position) => position !== index) }));
+            onChange({ ...template, values: { ...template.values, [field.key]: rows.filter((_, position) => position !== index) } }, nextFiles);
+          };
           return <fieldset key={id} className={styles.rows}>
             <legend>{field.label[locale]}</legend>
             {issue(path)}
-            {rows.map((row, index) => <div key={index} className={styles.row}>
-              {field.fields.map(column => scalar(column, row[column.key] || '', next => update(field.key, rows.map((entry, position) => position === index ? { ...entry, [column.key]: next } : entry)), `${id}-${index}-${column.key}`, `${path}.${index}.${column.key}`))}
-              <button type="button" onClick={() => update(field.key, rows.filter((_, position) => position !== index))}>{tr(`Remove row ${index + 1}`, `إزالة الصف ${index + 1}`)}</button>
+            {rows.map((row, index) => <div key={keys[index]} className={styles.row}>
+              {field.fields.map(column => {
+                const key = `${field.key}.${index}.${column.key}`;
+                const inputId = `${id}-${keys[index]}-${column.key}`;
+                const updateColumn = (next: string, nextFiles?: Record<string, File>) => updateRow(index, column.key, next, nextFiles);
+                return column.kind === 'image'
+                  ? imageField(column, row[column.key] || '', key, inputId, updateColumn)
+                  : scalar(column, row[column.key] || '', updateColumn, inputId, `metadata.template.values.${key}`);
+              })}
+              <button type="button" onClick={() => remove(index)}>{tr(`Remove row ${index + 1}`, `إزالة الصف ${index + 1}`)}</button>
             </div>)}
-            <button type="button" disabled={rows.length >= field.max} onClick={() => update(field.key, [...rows, {}])}>{tr('Add row', 'إضافة صف')}</button>
+            <button type="button" onClick={() => {
+              const key = `new-${nextRowKey.current++}`;
+              setRowKeys(previous => ({ ...previous, [field.key]: [...keys, key] }));
+              update(field.key, [...rows, {}]);
+            }}>{tr('Add row', 'إضافة صف')}</button>
           </fieldset>;
         })}
       </>}
     </div>
-    {template && <section className={styles.preview} ref={preview} aria-label={tr('Evidence preview', 'معاينة الدليل')}>
-      <div style={{ zoom: zoom || 0.5 }}><TemplateRenderer template={{ ...template, values: { ...template.values, ...Object.fromEntries(Object.entries(urls).filter(([key]) => files[key])) } }} /></div>
+    {previewTemplate && <section className={styles.preview} ref={preview} aria-label={tr('Evidence preview', 'معاينة الدليل')}>
+      <div style={{ zoom: zoom || 0.5 }}><TemplateRenderer template={previewTemplate} /></div>
     </section>}
   </div>;
 }

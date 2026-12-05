@@ -75,9 +75,10 @@ function validFields(fields, nested = false) {
       (field.required !== undefined && typeof field.required !== 'boolean')) return false;
     keys.add(field.key);
     const bounded = Number.isSafeInteger(field.max) && field.max > 0;
-    if (field.kind === 'rows') return !nested && bounded && validFields(field.fields, true);
-    if (field.kind === 'image') return !nested;
+    if (field.kind === 'rows') return !nested && (field.substantive === undefined || field.substantive === true) && validFields(field.fields, true);
+    if (field.kind === 'image') return true;
     if (field.kind === 'asset') return !nested && assetGroups.includes(field.group);
+    if (field.kind === 'choice') return field.options && Object.keys(field.options).length > 0 && Object.values(field.options).every(translated);
     if (field.kind === 'date') return true;
     return ['text', 'textarea'].includes(field.kind) && bounded;
   });
@@ -102,8 +103,8 @@ export function syncEvidenceCatalog({ check = false } = {}) {
     const definition = JSON.parse(readFileSync(path, 'utf8'));
     if (definition.id !== id || !keyPattern.test(id) || !Number.isSafeInteger(definition.version) || definition.version < 1 ||
       version !== `v${definition.version}` || !translated(definition.name) || !translated(definition.category) ||
-      !Array.isArray(definition.types) || definition.types.length === 0 ||
-      !definition.types.every(type => ['document', 'forensic'].includes(type)) || new Set(definition.types).size !== definition.types.length ||
+      !Array.isArray(definition.types) || definition.types.length !== 1 ||
+      !definition.types.every(type => ['document', 'forensic'].includes(type)) ||
       !validFields(definition.fields) || !validPrefill(definition) || !existsSync(join(dirname(path), 'Layout.tsx'))) {
       throw new Error(`Invalid evidence template: ${path}`);
     }
@@ -112,10 +113,14 @@ export function syncEvidenceCatalog({ check = false } = {}) {
     unique.add(key);
     return {
       ...definition,
-      fields: definition.fields.map(field => field.kind === 'asset' ? {
-        ...field,
-        assetIds: Object.keys(assets[field.group]),
-      } : field),
+      fields: definition.fields.map(field => {
+        if (field.kind !== 'asset') return field;
+        const assetIds = Object.keys(assets[field.group]);
+        if (field.default !== undefined && !assetIds.includes(field.default)) {
+          throw new Error(`Invalid default asset for ${field.key} in ${path}`);
+        }
+        return { ...field, assetIds };
+      }),
     };
   }).sort((a, b) => a.id.localeCompare(b.id, 'en') || a.version - b.version);
   for (const [path, data] of [[output, catalog], [assetsOutput, assets]]) {

@@ -43,11 +43,20 @@ export function roomMediaSnapshot(room: GameRoom) {
     if (template && definition) {
       for (const field of definition.fields) {
         const value = template.values[field.key];
-        if (field.kind !== 'image' || typeof value !== 'string') continue;
-        // The exhibit viewer uses the exact evidence ID for template photo authorization.
-        const scoped = template.id === 'evidence_log';
-        const endpoint = scoped ? addImage(assetUrl(value), evidence.id) : add(value);
-        if (endpoint && (scoped || isImageEndpoint(endpoint))) photos.add(endpoint);
+        if (field.kind === 'image' && typeof value === 'string') {
+          const endpoint = add(value);
+          if (endpoint && isImageEndpoint(endpoint)) photos.add(endpoint);
+        }
+        if (field.kind === 'rows' && Array.isArray(value)) {
+          for (const column of field.fields) {
+            if (column.kind !== 'image') continue;
+            for (const row of value) {
+              if (!row[column.key]) continue;
+              const image = addImage(assetUrl(row[column.key]), evidence.id);
+              if (image) photos.add(image);
+            }
+          }
+        }
       }
     }
     evidencePhotos.set(evidence.id, [...photos]);

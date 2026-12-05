@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\GameCase;
+use App\Services\MediaService;
 use App\Support\Case\CaseManifestValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -240,7 +241,7 @@ class CaseImportValidationTest extends TestCase
 
     public static function invalidPaperMetadata(): array
     {
-        $valid = ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'Case subject']];
+        $valid = ['id' => 'background_check', 'version' => 4, 'values' => ['subject' => 'Case subject']];
 
         return [
             'missing template' => [[], 'template'],
@@ -821,7 +822,7 @@ class CaseImportValidationTest extends TestCase
             $case = GameCase::findOrFail($response->json('case_id'));
             $url = $audio ? $case->evidences()->firstOrFail()->getRawOriginal('audio_url') : $case->getRawOriginal('img_url');
             $this->assertStringEndsWith('.'.$extension, $url);
-            $this->assertSame($bytes, file_get_contents(app(\App\Services\MediaService::class)->localPath($url)));
+            $this->assertSame($bytes, file_get_contents(app(MediaService::class)->localPath($url)));
         } finally {
             unlink($path);
         }

@@ -124,10 +124,13 @@ final class SecurityFollowupTest extends TestCase
         $room = app(GameRoomService::class)->createPublishedRoom($case, $host)->value;
         foreach ([
             ['image', 'img_url', 'png', 'image/png'],
-            ['audio', 'audio_url', 'ogg', 'audio/ogg'],
+            ['audio', 'audio_url', 'wav', 'audio/wav'],
         ] as [$type, $field, $extension, $mime]) {
             $key = "case-media/{$case->id}/".str_repeat('1', 64).'.'.$extension;
-            Storage::disk('local')->put($key, 'fixture');
+            $contents = $type === 'image'
+                ? base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
+                : 'RIFF'.pack('V', 38).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vv', 2, 0);
+            Storage::disk('local')->put($key, $contents);
             $evidence = $case->evidences()->create(['title' => 'Fixture', 'evidence_type' => $type, $field => "/api/{$key}"]);
             $url = "/api/{$key}?room={$room->id}";
             $this->actingAs($host)->getJson($url)->assertNotFound();

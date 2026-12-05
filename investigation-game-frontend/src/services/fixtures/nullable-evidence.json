@@ -2,16 +2,35 @@
   "paper": {
     "template": {
       "id": "background_check",
-      "version": 3,
+      "version": 4,
       "values": {
         "subject": "Fixture Subject",
         "birth_date": null,
-        "arrests": [{ "description": "Fixture entry", "date": null }]
+        "arrests": [
+          {
+            "description": "Fixture entry",
+            "date": null
+          }
+        ],
+        "signature_asset": null,
+        "fingerprint_asset": null
       }
     }
   },
-  "testimony": {
-    "interviewer": null,
-    "transcript": [{ "type": null, "speaker": "Witness", "text": "Fixture transcript" }]
+  "statement": {
+    "template": {
+      "id": "statement",
+      "version": 1,
+      "values": {
+        "interviewer": null,
+        "transcript": [
+          {
+            "type": null,
+            "speaker": "Witness",
+            "text": "Fixture transcript"
+          }
+        ]
+      }
+    }
   }
 }

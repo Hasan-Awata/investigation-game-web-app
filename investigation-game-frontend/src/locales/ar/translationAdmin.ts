@@ -95,7 +95,6 @@ export const translations = {
       masterCategoryLabel: "فئة الدليل الرئيسية",
       docOption: "مستند مكتوب",
       forensicOption: "تقرير جنائي",
-      testimonyOption: "شهادة شاهد",
       audioOption: "تسجيل صوتي",
       imageOption: "دليل فوتوغرافي",
       evidenceTitleLabel: "عنوان الدليل",
@@ -208,15 +207,6 @@ export const translations = {
       editBtn: "تعديل", 
       deleteBtn: "حذف",
       exportBtn: "تصدير"
-    },
-    evidenceMetadata: {
-      sectionTitle: "[ حقن البيانات الوصفية المنظمة ]",
-      officialTranscriptLabel: "النص الرسمي",
-      agencyLabel: "الجهة / القسم",
-      titleLabel: "عنوان المحضر",
-      subjectLabel: "الموضوع",
-      interviewerLabel: "المحقق",
-      dateLabel: "تاريخ المقابلة",
     },
     levelBuilderGuard: {
       missingContextTitle: "[ سياق مفقود: المستوى المستهدف مطلوب ]",

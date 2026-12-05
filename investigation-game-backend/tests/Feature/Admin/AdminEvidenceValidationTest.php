@@ -32,7 +32,7 @@ class AdminEvidenceValidationTest extends TestCase
         $this->evidence = Evidence::create([
             'case_id' => $this->case->id,
             'title' => 'Interview notes',
-            'evidence_type' => 'testimony',
+            'evidence_type' => 'image',
             'metadata' => ['transcript' => 'Original transcript'],
             'is_initial' => true,
             'is_vital_for_conviction' => false,
@@ -77,7 +77,7 @@ class AdminEvidenceValidationTest extends TestCase
             ...$this->updatePayload(),
             'evidence_type' => 'document',
             'metadata' => json_encode(['template' => [
-                'id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'Case subject'],
+                'id' => 'background_check', 'version' => 4, 'values' => ['subject' => 'Case subject'],
             ]]),
             'image' => UploadedFile::fake()->createWithContent('screen.png', base64_decode(
                 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
@@ -86,11 +86,11 @@ class AdminEvidenceValidationTest extends TestCase
 
         $response->assertUnprocessable()->assertInvalid(['image']);
         $this->assertSame(
-            'Direct image uploads are only supported for image and testimony evidence types.',
+            'Direct image uploads are only supported for image evidence.',
             $response->json('errors.image.0'),
         );
         $this->assertSame([$response->json('errors.image.0')], $response->json('errors.image'));
-        $this->assertSame('testimony', $this->evidence->fresh()->evidence_type->value);
+        $this->assertSame('image', $this->evidence->fresh()->evidence_type->value);
         $this->assertSame('Interview notes', $this->evidence->fresh()->title);
         $this->assertSame(['transcript' => 'Original transcript'], $this->evidence->fresh()->metadata);
     }
@@ -117,12 +117,12 @@ class AdminEvidenceValidationTest extends TestCase
 
     public function test_template_save_snapshots_values_and_rejects_legacy_overwrites(): void
     {
-        $template = ['id' => 'background_check', 'version' => 3, 'values' => ['subject' => 'ناصر حداد', 'arrests' => [['description' => 'File 41-S']]]];
-        $payload = [...$this->updatePayload(), 'evidence_type' => 'forensic', 'metadata' => ['template' => $template]];
+        $template = ['id' => 'background_check', 'version' => 4, 'values' => ['subject' => 'ناصر حداد', 'arrests' => [['description' => 'File 41-S']], 'signature_asset' => 'signature_03', 'fingerprint_asset' => 'default']];
+        $payload = [...$this->updatePayload(), 'evidence_type' => 'document', 'metadata' => ['template' => $template]];
 
         $id = $this->postJson('/api/admin/evidences', $payload)->assertCreated()->json('evidence.id');
         $this->assertSame($template, Evidence::findOrFail($id)->metadata['template']);
-        $this->putJson("/api/admin/evidences/{$id}", [...$this->updatePayload(), 'evidence_type' => 'forensic'])->assertOk();
+        $this->putJson("/api/admin/evidences/{$id}", [...$this->updatePayload(), 'evidence_type' => 'document'])->assertOk();
         $this->assertSame($template, Evidence::findOrFail($id)->metadata['template']);
 
         $legacy = ['doc' => ['blocks' => [['type' => 'prose', 'props' => ['html' => 'Old report']]]]];
@@ -134,7 +134,7 @@ class AdminEvidenceValidationTest extends TestCase
     public function test_template_validation_reports_nested_fields_and_unmanaged_images(): void
     {
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];
-        $template = ['id' => 'background_check', 'version' => 3, 'values' => ['birth_date' => '2025-02-29', 'arrests' => [['extra' => 'X']]]];
+        $template = ['id' => 'background_check', 'version' => 4, 'values' => ['birth_date' => '2025-02-29', 'arrests' => [['extra' => 'X']]]];
         $this->postJson('/api/admin/evidences', [...$payload, 'metadata' => ['template' => $template]])
             ->assertUnprocessable()->assertJsonValidationErrors([
                 'metadata.template.values.subject', 'metadata.template.values.birth_date',
@@ -153,11 +153,11 @@ class AdminEvidenceValidationTest extends TestCase
     public function test_evidence_log_saves_exhibit_details_and_requires_managed_photos(): void
     {
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];
-        $template = ['id' => 'evidence_log', 'version' => 1, 'values' => [
+        $template = ['id' => 'evidence_log', 'version' => 2, 'values' => [
             'case_number' => 'CASE-42',
-            'exhibit_2_description' => 'Brass key',
-            'exhibit_2_custody' => 'A. West',
+            'exhibits' => array_fill(0, 9, ['description' => 'Brass key', 'custody' => 'A. West']),
             'registration_signature' => 'signature_07',
+            'authorization_signature' => 'signature_03',
             'registration_date' => '2026-11-27',
         ]];
 
@@ -166,16 +166,35 @@ class AdminEvidenceValidationTest extends TestCase
         $this->assertSame($template, Evidence::findOrFail($id)->metadata['template']);
 
         $withUnmanagedPhoto = $template;
-        $withUnmanagedPhoto['values']['exhibit_2_photo'] = 'https://example.test/unmanaged.png';
+        $withUnmanagedPhoto['values']['exhibits'][1]['photo'] = 'https://example.test/unmanaged.png';
         $this->putJson("/api/admin/evidences/{$id}", [...$payload, 'metadata' => ['template' => $withUnmanagedPhoto]])
-            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibit_2_photo');
+            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibits.1.photo');
         $this->assertSame($template, Evidence::findOrFail($id)->metadata['template']);
+    }
+
+    public function test_exhibit_upload_must_match_an_existing_row_and_locked_text_cannot_be_saved(): void
+    {
+        $template = ['id' => 'evidence_log', 'version' => 2, 'values' => ['exhibits' => [['description' => 'Brass key']]]];
+        $payload = [...$this->updatePayload(), 'evidence_type' => 'document', 'metadata' => ['template' => $template]];
+        $this->post('/api/admin/evidences', [
+            ...$payload, 'template_images' => ['exhibits' => [1 => ['photo' => UploadedFile::fake()->createWithContent('photo.png', base64_decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+            ))]]],
+        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('template_images.exhibits.1.photo');
+
+        $payload['metadata']['template']['values']['classification'] = 'Override';
+        $this->postJson('/api/admin/evidences', $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.classification');
+
+        $payload['metadata']['template']['values'] = ['exhibits' => [['description' => '  ']]];
+        $this->postJson('/api/admin/evidences', $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibits');
     }
 
     public function test_phone_records_save_as_document_and_validate_the_call_log(): void
     {
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];
-        $template = ['id' => 'phone_records', 'version' => 1, 'values' => [
+        $template = ['id' => 'phone_records', 'version' => 2, 'values' => [
             'case_number' => 'CR-2026-0417',
             'calls' => [['date_time' => '2026-10-01 03:07', 'originating' => '+1 202-555-0102', 'destination' => '+1 202-555-0101', 'duration' => '00:00:12', 'type' => 'CALL']],
             'signature_asset' => 'signature_07',
@@ -194,20 +213,19 @@ class AdminEvidenceValidationTest extends TestCase
 
         $metadata['template']['values']['calls'] = array_fill(0, 15, ['date_time' => '2026-10-01 03:07']);
         $this->postJson('/api/admin/evidences', [...$payload, 'metadata' => $metadata])
-            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.calls');
+            ->assertCreated()->assertJsonCount(15, 'evidence.metadata.template.values.calls');
     }
 
     public function test_financial_records_save_as_document_and_validate_transactions(): void
     {
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];
-        $template = ['id' => 'financial_records', 'version' => 1, 'values' => [
+        $template = ['id' => 'financial_records', 'version' => 2, 'values' => [
             'target' => 'Meridian Holdings',
             'depository_institution' => 'Harbor Bank',
             'account_opening_date' => '2022-03-14',
             'approved_by' => 'ليلى منصور',
             'prepared_signature' => 'signature_07',
             'approved_signature' => 'signature_12',
-            'stamp_asset' => 'filed',
             'transactions' => [['date' => '2026-08-03', 'amount' => 'USD 1,920.00', 'status' => 'Unverified']],
         ]];
         $metadata = ['template' => $template];
@@ -232,14 +250,14 @@ class AdminEvidenceValidationTest extends TestCase
 
         $metadata['template']['values']['transactions'] = array_fill(0, 15, ['date' => '2026-08-03']);
         $this->postJson('/api/admin/evidences', [...$payload, 'metadata' => $metadata])
-            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.transactions');
+            ->assertCreated()->assertJsonCount(15, 'evidence.metadata.template.values.transactions');
     }
 
     public function test_background_check_saves_expanded_fields_and_validates_portrait_media(): void
     {
         $template = [
             'id' => 'background_check',
-            'version' => 3,
+            'version' => 4,
             'values' => [
                 'subject' => 'ناصر حداد',
                 'aliases' => 'أبو نائل',
@@ -252,6 +270,8 @@ class AdminEvidenceValidationTest extends TestCase
                     'disposition' => 'Released',
                 ]],
                 'transfer_number' => 'T-791',
+                'signature_asset' => 'signature_03',
+                'fingerprint_asset' => 'default',
             ],
         ];
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];
@@ -267,11 +287,10 @@ class AdminEvidenceValidationTest extends TestCase
 
     public function test_background_check_saves_shared_assets_and_rejects_invalid_choices_and_uploads(): void
     {
-        $template = ['id' => 'background_check', 'version' => 3, 'values' => [
+        $template = ['id' => 'background_check', 'version' => 4, 'values' => [
             'subject' => 'Case subject',
             'signature_asset' => 'signature_07',
             'fingerprint_asset' => 'default',
-            'stamp_asset' => 'filed',
         ]];
         $payload = [...$this->updatePayload(), 'evidence_type' => 'document'];
         $metadata = ['template' => $template];
@@ -316,7 +335,7 @@ class AdminEvidenceValidationTest extends TestCase
         $this->putJson("/api/admin/evidences/{$paper->id}", [
             ...$this->updatePayload(), 'metadata' => ['transcript' => 'Reviewed text'],
         ])->assertOk();
-        $this->assertSame('testimony', $paper->fresh()->evidence_type->value);
+        $this->assertSame('image', $paper->fresh()->evidence_type->value);
         $this->assertSame(['transcript' => 'Reviewed text'], $paper->fresh()->metadata);
     }
 
@@ -325,7 +344,7 @@ class AdminEvidenceValidationTest extends TestCase
         return [
             'case_id' => $this->case->id,
             'title' => 'Interview notes updated',
-            'evidence_type' => 'testimony',
+            'evidence_type' => 'image',
             'is_initial' => true,
             'is_vital_for_conviction' => false,
         ];

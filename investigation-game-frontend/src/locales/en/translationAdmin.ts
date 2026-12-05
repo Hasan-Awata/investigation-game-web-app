@@ -95,7 +95,6 @@ export const translations = {
       masterCategoryLabel: "Master Evidence Category",
       docOption: "Written Document",
       forensicOption: "Forensic Report",
-      testimonyOption: "Witness Testimony",
       audioOption: "Audio Recording",
       imageOption: "Photographic Evidence",
       evidenceTitleLabel: "Evidence Title",
@@ -208,15 +207,6 @@ export const translations = {
       editBtn: "Edit", 
       deleteBtn: "Delete",
       exportBtn: "Export"
-    },
-    evidenceMetadata: {
-      sectionTitle: "[ Structured Metadata Injection ]",
-      officialTranscriptLabel: "Official Transcript",
-      agencyLabel: "Agency / Department",
-      titleLabel: "Transcript Title",
-      subjectLabel: "Subject",
-      interviewerLabel: "Interviewer",
-      dateLabel: "Interview Date",
     },
     levelBuilderGuard: {
       missingContextTitle: "[ MISSING CONTEXT: TARGET LEVEL REQUIRED ]",

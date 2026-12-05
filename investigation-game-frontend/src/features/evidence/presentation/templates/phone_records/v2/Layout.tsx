@@ -15,20 +15,12 @@ const copy = {
   ar: { agency: 'وزارة الاتصالات', handling: 'سري . للاستخدام الرسمي فقط', release: 'أدلة رُفعت عنها السرية', empty: 'لا توجد سجلات.' },
 };
 
-function legacyDuration(seconds: string) {
-  if (!/^\d{1,8}$/.test(seconds)) return seconds;
-  const total = Number(seconds);
-  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
-    .map(part => String(part).padStart(2, '0')).join(':');
-}
-
 export default function Layout(layout: LayoutProps) {
   const { values, locale } = layout;
   const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
   const label = (key: string) => labels.get(key)?.[locale];
   const calls = Array.isArray(values.calls) ? values.calls : [];
 
-  const mainLine = value('main_line');
   const signature = documentAsset('signature', value('signature_asset'));
   const stamp = documentStamp('verified_evidence', locale);
 
@@ -58,19 +50,11 @@ export default function Layout(layout: LayoutProps) {
           <th scope="col" key={column.key}>{column.label[locale]}</th>
         ))}</tr></thead>
         <tbody>
-          {calls.slice(start, end).map((call, index) => {
-            // Older v1 records store the remote party, direction and raw seconds.
-            const row: Record<string, string> = call.time && !call.date_time ? {
-              date_time: [value('date'), call.time].filter(Boolean).join(' '),
-              originating: call.direction === 'in' ? call.number : call.direction === 'out' ? mainLine : '',
-              destination: call.direction === 'out' ? call.number : call.direction === 'in' ? mainLine : '',
-              duration: legacyDuration(call.seconds ?? ''),
-              type: 'CALL',
-            } : call;
-            return <tr key={index}>{columns.map(column => (
-              <td key={column.key}><bdi>{row[column.key] || '—'}</bdi></td>
-            ))}</tr>;
-          })}
+          {calls.slice(start, end).map((call, index) => (
+            <tr key={index}>{columns.map(column => (
+              <td key={column.key}><bdi>{call[column.key] || '—'}</bdi></td>
+            ))}</tr>
+          ))}
           {!calls.length && <tr><td className={styles.empty} colSpan={columns.length}>{copy[locale].empty}</td></tr>}
         </tbody>
       </table>

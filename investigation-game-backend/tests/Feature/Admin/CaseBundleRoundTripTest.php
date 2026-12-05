@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\GameCase;
+use App\Services\Case\CaseExportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
@@ -15,6 +16,52 @@ class CaseBundleRoundTripTest extends TestCase
     use RefreshDatabase;
 
     private const FIXTURES = __DIR__.'/../../Fixtures/case-bundles';
+
+    public function test_each_document_template_can_be_created_edited_exported_and_reimported(): void
+    {
+        $this->actingAsAdmin();
+        $case = GameCase::create(['title' => 'All document templates', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $examples = [
+            'evidence_log' => [2, ['exhibits' => [['description' => 'Brass key']]]],
+            'background_check' => [4, ['subject' => 'Witness']],
+            'financial_records' => [2, ['transactions' => [['date' => '2026-11-18']]]],
+            'phone_records' => [2, ['calls' => [['date_time' => '2026-11-18 20:10']]]],
+            'statement' => [1, ['transcript' => [['speaker' => 'Witness', 'text' => 'Plain text']]]],
+        ];
+
+        foreach ($examples as $id => [$version, $values]) {
+            $payload = [
+                'case_id' => $case->id, 'evidence_type' => 'document', 'title' => $id,
+                'is_initial' => true, 'is_vital_for_conviction' => false,
+                'metadata' => ['template' => compact('id', 'version', 'values')],
+            ];
+            $record = $this->postJson('/api/admin/evidences', $payload)->assertCreated()->json('evidence');
+            $payload['metadata'] = $record['metadata'];
+            $reference = $id === 'background_check' ? 'reference' : 'case_number';
+            $payload['metadata']['template']['values'][$reference] = 'Release 17';
+            if ($id === 'background_check') {
+                $this->assertSame('signature_03', $record['metadata']['template']['values']['signature_asset']);
+                $this->assertSame('default', $record['metadata']['template']['values']['fingerprint_asset']);
+            }
+            if ($id === 'phone_records') {
+                $this->assertArrayNotHasKey('signature_asset', $record['metadata']['template']['values']);
+            }
+            $this->putJson("/api/admin/evidences/{$record['id']}", $payload)->assertOk()
+                ->assertJsonPath("evidence.metadata.template.values.{$reference}", 'Release 17');
+        }
+
+        $archive = app(CaseExportService::class)->export($case);
+        try {
+            $case->update(['title' => 'Source case']);
+            $copy = GameCase::findOrFail($this->importBundle($archive)->assertCreated()->json('case_id'));
+            $this->assertSame(
+                $case->evidences()->orderBy('id')->pluck('metadata')->all(),
+                $copy->evidences()->orderBy('id')->pluck('metadata')->all(),
+            );
+        } finally {
+            unlink($archive);
+        }
+    }
 
     public function test_expired_admin_grant_cannot_import_or_export_character_bundles(): void
     {
@@ -298,13 +345,13 @@ class CaseBundleRoundTripTest extends TestCase
                 'charge' => $c->charge?->value,
                 'status' => $c->default_status?->value,
             ])->values()->all(),
-            'zones' => $case->zones->sortBy('order_index')->map(function ($zone) use ($evidenceRef, $characterRef, $levelRef, $choiceRef, $normalizeMediaPath) {
+            'zones' => $case->zones->sortBy('order_index')->map(function ($zone) use ($evidenceRef, $characterRef, $levelRef, $normalizeMediaPath) {
                 return [
                     'title' => $zone->title,
                     'order' => (int) $zone->order_index,
                     'coord_x' => $zone->coord_x !== null ? (float) $zone->coord_x : null,
                     'coord_y' => $zone->coord_y !== null ? (float) $zone->coord_y : null,
-                    'levels' => $zone->levels->sortBy('order_index')->map(function ($level) use ($evidenceRef, $characterRef, $levelRef, $choiceRef, $normalizeMediaPath) {
+                    'levels' => $zone->levels->sortBy('order_index')->map(function ($level) use ($evidenceRef, $characterRef, $levelRef, $normalizeMediaPath) {
                         $questions = $level->questions->values();
                         $indexByQuestionId = array_flip($questions->pluck('id')->all());
 
@@ -315,13 +362,13 @@ class CaseBundleRoundTripTest extends TestCase
                             'is_initial' => (bool) $level->is_initial,
                             'presentation_type' => $level->presentation_type->value,
                             'img' => $normalizeMediaPath($level->getRawOriginal('img_url')),
-                            'nodes' => $questions->map(function ($question) use ($indexByQuestionId, $evidenceRef, $characterRef, $levelRef, $choiceRef, $normalizeMediaPath) {
+                            'nodes' => $questions->map(function ($question) use ($indexByQuestionId, $evidenceRef, $characterRef, $levelRef, $normalizeMediaPath) {
                                 return [
                                     'order_index' => (int) $question->order_index,
                                     'text' => $question->text,
                                     'img' => $normalizeMediaPath($question->getRawOriginal('img_url')),
                                     'audio' => $normalizeMediaPath($question->getRawOriginal('audio_url')),
-                                    'choices' => $question->choices->map(function ($choice) use ($indexByQuestionId, $evidenceRef, $characterRef, $levelRef, $choiceRef) {
+                                    'choices' => $question->choices->map(function ($choice) use ($indexByQuestionId, $evidenceRef, $characterRef, $levelRef) {
                                         $outcomes = $choice->outcomes ?? [];
                                         $requirements = $choice->requirements ?? [];
 

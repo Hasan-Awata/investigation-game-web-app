@@ -100,9 +100,9 @@ export default function Layout(layout: LayoutProps) {
   const recordId = value('record_id');
   const recordCharacters = Array.from(recordId);
   const useRecordBoxes = /^[A-Za-z0-9٠-٩۰-۹-]{0,12}$/u.test(recordId);
-  const fingerprint = documentAsset('fingerprint', value('fingerprint_asset') || 'default');
+  const fingerprint = documentAsset('fingerprint', value('fingerprint_asset'));
   const signature = documentAsset('signature', value('signature_asset'));
-  const stamp = documentStamp(value('stamp_asset'), locale);
+  const stamp = documentStamp('reviewed', locale);
   const renderNotes = (note?: string) => note
     ? <p className={styles.note} dir="auto">{note}</p>
     : <p className={styles.empty}>{tr('No notes recorded.', 'لا توجد ملاحظات مسجلة.')}</p>;

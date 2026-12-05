@@ -30,7 +30,7 @@ const evidence = (id: number, asset: string): MediaEvidence => ({
 });
 const exhibit = (id: number, asset: string): DocEvidence => ({
   id, case_id: 1, title: 'Log', evidence_type: 'document', is_initial: false,
-  metadata: { template: { id: 'evidence_log', version: 1, values: { exhibit_1_photo: source(asset) } } },
+  metadata: { template: { id: 'evidence_log', version: 2, values: { exhibits: [{ photo: source(asset) }] } } },
 });
 const portrait = (id: number, asset: string): Character => ({
   id, case_id: 1, zone_id: 1, name: 'Witness', statement: '', is_unlocked: true,

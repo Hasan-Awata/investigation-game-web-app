@@ -108,10 +108,10 @@ class MediaOwnershipTest extends TestCase
             $this->postJson('/api/admin/evidences', [
                 'case_id' => $case->id, 'title' => 'Exhibit', 'evidence_type' => 'document',
                 'is_initial' => false, 'is_vital_for_conviction' => false,
-                'metadata' => ['template' => ['id' => 'evidence_log', 'version' => 1, 'values' => [
-                    'exhibit_1_description' => 'Brass key', 'exhibit_1_photo' => $url,
+                'metadata' => ['template' => ['id' => 'evidence_log', 'version' => 2, 'values' => [
+                    'exhibits' => [['description' => 'Brass key', 'photo' => $url]],
                 ]]],
-            ])->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibit_1_photo');
+            ])->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibits.0.photo');
             $this->assertDatabaseCount('evidences', 0);
             Http::assertNothingSent();
             app(MediaService::class)->delete($url);
@@ -158,12 +158,14 @@ class MediaOwnershipTest extends TestCase
     {
         $url = '/assets/signatures/signature-18.svg';
         $canonical = '/assets/documents/signatures/signature_19.svg';
+        $public = storage_path('framework/testing/disks/document-library');
+        $this->app->usePublicPath($public);
         $path = public_path($canonical);
         File::ensureDirectoryExists(dirname($path));
         file_put_contents($path, '<svg/>');
-        $this->get($url)->assertStatus(301)->assertRedirect($canonical);
+        $this->get($url)->assertNotFound();
         $this->get('/assets/signatures/signature-19.svg')->assertNotFound();
-        $this->assertSame(realpath($path), app(CaseBundleMediaResolver::class)->archiveLocal($url, 1));
+        $this->assertNull(app(CaseBundleMediaResolver::class)->archiveLocal($url, 1));
         $this->assertSame(realpath($path), app(CaseBundleMediaResolver::class)->archiveLocal($canonical, 1));
         app(MediaService::class)->delete($url);
         app(MediaService::class)->delete($canonical);
@@ -195,20 +197,20 @@ class MediaOwnershipTest extends TestCase
         Storage::disk('local')->put($key, $bytes);
         $url = '/api/'.$key;
         $data = ['case_id' => $case->id, 'title' => 'Attachment', 'is_initial' => false, 'is_vital_for_conviction' => false];
-        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 1, 'values' => [
-            'exhibit_1_description' => 'Brass key', 'exhibit_1_photo' => $url,
+        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 2, 'values' => [
+            'exhibits' => [['description' => 'Brass key', 'photo' => $url]],
         ]]];
 
         $this->postJson('/api/admin/evidences', $data + ['evidence_type' => 'image', 'img_url' => $url])
             ->assertUnprocessable()->assertJsonValidationErrors('img_url');
         $this->postJson('/api/admin/evidences', $data + ['evidence_type' => 'document', 'metadata' => $metadata])
-            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibit_1_photo');
+            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibits.0.photo');
         $this->assertDatabaseCount('evidences', 0);
 
         $case->update(['img_url' => $url]);
         $case->evidences()->create($data + ['evidence_type' => 'document', 'metadata' => $metadata]);
         $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()
-            ->assertJsonValidationErrors(['case.cover', 'evidences.0.metadata.template.values.exhibit_1_photo']);
+            ->assertJsonValidationErrors(['case.cover', 'evidences.0.metadata.template.values.exhibits.0.photo']);
         Storage::disk('local')->assertExists($key);
     }
 
@@ -235,7 +237,7 @@ class MediaOwnershipTest extends TestCase
         $disk->assertExists($key);
 
         $retained->update(['img_url' => null, 'evidence_type' => 'document', 'metadata' => ['template' => [
-            'id' => 'background_check', 'version' => 3,
+            'id' => 'background_check', 'version' => 4,
             'values' => ['subject' => 'Case subject', 'portrait' => 'https://game.test'.$url],
         ]]]);
         $this->deleteJson("/api/admin/evidences/{$evidence->id}")->assertOk();

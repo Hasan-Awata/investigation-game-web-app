@@ -115,9 +115,6 @@ class MediaService
 
     private function shippedPath(string $path): ?string
     {
-        if (str_starts_with($path, '/assets/signatures/')) {
-            $path = SharedDocumentAssets::legacySignaturePath(substr($path, strlen('/assets/signatures/'))) ?? '';
-        }
         if (! str_starts_with($path, SharedDocumentAssets::SIGNATURES)
             || ! preg_match('/^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\.(?:svg|png)$/iD', substr($path, strlen(SharedDocumentAssets::SIGNATURES)))) {
             return null;

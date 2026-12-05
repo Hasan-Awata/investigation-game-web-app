@@ -18,7 +18,6 @@ vi.mock('./DocViewer/UniversalDocViewer', () => ({
     return <div data-testid="paper" data-page-index={index}>{String(isFullscreen)}</div>;
   },
 }));
-vi.mock('./Viewers/TestimonyViewer', () => ({ default: () => <div>testimony viewer</div> }));
 vi.mock('./Viewers/MediaViewer', () => ({ default: () => <audio controls data-testid="media" /> }));
 const evidence = { id: 1, title: 'Case report', evidence_type: 'document' } as Evidence;
 afterEach(() => {
@@ -122,11 +121,10 @@ describe('Evidence modal', () => {
     act(() => vi.advanceTimersByTime(160));
     expect(onClose).toHaveBeenCalledOnce();
   });
-  it.each(['document', 'forensic', 'testimony', 'image'])('renders %s evidence', type => {
+  it.each(['document', 'forensic', 'image'])('renders %s evidence', type => {
     render(<EvidenceModal evidence={{ ...evidence, evidence_type: type } as Evidence} onClose={vi.fn()} />);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     if (type === 'document' || type === 'forensic') expect(screen.getByTestId('paper')).toBeInTheDocument();
-    else if (type === 'testimony') expect(screen.getByText('testimony viewer')).toBeInTheDocument();
     else expect(screen.getByTestId('media')).toBeInTheDocument();
   });
 
