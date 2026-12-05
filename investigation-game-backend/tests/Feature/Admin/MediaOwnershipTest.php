@@ -79,7 +79,14 @@ class MediaOwnershipTest extends TestCase
         } else {
             $disk->makeDirectory($directory);
             $link = $disk->path($key);
-            if (! @symlink($target, $link)) {
+            if (windows_os()) {
+                // mklink can use Developer Mode's unprivileged symlink support.
+                exec('mklink '.escapeshellarg($link).' '.escapeshellarg($target).' 2>&1', $output, $exitCode);
+                $created = $exitCode === 0;
+            } else {
+                $created = @symlink($target, $link);
+            }
+            if (! $created) {
                 $this->markTestSkipped('Creating file symlinks requires OS permission.');
             }
         }
