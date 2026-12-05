@@ -98,11 +98,10 @@ class CaseBundleMediaResolver
     }
 
     /**
-     * Absolute path for a locally-stored `/assets/...` URL, or null when the
-     * file is missing.
+     * Resolve media owned by the case or a shipped signature for export.
      */
-    public function archiveLocal(?string $url): ?string
+    public function archiveLocal(?string $url, int $caseId): ?string
     {
-        return $this->mediaService->localPath($url, allowShipped: true);
+        return $this->mediaService->localPath($url, allowShipped: true, caseId: $caseId);
     }
 }

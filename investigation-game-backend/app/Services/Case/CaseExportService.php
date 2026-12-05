@@ -128,8 +128,8 @@ class CaseExportService
             'case' => [
                 'title' => $case->title,
                 'story' => $case->story,
-                'map' => $this->addMedia($archive, $case->getRawOriginal('map_url'), 'media/map', 'case.map'),
-                'cover' => $this->addMedia($archive, $case->getRawOriginal('img_url'), 'media/cover', 'case.cover'),
+                'map' => $this->addMedia($archive, $case->id, $case->getRawOriginal('map_url'), 'media/map', 'case.map'),
+                'cover' => $this->addMedia($archive, $case->id, $case->getRawOriginal('img_url'), 'media/cover', 'case.cover'),
                 'XP_on_solve' => (int) $case->XP_on_solve,
                 'rating_stars' => (float) $case->rating_stars,
                 'age_rating' => $case->age_rating,
@@ -149,7 +149,7 @@ class CaseExportService
             $metadata = $evidence->metadata;
             $imageIndex = 0;
             foreach (MetadataImageReferences::paths($metadata) as $path => $url) {
-                Arr::set($metadata, $path, $this->addMedia($archive, $url, "media/evidences/{$ref}.metadata.".$imageIndex++, "evidences.{$index}.metadata.{$path}"));
+                Arr::set($metadata, $path, $this->addMedia($archive, $case->id, $url, "media/evidences/{$ref}.metadata.".$imageIndex++, "evidences.{$index}.metadata.{$path}"));
             }
 
             $manifest['evidences'][] = [
@@ -160,8 +160,8 @@ class CaseExportService
                 'metadata' => $metadata,
                 'is_initial' => (bool) $evidence->is_initial,
                 'is_vital_for_conviction' => (bool) $evidence->is_vital_for_conviction,
-                'img' => $this->addMedia($archive, $evidence->getRawOriginal('img_url'), "media/evidences/{$ref}.img", "evidences.{$index}.img"),
-                'audio' => $this->addMedia($archive, $evidence->getRawOriginal('audio_url'), "media/evidences/{$ref}.audio", "evidences.{$index}.audio"),
+                'img' => $this->addMedia($archive, $case->id, $evidence->getRawOriginal('img_url'), "media/evidences/{$ref}.img", "evidences.{$index}.img"),
+                'audio' => $this->addMedia($archive, $case->id, $evidence->getRawOriginal('audio_url'), "media/evidences/{$ref}.audio", "evidences.{$index}.audio"),
             ];
         }
 
@@ -177,7 +177,7 @@ class CaseExportService
                 'is_guilty' => (bool) $character->is_guilty,
                 'charge' => $character->charge?->value,
                 'default_status' => $character->default_status?->value,
-                'img' => $this->addMedia($archive, $character->getRawOriginal('img_url'), "media/characters/{$ref}", "characters.{$index}.img"),
+                'img' => $this->addMedia($archive, $case->id, $character->getRawOriginal('img_url'), "media/characters/{$ref}", "characters.{$index}.img"),
             ];
         }
 
@@ -193,7 +193,7 @@ class CaseExportService
             ];
 
             foreach ($zone->levels as $levelIndex => $level) {
-                $zoneManifest['levels'][] = $this->buildLevel($archive, $level, "zones.{$zoneIndex}.levels.{$levelIndex}");
+                $zoneManifest['levels'][] = $this->buildLevel($archive, $case->id, $level, "zones.{$zoneIndex}.levels.{$levelIndex}");
             }
 
             $manifest['zones'][] = $zoneManifest;
@@ -228,7 +228,7 @@ class CaseExportService
         }
     }
 
-    private function buildLevel(ZipArchive $archive, Level $level, string $field): array
+    private function buildLevel(ZipArchive $archive, int $caseId, Level $level, string $field): array
     {
         $levelRef = $this->levelRef($level->id);
 
@@ -245,7 +245,7 @@ class CaseExportService
             $nodes[] = [
                 'order_index' => (int) $question->order_index,
                 'text' => $question->text,
-                'img' => $this->addMedia($archive, $question->getRawOriginal('img_url'), "media/nodes/{$levelRef}_{$index}.img", "{$field}.nodes.{$index}.img"),
+                'img' => $this->addMedia($archive, $caseId, $question->getRawOriginal('img_url'), "media/nodes/{$levelRef}_{$index}.img", "{$field}.nodes.{$index}.img"),
                 'choices' => $question->choices->map(fn (Choice $choice) => $this->buildChoice($choice, $questionIndex))->values()->all(),
             ];
         }
@@ -257,7 +257,7 @@ class CaseExportService
             'order_index' => (int) $level->order_index,
             'is_initial' => (bool) $level->is_initial,
             'presentation_type' => $level->presentation_type->value,
-            'img' => $this->addMedia($archive, $level->getRawOriginal('img_url'), "media/levels/{$levelRef}", "{$field}.img"),
+            'img' => $this->addMedia($archive, $caseId, $level->getRawOriginal('img_url'), "media/levels/{$levelRef}", "{$field}.img"),
             'nodes' => $nodes,
         ];
     }
@@ -311,7 +311,7 @@ class CaseExportService
      * Add a media asset to the archive and return its manifest-relative path,
      * or null when there is nothing to archive or a field error was recorded.
      */
-    private function addMedia(ZipArchive $archive, ?string $rawUrl, string $baseEntry, string $field): ?string
+    private function addMedia(ZipArchive $archive, int $caseId, ?string $rawUrl, string $baseEntry, string $field): ?string
     {
         if (! $rawUrl) {
             return null;
@@ -327,7 +327,7 @@ class CaseExportService
             throw ValidationException::withMessages([$field => 'The case bundle exceeds the maximum expanded size.']);
         }
 
-        $absolutePath = $this->mediaResolver->archiveLocal($rawUrl);
+        $absolutePath = $this->mediaResolver->archiveLocal($rawUrl, $caseId);
         $fileBytes = $absolutePath !== null && is_file($absolutePath) && is_readable($absolutePath) ? filesize($absolutePath) : false;
         if ($fileBytes === false) {
             $this->mediaErrors[$field] = 'The referenced media file is missing or unreadable.';

@@ -5,18 +5,23 @@ namespace App\Services;
 use App\Support\MediaValidationRules;
 use App\Support\MetadataImageReferences;
 use App\Support\SharedDocumentAssets;
+use finfo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use League\Flysystem\FilesystemException;
 
 class MediaService
 {
     public function store(?UploadedFile $file, ?int $caseId, array &$createdMedia = []): ?string
     {
-        if (!$file) return null;
+        if (! $file) {
+            return null;
+        }
 
         return $this->storePrivate($file, $caseId, $createdMedia);
     }
@@ -43,7 +48,7 @@ class MediaService
         bool $isAudio = false,
         string $field = 'media'
     ): UploadedFile {
-        if (!is_file($absolutePath) || !is_readable($absolutePath)) {
+        if (! is_file($absolutePath) || ! is_readable($absolutePath)) {
             throw ValidationException::withMessages([
                 $field => ['The media file is missing or unreadable.'],
             ]);
@@ -64,11 +69,31 @@ class MediaService
         return $file;
     }
 
-    public function localPath(?string $url, bool $allowShipped = false): ?string
+    public function localPath(?string $url, bool $allowShipped = false, ?int $caseId = null): ?string
+    {
+        $path = self::localUrlPath($url);
+        if ($path === null) {
+            return null;
+        }
+
+        if (self::isPrivatePath($path, $caseId)) {
+            $disk = Storage::disk('local');
+            $root = realpath($disk->path(''));
+            $key = substr($path, strlen('/api/'));
+            $file = realpath($disk->path($key));
+            $expected = $root.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $key);
+
+            return $root !== false && $file === $expected && is_file($file) ? $file : null;
+        }
+
+        return $allowShipped ? $this->shippedPath($path) : null;
+    }
+
+    private static function localUrlPath(?string $url): ?string
     {
         $parts = $url ? parse_url($url) : false;
         if ($parts === false || isset($parts['user']) || isset($parts['pass'])
-            || isset($parts['scheme']) && (!isset($parts['host']) || !in_array(strtolower($parts['scheme']), ['http', 'https'], true))) {
+            || isset($parts['scheme']) && (! isset($parts['host']) || ! in_array(strtolower($parts['scheme']), ['http', 'https'], true))) {
             return null;
         }
 
@@ -81,35 +106,29 @@ class MediaService
             }
         }
 
-        $path = '/' . ltrim(rawurldecode($parts['path'] ?? ''), '/');
-        if (($reference = self::privateReference($path)) !== null) {
-            $disk = \Illuminate\Support\Facades\Storage::disk('local');
-            $root = realpath($disk->path('case-media'));
-            $caseRoot = realpath($disk->path(dirname(str_replace('/api/', '', $reference))));
-            $file = realpath($disk->path(str_replace('/api/', '', $reference)));
+        $path = '/'.ltrim(rawurldecode($parts['path'] ?? ''), '/');
 
-            return $root !== false && $caseRoot !== false && $file !== false && is_file($file)
-                && $caseRoot === $root.DIRECTORY_SEPARATOR.basename(dirname($reference))
-                && $file === $caseRoot.DIRECTORY_SEPARATOR.basename($reference) ? $file : null;
-        }
-        if (! $allowShipped || str_contains($path, '\\') || str_contains($path, "\0") || preg_match('#(^|/)\.{1,2}(/|$)#', $path)) {
-            return null;
-        }
+        return str_contains($path, '\\') || str_contains($path, "\0") || preg_match('#(^|/)\.{1,2}(/|$)#', $path)
+            ? null : $path;
+    }
+
+    private function shippedPath(string $path): ?string
+    {
         if (str_starts_with($path, '/assets/signatures/')) {
             $path = SharedDocumentAssets::legacySignaturePath(substr($path, strlen('/assets/signatures/'))) ?? '';
         }
-        if (!str_starts_with($path, SharedDocumentAssets::SIGNATURES)
-            || !preg_match('/^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\.(?:svg|png)$/iD', substr($path, strlen(SharedDocumentAssets::SIGNATURES)))) {
+        if (! str_starts_with($path, SharedDocumentAssets::SIGNATURES)
+            || ! preg_match('/^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\.(?:svg|png)$/iD', substr($path, strlen(SharedDocumentAssets::SIGNATURES)))) {
             return null;
         }
 
         $public = realpath(public_path());
-        $real = $public === false ? false : realpath($public . $path);
-        if ($real === false || !is_file($real)) {
+        $real = $public === false ? false : realpath($public.$path);
+        if ($real === false || ! is_file($real)) {
             return null;
         }
 
-        $prefix = str_replace('\\', '/', $public) . '/' . ltrim(SharedDocumentAssets::SIGNATURES, '/');
+        $prefix = str_replace('\\', '/', $public).'/'.ltrim(SharedDocumentAssets::SIGNATURES, '/');
         $candidate = str_replace('\\', '/', $real);
         if (PHP_OS_FAMILY === 'Windows') {
             $prefix = strtolower($prefix);
@@ -129,12 +148,28 @@ class MediaService
 
     public static function privateReference(?string $url, ?int $caseId = null): ?string
     {
-        $path = parse_url($url ?? '', PHP_URL_PATH);
-        if (!is_string($path) || !preg_match('#\A/api/case-media/([1-9][0-9]*)/[0-9a-f]{64}\.(?:jpeg|jpg|png|webp|mp3|wav|ogg)\z#', $path, $matches)) {
-            return null;
-        }
+        $path = self::localUrlPath($url);
 
-        return $caseId === null || $matches[1] === (string) $caseId ? $path : null;
+        return $path !== null && self::isPrivatePath($path, $caseId) ? $path : null;
+    }
+
+    private static function isPrivatePath(string $path, ?int $caseId): bool
+    {
+        return preg_match('#\A/api/case-media/([1-9][0-9]*)/[0-9a-f]{64}\.(?:jpeg|jpg|png|webp|mp3|wav|ogg)\z#', $path, $matches)
+            && ($caseId === null || $matches[1] === (string) $caseId);
+    }
+
+    public function detectMimeType(string $path): ?string
+    {
+        return match ((new finfo(FILEINFO_MIME_TYPE))->file($path)) {
+            'image/jpeg' => 'image/jpeg',
+            'image/png' => 'image/png',
+            'image/webp' => 'image/webp',
+            'audio/mpeg', 'audio/mp3' => 'audio/mpeg',
+            'audio/ogg', 'application/ogg' => 'audio/ogg',
+            'audio/wav', 'audio/x-wav', 'audio/vnd.wave' => 'audio/wav',
+            default => null,
+        };
     }
 
     private function storePrivate(UploadedFile $file, ?int $caseId, array &$createdMedia): string
@@ -143,20 +178,31 @@ class MediaService
             throw ValidationException::withMessages(['media' => 'A saved case is required for media storage.']);
         }
 
-        $extension = match ($file->getMimeType()) {
+        $extension = match ($this->detectMimeType($file->getPathname())) {
             'image/jpeg' => 'jpeg',
             'image/png' => 'png',
             'image/webp' => 'webp',
-            'audio/mpeg', 'audio/mp3' => 'mp3',
-            'audio/wav', 'audio/x-wav', 'audio/vnd.wave' => 'wav',
-            'audio/ogg', 'application/ogg' => 'ogg',
+            'audio/mpeg' => 'mp3',
+            'audio/wav' => 'wav',
+            'audio/ogg' => 'ogg',
             default => throw ValidationException::withMessages(['media' => 'Unsupported media type.']),
         };
         $hash = hash_file('sha256', $file->getRealPath());
         $key = "case-media/{$caseId}/{$hash}.{$extension}";
         $reference = "/api/{$key}";
-        $disk = \Illuminate\Support\Facades\Storage::disk('local');
-        if (! $disk->exists($key)) {
+        $disk = Storage::disk('local');
+        foreach (['case-media', "case-media/{$caseId}"] as $directory) {
+            $path = $disk->path($directory);
+            if (is_link($path) || (! is_dir($path) && ! $disk->makeDirectory($directory))
+                || realpath($path) !== realpath($disk->path('')).DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $directory)) {
+                throw ValidationException::withMessages(['media' => 'The media directory could not be opened.']);
+            }
+        }
+        $exists = $disk->exists($key);
+        if (is_link($disk->path($key)) || ($exists && $this->localPath($reference) === null)) {
+            throw ValidationException::withMessages(['media' => 'The media file could not be opened.']);
+        }
+        if (! $exists) {
             $stream = fopen($file->getRealPath(), 'rb');
             if ($stream === false) {
                 throw ValidationException::withMessages(['media' => 'The media file could not be opened.']);
@@ -166,7 +212,7 @@ class MediaService
                 if (! $disk->put($key, $stream, 'private')) {
                     throw ValidationException::withMessages(['media' => 'The media file could not be stored.']);
                 }
-            } catch (\League\Flysystem\FilesystemException) {
+            } catch (FilesystemException) {
                 throw ValidationException::withMessages(['media' => 'The media file could not be stored.']);
             } finally {
                 fclose($stream);
@@ -179,6 +225,7 @@ class MediaService
     private function mediaIdentity(string $url): ?string
     {
         $local = $this->localPath($url);
+
         return $local !== null && PHP_OS_FAMILY === 'Windows' ? strtolower($local) : $local;
     }
 
@@ -239,7 +286,7 @@ class MediaService
         }
 
         try {
-            if (File::exists($fullPath) && !File::delete($fullPath)) {
+            if (File::exists($fullPath) && ! File::delete($fullPath)) {
                 Log::warning('Failed to delete local media file.');
             }
         } catch (\Throwable $exception) {

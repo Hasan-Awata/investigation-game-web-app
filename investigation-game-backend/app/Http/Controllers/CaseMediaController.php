@@ -84,18 +84,11 @@ final class CaseMediaController extends Controller
 
     private function serve(MediaService $media, string $reference): BinaryFileResponse
     {
-        abort_unless(MediaService::privateReference($reference), 404);
+        abort_unless(MediaService::privateReference($reference) === $reference, 404);
         $path = $media->localPath($reference);
         abort_if($path === null, 404);
-        $mime = match (pathinfo($path, PATHINFO_EXTENSION)) {
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'webp' => 'image/webp',
-            'mp3' => 'audio/mpeg',
-            'ogg' => 'audio/ogg',
-            'wav' => 'audio/wav',
-            default => abort(404),
-        };
+        $mime = $media->detectMimeType($path);
+        abort_if($mime === null, 404);
 
         return response()->file($path, [
             'Content-Type' => $mime,

@@ -32,7 +32,7 @@ class MediaOwnershipTest extends TestCase
         file_put_contents(public_path('assets/marker.png'), 'outside');
         file_put_contents(public_path('assets/cases/test/Cover/owned.png'), 'owned');
 
-        $this->assertNull(app(CaseBundleMediaResolver::class)->archiveLocal($url));
+        $this->assertNull(app(CaseBundleMediaResolver::class)->archiveLocal($url, 1));
         app(MediaService::class)->delete($url);
 
         $this->assertFileExists(public_path('marker.png'));
@@ -59,25 +59,31 @@ class MediaOwnershipTest extends TestCase
         config(['app.url' => 'https://game.test']);
         Http::fake();
         $disk = Storage::disk('local');
-        $disk->makeDirectory('case-media/1');
+        $case = GameCase::create(['title' => 'Symlink escape', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $disk->makeDirectory("case-media/{$case->id}");
         file_put_contents(public_path('marker.png'), 'outside');
-        $key = 'case-media/1/'.str_repeat('a', 64).'.png';
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+        $key = "case-media/{$case->id}/".hash('sha256', $bytes).'.png';
         $link = $disk->path($key);
-        if (!@symlink(public_path('marker.png'), $link)) {
+        if (! @symlink(public_path('marker.png'), $link)) {
             $this->markTestSkipped('Creating symlinks requires OS permission.');
         }
 
         try {
             $url = '/api/'.$key;
             $this->assertTrue(is_link($link));
-            $this->assertNull(app(CaseBundleMediaResolver::class)->archiveLocal($url));
-            $case = GameCase::create([
-                'title' => 'Symlink escape', 'story' => 'Story', 'XP_on_solve' => 10,
-                'img_url' => 'https://game.test'.$url,
-            ]);
+            $this->assertNull(app(CaseBundleMediaResolver::class)->archiveLocal($url, $case->id));
+            $case->update(['img_url' => 'https://game.test'.$url]);
             $this->actingAsAdmin();
+            $this->getJson('/api/admin/'.$key)->assertNotFound();
             $this->getJson("/api/admin/cases/{$case->id}/export")
                 ->assertUnprocessable()->assertJsonValidationErrors('case.cover');
+            $this->post('/api/admin/evidences', [
+                'case_id' => $case->id, 'title' => 'Upload', 'evidence_type' => 'image',
+                'image' => UploadedFile::fake()->createWithContent('photo.png', $bytes),
+                'is_initial' => false, 'is_vital_for_conviction' => false,
+            ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('media');
+            $this->assertDatabaseCount('evidences', 0);
             Http::assertNothingSent();
             app(MediaService::class)->delete($url);
             $this->assertFileExists(public_path('marker.png'));
@@ -109,7 +115,7 @@ class MediaOwnershipTest extends TestCase
         app(MediaService::class)->delete(ltrim($url, '/'));
         $disk->assertExists($key);
         $case->update(['img_url' => null]);
-        app(MediaService::class)->delete('https://game.test' . $url);
+        app(MediaService::class)->delete('https://game.test'.$url);
         $disk->assertMissing($key);
     }
 
@@ -122,8 +128,8 @@ class MediaOwnershipTest extends TestCase
         file_put_contents($path, '<svg/>');
         $this->get($url)->assertStatus(301)->assertRedirect($canonical);
         $this->get('/assets/signatures/signature-19.svg')->assertNotFound();
-        $this->assertSame(realpath($path), app(CaseBundleMediaResolver::class)->archiveLocal($url));
-        $this->assertSame(realpath($path), app(CaseBundleMediaResolver::class)->archiveLocal($canonical));
+        $this->assertSame(realpath($path), app(CaseBundleMediaResolver::class)->archiveLocal($url, 1));
+        $this->assertSame(realpath($path), app(CaseBundleMediaResolver::class)->archiveLocal($canonical, 1));
         app(MediaService::class)->delete($url);
         app(MediaService::class)->delete($canonical);
         $this->assertFileExists($path);
@@ -144,6 +150,33 @@ class MediaOwnershipTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_cross_case_references_are_rejected_on_authoring_and_export(): void
+    {
+        $this->actingAsAdmin();
+        $case = GameCase::create(['title' => 'Destination', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $owner = GameCase::create(['title' => 'Owner', 'story' => 'Story', 'XP_on_solve' => 10]);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+        $key = "case-media/{$owner->id}/".hash('sha256', $bytes).'.png';
+        Storage::disk('local')->put($key, $bytes);
+        $url = '/api/'.$key;
+        $data = ['case_id' => $case->id, 'title' => 'Attachment', 'is_initial' => false, 'is_vital_for_conviction' => false];
+        $metadata = ['template' => ['id' => 'evidence_log', 'version' => 1, 'values' => [
+            'exhibit_1_description' => 'Brass key', 'exhibit_1_photo' => $url,
+        ]]];
+
+        $this->postJson('/api/admin/evidences', $data + ['evidence_type' => 'image', 'img_url' => $url])
+            ->assertUnprocessable()->assertJsonValidationErrors('img_url');
+        $this->postJson('/api/admin/evidences', $data + ['evidence_type' => 'document', 'metadata' => $metadata])
+            ->assertUnprocessable()->assertJsonValidationErrors('metadata.template.values.exhibit_1_photo');
+        $this->assertDatabaseCount('evidences', 0);
+
+        $case->update(['img_url' => $url]);
+        $case->evidences()->create($data + ['evidence_type' => 'document', 'metadata' => $metadata]);
+        $this->getJson("/api/admin/cases/{$case->id}/export")->assertUnprocessable()
+            ->assertJsonValidationErrors(['case.cover', 'evidences.0.metadata.template.values.exhibit_1_photo']);
+        Storage::disk('local')->assertExists($key);
+    }
+
     public function test_evidence_cleanup_preserves_absolute_local_and_metadata_references(): void
     {
         config(['app.url' => 'https://game.test']);
@@ -157,12 +190,12 @@ class MediaOwnershipTest extends TestCase
             'case_id' => $case->id, 'title' => 'Image', 'evidence_type' => 'image', 'img_url' => $url,
         ]);
         $retained = $evidence->replicate();
-        $retained->img_url = 'https://game.test' . $url;
+        $retained->img_url = 'https://game.test'.$url;
         $retained->save();
 
         $this->putJson("/api/admin/evidences/{$evidence->id}", [
             'case_id' => $case->id, 'title' => 'Image', 'evidence_type' => 'image', 'clear_img' => true,
-            'is_initial' => false, 'is_vital_for_conviction' => false
+            'is_initial' => false, 'is_vital_for_conviction' => false,
         ])->assertOk();
         $disk->assertExists($key);
 
@@ -206,7 +239,7 @@ class MediaOwnershipTest extends TestCase
 
         $this->assertDatabaseCount('evidences', $updating ? 1 : 0);
         $this->assertNull($evidence?->fresh()->getRawOriginal('img_url'));
-        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles('case-media'));
+        $this->assertSame([], Storage::disk('local')->allFiles('case-media'));
     }
 
     public static function evidenceMutations(): array
