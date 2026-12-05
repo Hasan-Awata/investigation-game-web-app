@@ -6,35 +6,24 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreLevelRequest;
 use App\Http\Requests\Admin\UpdateLevelRequest;
 use App\Models\Level;
-use App\Models\Zone;
 use App\Services\LevelAuthoring;
-use App\Services\MediaService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 
 class AdminLevelController extends Controller
 {
-    public function __construct(
-        private readonly MediaService $mediaService,
-        private readonly LevelAuthoring $authoring,
-    ) {}
+    public function __construct(private readonly LevelAuthoring $authoring) {}
 
     public function store(StoreLevelRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $caseId = Zone::query()->whereKey($validated['zone_id'])->value('case_id');
-
-        $imageUrl = $this->mediaService->store($request->file('image'), $caseId);
-
-        $level = DB::transaction(fn () => Level::create([
+        $level = $this->authoring->create([
             'zone_id' => $validated['zone_id'],
             'title' => $validated['title'],
             'details' => $validated['details'],
             'order_index' => $validated['order_index'],
             'is_initial' => $request->boolean('is_initial'),
             'presentation_type' => $validated['presentation_type'],
-            'img_url' => $imageUrl,
-        ]));
+        ], $request->file('image'));
 
         return response()->json(['message' => 'Level created successfully.', 'level' => $level], 201);
     }

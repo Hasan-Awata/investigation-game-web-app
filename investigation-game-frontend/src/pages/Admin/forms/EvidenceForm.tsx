@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAdminContext } from '@/pages/Admin/context/AdminContext.shared';
 import { useAdminForm } from '@/pages/Admin/hooks/useAdminForm';
 import { useObjectUrl } from '@/pages/Admin/hooks/useObjectUrl';
@@ -41,9 +41,8 @@ const initialFormState = {
   metadata: {} as Record<string, unknown>,
   is_initial: true,
   is_vital_for_conviction: false,
-  store_locally: false,
-  img_url: '',
-  audio_url: '',
+  img_url: null as string | null,
+  audio_url: null as string | null,
   clear_img: false,
   clear_audio: false,
 };
@@ -52,13 +51,16 @@ export default function EvidenceForm() {
   const { caseId, selectedCase } = useAdminContext();
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.evidenceForm;
+  const previewFeedback = adminT.component.mediaPreview;
   const { i18n } = useTranslation();
   const locale = i18n.language?.startsWith('ar') ? 'ar' : 'en';
 
   const [image, setImage] = useState<File | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
   const [templateFiles, setTemplateFiles] = useState<Record<string, File>>({});
-  const [templateErrors, setTemplateErrors] = useState<ValidationErrors>({});
+  const [errors, setErrors] = useState<ValidationErrors>({});
+  const imageInput = useRef<HTMLInputElement>(null);
+  const audioInput = useRef<HTMLInputElement>(null);
   const imagePreviewUrl = useObjectUrl(image);
   const audioPreviewUrl = useObjectUrl(audio);
 
@@ -68,7 +70,14 @@ export default function EvidenceForm() {
     entityType: 'evidence',
     initialState: initialFormState,
     basePayload: { case_id: caseId },
-    onValidationErrors: setTemplateErrors,
+    onValidationErrors: setErrors,
+    onReset: () => {
+      setImage(null);
+      setAudio(null);
+      setTemplateFiles({});
+      if (imageInput.current) imageInput.current.value = '';
+      if (audioInput.current) audioInput.current.value = '';
+    },
     validator: data => {
       if (!isPaper(data.evidence_type)) return null;
       const selected = readTemplate(data.metadata);
@@ -78,20 +87,15 @@ export default function EvidenceForm() {
   });
 
   const isDocType = isPaper(formData.evidence_type);
-
+  const supportsImage = formData.evidence_type === 'image' || formData.evidence_type === 'testimony';
+  const supportsAudio = formData.evidence_type === 'audio';
+  const savedEvidence = selectedCase?.evidences.find(ev => ev.id === editingId);
   const template = readTemplate(formData.metadata);
-
-  const onClear = () => {
-    clearForm();
-    setImage(null);
-    setAudio(null);
-    setTemplateFiles({});
-  };
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     const files: Record<string, File | null> = {};
-    if (formData.evidence_type === 'image' && image) files.image = image;
-    if (formData.evidence_type === 'audio' && audio) files.audio = audio;
+    if (supportsImage && image) files.image = image;
+    if (supportsAudio && audio) files.audio = audio;
     if (isDocType && template) Object.entries(templateFiles).forEach(([key, file]) => {
       files[`template_images[${key}]`] = file;
     });
@@ -115,18 +119,12 @@ export default function EvidenceForm() {
       metadata: { ...rawMetadata },
       is_initial: !!ed.is_initial,
       is_vital_for_conviction: !!ed.is_vital_for_conviction,
-      store_locally: true,
-      img_url: ed.img_url || '',
-      audio_url: ed.audio_url || '',
+      img_url: null,
+      audio_url: null,
       clear_img: false,
       clear_audio: false,
     }));
-    setImage(null);
-    setAudio(null);
-    setTemplateFiles({});
   };
-
-  const requiresImage = formData.evidence_type === 'image';
 
   const contextMissing = !caseId || !selectedCase ? (
     <div className={`${adminDashboard['admin-form-container']} glass-panel ${adminForms['admin-missing-context']}`}>
@@ -145,7 +143,7 @@ export default function EvidenceForm() {
       entityName={t.entityName} listTitle={t.manageTitle} items={selectedCase?.evidences || []}
       editingId={editingId} isProcessing={isProcessing} emptyMessage={t.emptyMessage}
       contextHeader={t.targetCaseHeader(selectedCase?.title || '')} keyExtractor={(ev) => ev.id.toString()}
-      onClear={onClear} onEdit={onEdit} onDelete={(ev) => handleDelete(ev.id, t.deleteConfirm(ev.title))}
+      onClear={clearForm} onEdit={onEdit} onDelete={(ev) => handleDelete(ev.id, t.deleteConfirm(ev.title))}
       renderItemContent={(ev) => (
         <>
           <span className={adminForms['admin-list-id']}>EX-{ev.id.toString().padStart(3, '0')}</span>
@@ -160,13 +158,23 @@ export default function EvidenceForm() {
         <AdminCheckbox checked={formData.is_initial} onChange={(e) => updateField('is_initial', e.target.checked)} labelTitle={t.initialEvidenceLabel} description={t.initialEvidenceDesc} className={adminForms['status-live']} />
         <AdminCheckbox checked={formData.is_vital_for_conviction} onChange={(e) => updateField('is_vital_for_conviction', e.target.checked)} labelTitle={t.vitalEvidenceLabel} description={t.vitalEvidenceDesc} className={adminForms['status-draft']} />
         <div className={adminDashboard['form-group']}>
-          <label>{t.masterCategoryLabel}</label>
+          <label htmlFor="admin-evidence-type">{t.masterCategoryLabel}</label>
           <select
+            id="admin-evidence-type"
             className={adminDashboard['admin-input']}
+            disabled={isProcessing}
             value={formData.evidence_type}
             onChange={(e) => {
               const type = e.target.value;
               updateField('evidence_type', type);
+              if (type !== 'image' && type !== 'testimony') {
+                setImage(null);
+                updateField('img_url', null);
+              }
+              if (type !== 'audio') {
+                setAudio(null);
+                updateField('audio_url', null);
+              }
               if (isDocType && template && templateDefinition(template.id, template.version)?.types.some(entry => entry === type)) {
                 return;
               }
@@ -189,19 +197,57 @@ export default function EvidenceForm() {
 
         {isDocType
           ? <TemplateEditor key={`${caseId}:${editingId ?? 'new'}`} type={formData.evidence_type} template={template}
-              files={templateFiles} errors={templateErrors} characters={selectedCase?.characters ?? []} onChange={(next, files) => {
+              files={templateFiles} errors={errors} characters={selectedCase?.characters ?? []} onChange={(next, files) => {
                 updateField('metadata', { ...formData.metadata, template: next });
                 setTemplateFiles(files);
               }} />
           : formData.evidence_type === 'testimony' && <EvidenceMetadataFields metadata={formData.metadata} updateMeta={(key, value) => setFormData(prev => ({ ...prev, metadata: { ...prev.metadata, [key]: value } }))} />}
 
 
-{requiresImage && <MediaUploader label={t.evidenceImageLabel} hint={t.imageHint} accept="image/*" previewUrl={imagePreviewUrl} onChange={setImage} />}
-        {requiresImage && <AdminInput label="Image URL" value={String(formData.img_url || '')} onChange={(e) => { updateField('img_url', e.target.value); updateField('clear_img', false); setImage(null); }} />}
-        {requiresImage && editingId && <AdminCheckbox checked={!!formData.clear_img} onChange={(e) => updateField('clear_img', e.target.checked)} labelTitle="Clear image" />}
-        {formData.evidence_type === 'audio' && <MediaUploader label={t.audioLabel} hint={t.audioHint} accept="audio/*" previewUrl={audioPreviewUrl} onChange={setAudio} />}
-        {formData.evidence_type === 'audio' && <AdminInput label="Audio URL" value={String(formData.audio_url || '')} onChange={(e) => { updateField('audio_url', e.target.value); updateField('clear_audio', false); setAudio(null); }} />}
-        {formData.evidence_type === 'audio' && editingId && <AdminCheckbox checked={!!formData.clear_audio} onChange={(e) => updateField('clear_audio', e.target.checked)} labelTitle="Clear audio" />}
+        {([
+          { key: 'image', urlField: 'img_url', clear: 'clear_img', supported: supportsImage, saved: savedEvidence?.img_url,
+            label: t.evidenceImageLabel, hint: t.imageHint, urlLabel: t.imageUrlLabel, removeLabel: t.removeImage,
+            accept: 'image/*', input: imageInput, file: image, preview: imagePreviewUrl, setFile: setImage },
+          { key: 'audio', urlField: 'audio_url', clear: 'clear_audio', supported: supportsAudio, saved: savedEvidence?.audio_url,
+            label: t.audioLabel, hint: t.audioHint, urlLabel: t.audioUrlLabel, removeLabel: t.removeAudio,
+            accept: 'audio/*', input: audioInput, file: audio, preview: audioPreviewUrl, setFile: setAudio },
+        ] as const).map(({ key, urlField, clear, supported, saved, label, hint, urlLabel, removeLabel, accept, input, file, preview, setFile }) => {
+          if (!supported && !saved) return null;
+
+          const urlError = errors[urlField]?.join(' ');
+          const urlErrorId = `admin-evidence-${key}-url-error`;
+          const clearFile = () => {
+            setFile(null);
+            if (input.current) input.current.value = '';
+          };
+
+          return <div key={key} className={adminForms['media-uploader-group']}>
+            {supported && <>
+              <MediaUploader ref={input} label={label} hint={hint} accept={accept}
+                previewUrl={file ? preview : formData[clear] ? null : saved}
+                previewFeedback={previewFeedback} errors={errors[key]} disabled={isProcessing}
+                onChange={next => {
+                  setFile(next);
+                  if (next) updateField(clear, false);
+                }} />
+              <AdminInput id={`admin-evidence-${key}-url`} label={urlLabel} disabled={isProcessing} dir="ltr"
+                value={formData[urlField] ?? saved ?? ''}
+                aria-invalid={Boolean(urlError) || undefined} aria-describedby={urlError ? urlErrorId : undefined}
+                onChange={event => {
+                  updateField(urlField, event.target.value);
+                  updateField(clear, false);
+                  clearFile();
+                }} />
+            </>}
+            {urlError && <p id={urlErrorId} role="alert">{urlError}</p>}
+            {saved && <AdminCheckbox id={`admin-evidence-${clear}`} labelTitle={removeLabel}
+              checked={formData[clear]} disabled={isProcessing}
+              onChange={event => {
+                updateField(clear, event.target.checked);
+                if (event.target.checked) clearFile();
+              }} />}
+          </div>;
+        })}
       </form>
     </EntityDashboard>
   );

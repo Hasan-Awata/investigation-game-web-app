@@ -58,13 +58,13 @@ export default function AdminFormLayout({
             )}
           </div>
           {editingId && onCancel && (
-            <button type="button" className="btn-secondary" onClick={onCancel} style={{ padding: '0.5rem 1rem', width: 'auto' }}>
+            <button type="button" className="btn-secondary" onClick={onCancel} disabled={isProcessing} style={{ padding: '0.5rem 1rem', width: 'auto' }}>
               {t.cancelEdit}
             </button>
           )}
         </div>
         {children}
-        <button type="submit" form="admin-entity-form" className={`btn-primary ${editingId ? 'editing' : 'creating'}`} style={{ marginTop: '1.5rem', width: '100%' }}>
+        <button type="submit" form="admin-entity-form" disabled={isProcessing} className={`btn-primary ${editingId ? 'editing' : 'creating'}`} style={{ marginTop: '1.5rem', width: '100%' }}>
           {submitText}
         </button>
       </div>

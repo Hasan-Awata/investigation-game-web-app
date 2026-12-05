@@ -7,7 +7,10 @@ import CaseForm from './CaseForm';
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn<(message: ReactNode) => void>() } }));
 vi.mock('@/pages/Admin/hooks/useAdminData', () => ({ useAdminCases: () => ({ data: [] }) }));
-vi.mock('@/pages/Admin/hooks/useAdminTranslation', () => ({ useAdminTranslation: () => ({ adminT: { forms: { caseForm: {} } } }) }));
+vi.mock('@/pages/Admin/hooks/useAdminTranslation', async () => {
+  const { translations } = await import('@/locales/en/translationAdmin');
+  return { useAdminTranslation: () => ({ adminT: translations }) };
+});
 vi.mock('@/pages/Admin/hooks/useAdminForm', () => ({
   useAdminForm: ({ initialState }: { initialState: Record<string, unknown> }) => ({ formData: initialState, editingId: 1 }),
 }));

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\GameCase;
 use App\Support\MediaValidationRules;
 use App\Support\MetadataImageReferences;
 use App\Support\SharedDocumentAssets;
@@ -291,6 +292,27 @@ class MediaService
             }
         } catch (\Throwable $exception) {
             Log::warning('Failed to delete local media file.', ['exception_class' => $exception::class]);
+        }
+    }
+
+    /** @param array<int, string|null> $urls */
+    public function deleteCaseOrphans(int $caseId, array $urls): void
+    {
+        $references = array_unique(array_filter(array_map(fn ($url) => self::privateReference($url, $caseId), $urls)));
+        if ($references === []) {
+            return;
+        }
+
+        try {
+            DB::transaction(function () use ($caseId, $references) {
+                // Serialize cleanup with uploads that can reuse the same content hash.
+                GameCase::query()->lockForUpdate()->find($caseId);
+                foreach ($references as $reference) {
+                    $this->delete($reference);
+                }
+            });
+        } catch (\Throwable $exception) {
+            Log::warning('Failed to clean up case media.', ['exception_class' => $exception::class]);
         }
     }
 }

@@ -1,5 +1,5 @@
 import { notificationIcons } from '@/components/notificationIcons';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAdminCases } from '@/pages/Admin/hooks/useAdminData';
 import { useAdminForm } from '@/pages/Admin/hooks/useAdminForm';
@@ -13,34 +13,48 @@ import { validateCaseForm } from '@/pages/Admin/utils/validators';
 import { exportAdminCase } from '@/services/adminApi';
 import { downloadBlob, slugifyFilename } from '@/pages/Admin/utils/download';
 import type { AdminCaseRow } from '@/services/adminContract';
+import type { ValidationErrors } from '@/utils/Result';
 import adminForms from './Shared/AdminForms.module.css';
 import adminDashboard from '../AdminDashboard.module.css';
 
 const initialFormState = {
   price_usd: '', title: '', story: '', XP_on_solve: '100', rating_stars: '5.0',
   age_rating: 'Mature 17+', estimated_playtime: '60 Minutes', difficulty: 'Standard', tags: '',
-  author_name: 'System', is_published: false, store_locally: false
+  author_name: 'System', is_published: false, clear_map: false
 };
 
 export default function CaseForm() {
   const { data: cases = [], isLoading: isFetchingCases } = useAdminCases();
   const [image, setImage] = useState<File | null>(null);
+  const [map, setMap] = useState<File | null>(null);
+  const [errors, setErrors] = useState<ValidationErrors>({});
   const imagePreviewUrl = useObjectUrl(image);
+  const mapPreviewUrl = useObjectUrl(map);
+  const coverInput = useRef<HTMLInputElement>(null);
+  const mapInput = useRef<HTMLInputElement>(null);
 
   const { adminT } = useAdminTranslation();
   const t = adminT.forms.caseForm;
+  const previewFeedback = adminT.component.mediaPreview;
 
   const {
     formData, updateField, editingId, clearForm, handleSubmit, handleEditInit, handleDelete, isProcessing
   } = useAdminForm({
     entityType: 'case',
     initialState: initialFormState,
+    onValidationErrors: setErrors,
+    onReset: () => {
+      setImage(null);
+      setMap(null);
+      if (coverInput.current) coverInput.current.value = '';
+      if (mapInput.current) mapInput.current.value = '';
+    },
     validator: data => validateCaseForm(data, t.invalidPrice)
   });
+  const savedCase = cases.find(entry => entry.id === editingId);
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    handleSubmit(e, { image });
+    handleSubmit(e, { image, map });
   };
 
   const onEdit = (c: AdminCaseRow) => {
@@ -56,14 +70,8 @@ export default function CaseForm() {
       tags: Array.isArray(caseObj.tags) ? caseObj.tags.join(', ') : (caseObj.tags || ''),
       author_name: caseObj.author_name || 'System',
       is_published: !!caseObj.is_published,
-      store_locally: false,
+      clear_map: false,
     }));
-    setImage(null);
-  };
-
-  const onClear = () => { 
-    clearForm(); 
-    setImage(null); 
   };
 
   const handleExport = async (c: AdminCaseRow) => {
@@ -100,7 +108,7 @@ export default function CaseForm() {
       isProcessing={isProcessing}
       emptyMessage={isFetchingCases ? t.loadingArchive : t.noCases}
       keyExtractor={(c) => c.id}
-      onClear={onClear}
+      onClear={clearForm}
       onEdit={onEdit}
       onDelete={(c) => handleDelete(c.id, t.deleteConfirm(c.title))}
       onExport={handleExport}
@@ -147,9 +155,42 @@ export default function CaseForm() {
           label={`${t.coverImageLabel} ${editingId ? t.coverImageEditSuffix : ''}`}
           hint={t.coverImageHint}
           accept="image/*"
-          previewUrl={imagePreviewUrl}
+          ref={coverInput}
+          previewUrl={image ? imagePreviewUrl : savedCase?.img_url}
+          previewFeedback={previewFeedback}
+          errors={errors.image}
+          disabled={isProcessing}
           onChange={setImage}
         />
+
+        <MediaUploader
+          label={t.mapLabel}
+          accept="image/*"
+          ref={mapInput}
+          previewUrl={map ? mapPreviewUrl : formData.clear_map ? null : savedCase?.map_url}
+          previewFeedback={previewFeedback}
+          errors={[...(errors.map ?? []), ...(errors.clear_map ?? [])]}
+          disabled={isProcessing}
+          onChange={file => {
+            setMap(file);
+            if (file) updateField('clear_map', false);
+          }}
+        />
+        {savedCase?.map_url && (
+          <AdminCheckbox
+            id="admin-clear-case-map"
+            labelTitle={t.removeMap}
+            checked={formData.clear_map}
+            disabled={isProcessing}
+            onChange={event => {
+              updateField('clear_map', event.target.checked);
+              if (event.target.checked) {
+                setMap(null);
+                if (mapInput.current) mapInput.current.value = '';
+              }
+            }}
+          />
+        )}
 
       </form>
     </EntityDashboard>

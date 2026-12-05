@@ -1,10 +1,10 @@
 import { notificationIcons } from '@/components/notificationIcons';
-import { forwardRef } from 'react';
+import { forwardRef, useId, useState } from 'react';
 import toast from 'react-hot-toast';
 import { AdminFileInput } from './AdminUI';
 import { validateImageSize, validateAudioSize } from '../utils/validators';
 import adminForms from '../forms/Shared/AdminForms.module.css';
-import { useCaseMedia } from '@/hooks/useCaseMedia';
+import { useCaseMediaState } from '@/hooks/useCaseMedia';
 
 interface MediaUploaderProps {
   label: string;
@@ -12,13 +12,20 @@ interface MediaUploaderProps {
   accept: 'image/*' | 'audio/*';
   previewUrl?: string | null;
   maxSizeMB?: number;
+  errors?: string[];
+  disabled?: boolean;
+  previewFeedback?: { loading: string; unavailable: string };
   onChange: (file: File | null) => void;
 }
 
 const MediaUploader = forwardRef<HTMLInputElement, MediaUploaderProps>(({
-  label, hint, accept, previewUrl: source, maxSizeMB, onChange
+  label, hint, accept, previewUrl: source, maxSizeMB, errors, disabled, previewFeedback, onChange
 }, ref) => {
-  const previewUrl = useCaseMedia(source, true);
+  const { url: previewUrl, pending } = useCaseMediaState(source, true);
+  const [unreadableUrl, setUnreadableUrl] = useState('');
+  const errorId = useId();
+  const showError = Boolean(errors?.length);
+  const previewFailed = previewFeedback && source && !pending && (!previewUrl || previewUrl === unreadableUrl);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -41,22 +48,35 @@ const MediaUploader = forwardRef<HTMLInputElement, MediaUploaderProps>(({
         label={label}
         hint={hint}
         accept={accept}
+        disabled={disabled}
+        aria-invalid={showError || undefined}
+        aria-describedby={showError ? errorId : undefined}
         ref={ref}
         onChange={handleFileChange}
       />
       
-      {/* Abstracted Preview Handlers */}
-      {previewUrl && accept === 'image/*' && (
+      {showError && <p id={errorId} role="alert">{errors?.join(' ')}</p>}
+      {previewFeedback && pending && (
+        <div role="status" className={adminForms['media-preview-status']}>
+          <progress aria-hidden="true" />
+          <span>{previewFeedback.loading}</span>
+        </div>
+      )}
+      {previewFeedback && previewFailed && <p role="status">{previewFeedback.unavailable}</p>}
+      {previewUrl && !previewFailed && accept === 'image/*' && (
         <img
           src={previewUrl}
-          alt="Upload Preview"
+          alt={label}
+          onError={() => setUnreadableUrl(previewUrl)}
           className={adminForms['media-uploader-preview']}
         />
       )}
-      {previewUrl && accept === 'audio/*' && (
+      {previewUrl && !previewFailed && accept === 'audio/*' && (
         <audio
           controls
+          aria-label={label}
           src={previewUrl}
+          onError={() => setUnreadableUrl(previewUrl)}
           className={adminForms['media-uploader-audio']}
         />
       )}

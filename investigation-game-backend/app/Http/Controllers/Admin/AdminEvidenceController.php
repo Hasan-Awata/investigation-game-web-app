@@ -10,7 +10,6 @@ use App\Services\Case\EvidenceTemplateMedia;
 use App\Services\MediaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -57,15 +56,19 @@ class AdminEvidenceController extends Controller
 
     public function destroy(Evidence $evidence): JsonResponse
     {
-        $image = $evidence->getRawOriginal('img_url');
-        $audio = $evidence->getRawOriginal('audio_url');
-        $metadata = $evidence->metadata;
+        $removed = DB::transaction(function () use ($evidence) {
+            GameCase::query()->lockForUpdate()->findOrFail($evidence->case_id);
+            $current = Evidence::query()->lockForUpdate()->findOrFail($evidence->id);
+            $urls = [
+                $current->getRawOriginal('img_url'),
+                $current->getRawOriginal('audio_url'),
+                ...$this->mediaService->extractMetadataImageUrls($current->metadata),
+            ];
+            $current->delete();
 
-        DB::transaction(fn () => $evidence->delete());
-
-        $this->mediaService->delete($image);
-        $this->mediaService->delete($audio);
-        $this->mediaService->cleanupOrphanedMetadataImages($metadata, null);
+            return $urls;
+        });
+        $this->mediaService->deleteCaseOrphans($evidence->case_id, $removed);
 
         return response()->json(['message' => 'Evidence deleted.'], 200);
     }
@@ -92,10 +95,10 @@ class AdminEvidenceController extends Controller
                     $oldUrls[$column] = $oldUrl;
                     if ($request->hasFile($file)) {
                         $data[$column] = $this->mediaService->store($request->file($file), $case->id, $created);
-                    } elseif ($evidence === null) {
-                        $data[$column] = $request->filled($column) ? $request->input($column) : null;
                     } elseif ($request->boolean($clear) || ($request->exists($column) && $request->input($column) === null)) {
                         $data[$column] = null;
+                    } elseif ($evidence === null) {
+                        $data[$column] = $request->filled($column) ? $request->input($column) : null;
                     } elseif ($request->filled($column) && ! $this->mediaUrlsMatch($request->input($column), $oldUrl)) {
                         $data[$column] = $request->input($column);
                     }
@@ -130,30 +133,23 @@ class AdminEvidenceController extends Controller
                 return $evidence;
             });
         } catch (Throwable $exception) {
-            if ($created !== []) {
-                try {
-                    DB::transaction(function () use ($data, $created) {
-                        // Serialize orphan cleanup with uploads that can reuse the same content hash.
-                        GameCase::query()->lockForUpdate()->find($data['case_id']);
-                        foreach ($created as $url) {
-                            $this->mediaService->delete($url);
-                        }
-                    });
-                } catch (Throwable $cleanupError) {
-                    Log::warning('Failed to clean up media after an evidence save failed.', ['exception_class' => $cleanupError::class]);
-                }
-            }
+            $this->mediaService->deleteCaseOrphans((int) $data['case_id'], $created);
             throw $exception;
         }
 
+        $removed = [];
         foreach ($oldUrls as $column => $oldUrl) {
             if ($oldUrl !== null && $saved->getRawOriginal($column) !== $oldUrl) {
-                $this->mediaService->delete($oldUrl);
+                $removed[] = $oldUrl;
             }
         }
         if ($evidence !== null && array_key_exists('metadata', $data)) {
-            $this->mediaService->cleanupOrphanedMetadataImages($oldMetadata, $saved->metadata);
+            $removed = [...$removed, ...array_diff(
+                $this->mediaService->extractMetadataImageUrls($oldMetadata),
+                $this->mediaService->extractMetadataImageUrls($saved->metadata),
+            )];
         }
+        $this->mediaService->deleteCaseOrphans($saved->case_id, $removed);
 
         return $saved;
     }
@@ -182,7 +178,7 @@ class AdminEvidenceController extends Controller
         if ($firstHasHost !== $secondHasHost) {
             $absoluteHost = $firstHasHost ? $firstHost : $secondHost;
             $configuredHost = parse_url((string) config('app.url'), PHP_URL_HOST);
-            if (!is_string($configuredHost) || strtolower($absoluteHost) !== strtolower($configuredHost)) {
+            if (! is_string($configuredHost) || strtolower($absoluteHost) !== strtolower($configuredHost)) {
                 return false;
             }
         }

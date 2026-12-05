@@ -20,6 +20,7 @@ export const translations = {
     charactersTab: "👤 قائمة الأشخاص / السجل",
   },
   component: {
+    mediaPreview: { loading: "جارٍ تحميل المعاينة…", unavailable: "المعاينة غير متاحة." },
     adminFormLayout: {
       editingPrefix: "// تعديل",
       initializingPrefix: "// تهيئة جديدة",
@@ -65,6 +66,8 @@ export const translations = {
       coverImageLabel: "صورة الغلاف",
       coverImageEditSuffix: "(اتركها فارغة للاحتفاظ بالحالية)",
       coverImageHint: "الأمثل: نسبة 1:1 أو 16:9.",
+      mapLabel: "خريطة القضية",
+      removeMap: "إزالة الخريطة المحفوظة",
       processingData: "جاري معالجة البيانات...",
       updateCase: "تحديث القضية",
       commitCase: "اعتماد القضية",
@@ -93,6 +96,10 @@ export const translations = {
       evidenceDescLabel: "وصف قصير (نص التمرير / التعليق التوضيحي)",
       evidenceImageLabel: "صورة الدليل",
       imageHint: "الأمثل: نسبة 1:1 أو 3:4 عمودي. WEBP أو JPG. بحد أقصى 4 ميجابايت.",
+      imageUrlLabel: "رابط الصورة",
+      audioUrlLabel: "رابط التسجيل الصوتي",
+      removeImage: "إزالة الصورة المحفوظة",
+      removeAudio: "إزالة التسجيل الصوتي المحفوظ",
       audioLabel: "تسجيل صوتي",
       audioHint: "الأمثل: تنسيق MP3 أو WAV. مضغوط للبث عبر الويب. بحد أقصى 10 ميجابايت.",
       processingData: "جاري معالجة البيانات...",

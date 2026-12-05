@@ -20,6 +20,7 @@ export const translations = {
     charactersTab: "👤 Roster / Characters",
   },
   component: {
+    mediaPreview: { loading: "Loading preview…", unavailable: "Preview unavailable." },
     adminFormLayout: {
       editingPrefix: "// Editing",
       initializingPrefix: "// Initialize New",
@@ -65,6 +66,8 @@ export const translations = {
       coverImageLabel: "Cover Image",
       coverImageEditSuffix: "(Leave blank to keep existing)",
       coverImageHint: "Optimal: 1:1 or 16:9 ratio.",
+      mapLabel: "Case map",
+      removeMap: "Remove saved map",
       processingData: "Processing Data...",
       updateCase: "Update Case",
       commitCase: "Commit Case",
@@ -93,6 +96,10 @@ export const translations = {
       evidenceDescLabel: "Short Description (Hover text / Caption)",
       evidenceImageLabel: "Evidence Image",
       imageHint: "Optimal: 1:1 or 3:4 portrait. WEBP or JPG. Max 4MB.",
+      imageUrlLabel: "Image URL",
+      audioUrlLabel: "Audio URL",
+      removeImage: "Remove saved image",
+      removeAudio: "Remove saved audio",
       audioLabel: "Audio Recording",
       audioHint: "Optimal: MP3 or WAV format. Compressed for web streaming. Max 10MB.",
       processingData: "Processing Data...",

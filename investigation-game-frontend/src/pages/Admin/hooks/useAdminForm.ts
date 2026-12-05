@@ -18,10 +18,11 @@ interface UseAdminFormProps<T> {
   validator?: (data: T) => string | null; // Returns error message or null if valid
   buildFormData?: (payloadData: Record<string, unknown>, files: Record<string, File | null>) => FormData;
   onValidationErrors?: (errors: ValidationErrors) => void;
+  onReset?: () => void;
 }
 
 export function useAdminForm<T extends Record<string, unknown>>({
-  entityType, initialState, basePayload = {}, validator, buildFormData, onValidationErrors
+  entityType, initialState, basePayload = {}, validator, buildFormData, onValidationErrors, onReset
 }: UseAdminFormProps<T>) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formData, setFormData] = useState<T>(initialState);
@@ -43,6 +44,7 @@ export function useAdminForm<T extends Record<string, unknown>>({
     setFormData(initialState);
     setIsDirty(false);
     Object.values(fileInputRefs.current).forEach(ref => { if (ref) ref.value = ''; });
+    onReset?.();
   };
 
   const registerFileRef = (key: string) => (el: HTMLInputElement | null) => {
@@ -51,6 +53,7 @@ export function useAdminForm<T extends Record<string, unknown>>({
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>, files: Record<string, File | null> = {}) => {
     e.preventDefault();
+    if (isProcessing) return;
     onValidationErrors?.({});
 
     if (validator) {
@@ -91,6 +94,7 @@ export function useAdminForm<T extends Record<string, unknown>>({
     setIsDirty(false);
 
     Object.values(fileInputRefs.current).forEach(ref => { if (ref) ref.value = ''; });
+    onReset?.();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

@@ -19,6 +19,24 @@ final class LevelAuthoring
         private readonly MediaService $media,
     ) {}
 
+    public function create(array $attributes, ?UploadedFile $upload): Level
+    {
+        $zone = Zone::query()->findOrFail($attributes['zone_id']);
+        $created = [];
+        try {
+            return DB::transaction(function () use ($zone, $attributes, $upload, &$created) {
+                $case = GameCase::query()->lockForUpdate()->findOrFail($zone->case_id);
+                $currentZone = $case->zones()->findOrFail($zone->id);
+                $image = $this->media->store($upload, $case->id, $created);
+
+                return $currentZone->levels()->create([...$attributes, 'img_url' => $image]);
+            });
+        } catch (Throwable $exception) {
+            $this->media->deleteCaseOrphans($zone->case_id, $created);
+            throw $exception;
+        }
+    }
+
     public function update(Level $level, array $attributes, ?UploadedFile $upload): Level
     {
         $caseId = $level->zone->case_id;
