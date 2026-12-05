@@ -2,6 +2,7 @@ import { memo, useState, useCallback, useContext, useLayoutEffect, useRef } from
 import { useTranslation } from 'react-i18next';
 import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
 import type { Evidence } from '@/types';
+import RoomContentStatus from '../../components/RoomStatus/RoomContentStatus';
 import EvidenceCard from './EvidenceCard';
 import EvidenceModal from './EvidenceModal';
 import { createDocumentPeekController, DocumentPeekContext } from './documentPeek';
@@ -34,12 +35,15 @@ const EvidenceGrid = memo(function EvidenceGrid({
   );
 });
 
-export default function EvidenceBoardTab({ isVisible = true, isDragging = false }: {
+export default function EvidenceBoardTab({ isVisible = true, isDragging = false, evidences, content }: {
   isVisible?: boolean;
   isDragging?: boolean;
+  evidences?: Evidence[];
+  content?: React.ComponentProps<typeof RoomContentStatus>;
 }) {
   const { t } = useTranslation();
-  const { accumulatedEvidences } = useRoomData();
+  const roomData = useRoomData();
+  const accumulatedEvidences = evidences ?? roomData.accumulatedEvidences;
   const { viewedEvidences, markEvidenceAsViewed } = useRoomUI();
   const [inspectedId, setInspectedId] = useState<number | null>(null);
   const inspectedEvidence = accumulatedEvidences.find(evidence => evidence.id === inspectedId) ?? null;
@@ -98,11 +102,12 @@ export default function EvidenceBoardTab({ isVisible = true, isDragging = false 
   return (
     <div ref={boardRef} className={styles.evidenceBoardContainer}>
       <div className={styles.evidenceWorkspace}>
-        {accumulatedEvidences.length === 0 ? (
+        {content && <RoomContentStatus {...content} />}
+        {accumulatedEvidences.length === 0 ? (!content?.pending && !content?.error && (
           <div className={"terminal-text " + styles.emptyState}>
             {t('pages.gameRoom.evidence.board.noEvidence')}
           </div>
-        ) : (
+        )) : (
           <DocumentPeekContext.Provider value={peek.register}>
             <EvidenceGrid
               evidences={accumulatedEvidences}

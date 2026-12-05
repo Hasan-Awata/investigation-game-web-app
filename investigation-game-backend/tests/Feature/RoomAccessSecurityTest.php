@@ -170,31 +170,29 @@ class RoomAccessSecurityTest extends TestCase
             ],
         ]);
         $room = app(GameRoomService::class)->createRoom($case, $host)->value;
-        $view = 'room.game_case.zones.0.levels';
+        $view = "/api/rooms/{$room->id}";
 
         $this->actingAs($host)->getJson("/api/rooms/{$room->id}")->assertOk()
             ->assertJsonMissingPath('room.completed_levels')
             ->assertJsonMissingPath('room.votes')
             ->assertJsonMissingPath('room.encounter_groups')
             ->assertJsonMissingPath('room.question_resolutions')
-            ->assertJsonPath("{$view}.0.questions.0.choices.0.id", $rootPoint->id)
-            ->assertJsonPath("{$view}.0.questions.0.choices.0.next_question_id", null)
-            ->assertJsonMissingPath("{$view}.0.questions.0.choices.0.outcomes")
-            ->assertJsonCount(1, "{$view}.0.questions.0.choices")
-            ->assertJsonCount(1, "{$view}.0.questions")
-            ->assertJsonPath("{$view}.1.id", $hiddenLevel->id)
-            ->assertJsonPath("{$view}.1.title", '')
-            ->assertJsonPath("{$view}.1.details", '')
-            ->assertJsonCount(0, "{$view}.1.questions")
+            ->assertJsonMissingPath('room.game_case.zones')
+            ->assertJsonCount(1, 'room.released_questions')
             ->assertJsonPath('room.available_location_point_ids', [$rootPoint->id]);
+        foreach (["level:{$hiddenLevel->id}", "question:{$followUp->id}", "point:{$remotePoint->id}"] as $reference) {
+            $this->getJson("{$view}/content?refs[]={$reference}")->assertNotFound()->assertJsonMissingPath('records');
+        }
 
-        $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $rootPoint->id])->assertOk();
-        $this->getJson("/api/rooms/{$room->id}")->assertOk()
-            ->assertJsonCount(2, "{$view}.0.questions.0.choices")
-            ->assertJsonPath("{$view}.0.questions.0.choices.1.next_question_id", $followUp->id)
-            ->assertJsonPath("{$view}.0.questions.1.id", $followUp->id)
-            ->assertJsonPath("{$view}.1.title", $hiddenLevel->title)
+        $this->postJson("{$view}/inspect", ['choice_id' => $rootPoint->id])->assertOk();
+        $this->getJson("{$view}?state_only=1")->assertOk()
+            ->assertJsonMissingPath('room.game_case')
+            ->assertJsonCount(3, 'room.released_questions')
             ->assertJsonPath('room.available_location_point_ids', [$hiddenPoint->id, $rootPoint->id, $followUpPoint->id, $remoteUnlock->id]);
+        $this->getJson("{$view}/content?refs[]=level:{$hiddenLevel->id}&refs[]=point:{$rootPoint->id}")->assertOk()
+            ->assertJsonFragment(['title' => $hiddenLevel->title])
+            ->assertJsonMissingPath('records.1.payload.outcomes');
+
     }
 
     public function test_snapshot_and_unlock_lookups_keep_stale_pivots_scoped_to_the_case(): void
@@ -213,7 +211,7 @@ class RoomAccessSecurityTest extends TestCase
         $this->assertSame([], $room->getPossessedEvidenceIds());
         $this->actingAs($host)->getJson("/api/rooms/{$room->id}")->assertOk()
             ->assertJsonCount(0, 'room.unlocked_levels')
-            ->assertJsonCount(0, 'room.accumulated_evidences');
+            ->assertJsonCount(0, 'room.released_evidence_ids');
     }
 
     private function createCase(string $title, bool $published = true): GameCase

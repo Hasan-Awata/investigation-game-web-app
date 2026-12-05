@@ -22,11 +22,12 @@ export function usePersonalBoard(
   accountId: number | undefined,
   room: Pick<GameRoom, 'id' | 'status'>,
   released: readonly Character[],
+  releaseReferences: readonly { id: number }[] = released,
 ) {
   const prefix = isBoardId(accountId) && isBoardId(room.id) ? personalBoardPrefix(accountId, room.id) : null;
   const sessionRef = useRef<BoardSession | null>(null);
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
-  const releasedIds = useMemo(() => new Set(released.map(character => character.id)), [released]);
+  const releasedIds = useMemo(() => new Set(releaseReferences.map(character => character.id)), [releaseReferences]);
 
   useLayoutEffect(() => {
     if (prefix === null) return;
@@ -54,7 +55,8 @@ export function usePersonalBoard(
   const characterOrder = useMemo(() => selectBoardOrder(placements, releasedIds), [placements, releasedIds]);
   const pools = useMemo(() => groupCharacters(released, characterOrder), [released, characterOrder]);
   const cards = useMemo(() => [...pools.unassigned, ...pools.guilty], [pools]);
-  const selectableIds = useMemo(() => new Set(cards.map(character => character.id)), [cards]);
+  const placedIds = useMemo(() => [...characterOrder.unassigned, ...characterOrder.guilty], [characterOrder]);
+  const selectableIds = useMemo(() => new Set(placedIds), [placedIds]);
 
   const changePlacement = (id: number, pool?: CharacterPoolId) => {
     const session = sessionRef.current;
@@ -91,6 +93,7 @@ export function usePersonalBoard(
     pools,
     cards,
     selectableIds,
+    placedIds,
     hasPersistenceError: current?.hasPersistenceError ?? false,
     addSuspect: (id: number) => changePlacement(id),
     moveSuspect: (id: number, pool: CharacterPoolId) => changePlacement(id, pool),

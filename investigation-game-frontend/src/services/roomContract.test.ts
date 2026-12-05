@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoom, fetchRoomState, submitSuspectVerdict } from './api';
 import { login } from './auth';
 import { createAdminQuestion, exportAdminCase, fetchAdminCases, fetchAdminEvidences, fetchAdminCharacters, fetchAdminChoices, fetchAdminQuestions } from './adminApi';
-import { caseDiscovery, evidence, inspectionResponse, roomEvents, roomSnapshot, verdictResponse } from './roomContract';
+import { caseDiscovery, evidence, inspectionResponse, roomContentResponse, roomEvents, roomSnapshot, verdictResponse } from './roomContract';
 import { authorCharacter, authorEvidence } from './roomContract';
 import fixture from './fixtures/player-contract.json';
 import adminFixture from './fixtures/admin-contract.json';
@@ -35,15 +35,12 @@ describe('Laravel-produced player payloads', () => {
     const result = await fetchRoomState(1);
     expect(result.isSuccess).toBe(true);
     if (!result.isSuccess) throw new Error(result.errorMessage);
-    expect(result.value.unlocked_levels).toEqual([{ id: 1 }]);
-    expect(result.value.accumulated_evidences?.[0]).not.toHaveProperty('is_vital_for_conviction');
-    expect(result.value.accumulated_characters?.[0]).toMatchObject({
-      zone_id: 1, statement: 'I arrived at nine.', current_status: 'available', is_unlocked: true,
-    });
-    expect(result.value.accumulated_characters?.[0]).not.toHaveProperty('is_guilty');
-    expect(result.value.accumulated_characters?.[0]).not.toHaveProperty('charge');
+    expect(result.value.unlocked_levels).toEqual([{ id: 1, zone_id: 1 }]);
+    expect(result.value.released_evidence_ids).toEqual([1]);
+    expect(result.value.released_characters).toEqual([{ id: 1, zone_id: 1, current_status: 'available' }]);
     expect(result.value.users?.[0].user).not.toHaveProperty('email');
-    expect(result.value.game_case?.zones?.[0].levels?.[0].questions?.[0].choices?.[0]).not.toHaveProperty('outcomes');
+    expect(result.value.game_case).not.toHaveProperty('zones');
+    expect(result.value).not.toHaveProperty('accumulated_evidences');
   });
 
   it('decodes room snapshots without procedure collections or level gate fields', () => {
@@ -53,13 +50,22 @@ describe('Laravel-produced player payloads', () => {
       expect(room).not.toHaveProperty('procedural_requests');
       expect(room).not.toHaveProperty('completed_requests');
       expect(room).not.toHaveProperty('filed_requests');
-      expect(room.game_case.zones[0].levels[0]).not.toHaveProperty('required_request_id');
+      expect(room.game_case).not.toHaveProperty('zones');
     }
     expect(active.available_location_point_ids).toEqual([1]);
     expect(active.inspections).toEqual([]);
-    expect(terminal.inspections.map(({ choice_id }) => choice_id)).toEqual([1, 2]);
-    expect(active.accumulated_evidences.map(({ id }) => id)).toEqual([1]);
-    expect(active.accumulated_characters.map(({ id }) => id)).toEqual([1]);
+    expect(terminal.inspections?.map(({ choice_id }) => choice_id)).toEqual([1, 2]);
+    expect(active.released_evidence_ids).toEqual([1]);
+    expect(active.released_characters.map(({ id }) => id)).toEqual([1]);
+    expect(roomSnapshot(fixture.stateOnly).room.game_case).toBeUndefined();
+  });
+
+  it('decodes authorized content without authoring fields', () => {
+    const content = roomContentResponse(fixture.content);
+    expect(content.records).toHaveLength(4);
+    expect(content.records.find(record => record.kind === 'character')?.payload).not.toHaveProperty('statement');
+    expect(content.records.find(record => record.kind === 'dossier')?.payload).toMatchObject({ statement: 'I arrived at nine.' });
+    expect(content.records.find(record => record.kind === 'point')?.payload).not.toHaveProperty('outcomes');
   });
 
   it('agrees on inspections and unlocks across HTTP and realtime', () => {
@@ -68,8 +74,8 @@ describe('Laravel-produced player payloads', () => {
     expect(roomEvents.ItemsUnlocked(fixture.pointUnlock).unlocked_location_point_ids).toEqual([2]);
 
     const unlock = roomEvents.ItemsUnlocked(fixture.unlock);
-    expect(unlock.unlocked_evidences.map(item => item.id)).toEqual([2]);
-    expect(unlock.unlocked_evidences[0]).not.toHaveProperty('is_vital_for_conviction');
+    expect(unlock.released_evidence_ids).toEqual([2]);
+    expect(unlock).not.toHaveProperty('unlocked_evidences');
   });
 
   it('agrees on Management Trust and terminal state across HTTP and realtime', () => {
@@ -87,19 +93,19 @@ describe('Laravel-produced player payloads', () => {
   });
 });
 
-it.each([
-  { zone_id: undefined }, { zone_id: '1' }, { zone_id: 5 }, { case_id: 2 },
-  { statement: undefined }, { statement: '\u00a0\n' }, { is_unlocked: false },
-])('rejects invalid released character fields %o', fields => {
-  const room = fixture.active.room;
-  expect(() => roomSnapshot({ room: {
-    ...room, accumulated_characters: [{ ...room.accumulated_characters[0], ...fields }],
-  } })).toThrow('invalid response');
-});
+it.each([{ zone_id: undefined }, { zone_id: '1' }, { zone_id: 5 }, { current_status: 'hidden' }])(
+  'rejects invalid character release references %o',
+  fields => {
+    const room = fixture.active.room;
+    expect(() => roomSnapshot({ room: {
+      ...room, released_characters: [{ ...room.released_characters[0], ...fields }],
+    } })).toThrow('invalid response');
+  },
+);
 
-it('rejects a duplicate character or one in a zone without a discovered level', () => {
+it('rejects duplicate characters and checks release relationships', () => {
   const room = fixture.active.room;
-  expect(() => roomSnapshot({ room: { ...room, accumulated_characters: room.accumulated_characters.concat(room.accumulated_characters) } }))
+  expect(() => roomSnapshot({ room: { ...room, released_characters: room.released_characters.concat(room.released_characters) } }))
     .toThrow('invalid response');
   expect(() => roomSnapshot({ room: { ...room, unlocked_levels: [] } })).toThrow('invalid response');
 });
@@ -144,7 +150,7 @@ it('rejects an unexpected successful export media type', async () => {
 });
 
 it('rejects legacy paper and malformed versioned templates', () => {
-  const photo = fixture.active.room.accumulated_evidences[0];
+  const photo = fixture.content.records.find(record => record.kind === 'evidence')!.payload;
   const legacy = { doc: { blocks: [{ type: 'prose', props: { html: 'Legacy text' } }] } };
   expect(() => evidence({ ...photo, evidence_type: 'document', metadata: legacy })).toThrow('invalid response');
   expect(() => evidence({
@@ -153,7 +159,7 @@ it('rejects legacy paper and malformed versioned templates', () => {
 });
 
 it('normalizes Laravel-accepted nullable evidence on every shared read boundary', () => {
-  const photo = fixture.active.room.accumulated_evidences[0];
+  const photo = fixture.content.records.find(record => record.kind === 'evidence')!.payload;
   const items = [
     { ...photo, evidence_type: 'document', metadata: nullableEvidence.paper },
     { ...photo, id: 2, evidence_type: 'document', metadata: nullableEvidence.statement },
@@ -162,10 +168,9 @@ it('normalizes Laravel-accepted nullable evidence on every shared read boundary'
     { template: { id: 'background_check', version: 4, values: { subject: 'Fixture Subject', arrests: [{ description: 'Fixture entry' }] } } },
     { template: { id: 'statement', version: 1, values: { transcript: [{ speaker: 'Witness', text: 'Fixture transcript' }] } } },
   ];
-  expect(roomSnapshot({ room: { ...fixture.active.room, accumulated_evidences: items } })
-    .room.accumulated_evidences.map(item => item.metadata)).toEqual(expected);
-  expect(roomEvents.ItemsUnlocked({ ...fixture.unlock, unlocked_evidences: items })
-    .unlocked_evidences.map(item => item.metadata)).toEqual(expected);
+  expect(roomContentResponse({
+    records: items.map(item => ({ kind: 'evidence', id: item.id, payload: item })),
+  }).records.map(record => record.kind === 'evidence' && record.payload.metadata)).toEqual(expected);
   expect(items.map(item => authorEvidence({
     ...item, is_vital_for_conviction: true,
   })).map(item => item.metadata)).toEqual(expected);

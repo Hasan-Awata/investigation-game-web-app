@@ -94,10 +94,12 @@ export async function request<T>(endpoint: string, decode: Decoder<T>, options: 
         ...(grant ? { 'X-Admin-Grant': grant } : {}),
       },
     });
+    if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);
     if (!response.ok) {
       if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (!policy.public && response.status === 401) handleUnauthorized(token);
       const data = await readError(response);
+      if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);
       if (!policy.public && token === getToken() && response.status === 403 && !data.purchaseRequired) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));
       return failure(data.message || `Operation failed (${response.status}).`, data.errors, {
         status: response.status, ...retryMetadata(response, data.retryAfter),
@@ -138,6 +140,7 @@ export async function requestBlob(endpoint: string, options: RequestInit = {}, c
       if (admin && response.status === 428 && token === getToken()) clearAdminGrant(grant);
       if (response.status === 401) handleUnauthorized(token);
       const data = await readError(response);
+      if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);
       if (token === getToken() && response.status === 403) window.dispatchEvent(new CustomEvent<ForbiddenDetail>(FORBIDDEN_EVENT, { detail: { endpoint, method: options.method ?? 'GET', message: data.message || 'Access denied.' } }));
       return failure(data.message || `Operation failed (${response.status}).`, data.errors, { status: response.status, ...retryMetadata(response, data.retryAfter) });
     }

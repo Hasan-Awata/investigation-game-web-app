@@ -5,17 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\RoomLeaveReason;
 use App\Enums\RoomStatus;
 use App\Exceptions\PurchaseRequired;
-use App\Models\Character;
-use App\Models\Choice;
 use App\Models\GameCase;
 use App\Models\GameRoom;
-use App\Models\Level;
-use App\Models\Zone;
 use App\Services\GameRoomService;
 use App\Services\LocationInspectionService;
+use App\Services\RoomContent;
 use App\Support\Concerns\BroadcastsAfterCommit;
 use App\Support\RoomBroadcastChannels;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -156,7 +152,7 @@ class GameRoomController extends Controller
             return response()->json(['message' => 'Player membership not found.'], 404);
         }
 
-        if (!$this->roomService->removeParticipant($room, $request->user(), $membershipId)) {
+        if (! $this->roomService->removeParticipant($room, $request->user(), $membershipId)) {
             return response()->json(['message' => 'Unable to remove this player from the session.'], 403);
         }
 
@@ -177,138 +173,55 @@ class GameRoomController extends Controller
         return response()->json(['message' => 'Location point inspected.', ...$result->value], 200);
     }
 
-    public function show(Request $request, GameRoom $room): JsonResponse
+    public function show(Request $request, GameRoom $room, RoomContent $content): JsonResponse
     {
-        $room->load([
-            'host:id,username,name,XP',
-            'gameCase.zones.levels',
-            'users:id,room_id,user_id,role',
-            'users.user:id,username,name,XP',
-            'unlockedEvidences' => fn ($query) => $query->where('evidences.case_id', $room->case_id),
-            'unlockedCharacters' => fn ($query) => $query->select([
-                'characters.id', 'characters.case_id', 'characters.zone_id', 'characters.name',
-                'characters.img_url', 'characters.background', 'characters.statement', 'characters.default_status',
-            ])->orderBy('characters.id'),
-            'unlockedLevels' => fn ($query) => $query->select('levels.id')
-                ->whereHas('zone', fn ($zone) => $zone->where('case_id', $room->case_id)),
-            'inspections',
+        return DB::transaction(function () use ($request, $room, $content) {
+            $room = GameRoom::query()->sharedLock()->findOrFail($room->id);
+            $room->load(['host:id,username,name,XP', 'users:id,room_id,user_id,role', 'users.user:id,username,name,XP']);
+            $user = $request->user();
+            $membership = $room->users->firstWhere('user_id', $user->id);
+            abort_unless($membership, 403, 'You are not a participant in this room.');
+
+            $projection = $content->project($room);
+            $snapshot = [
+                ...$room->only(['id', 'invite_code', 'case_id', 'host_user_id', 'status', 'management_trust', 'final_stats']),
+                'host' => $room->host,
+                'users' => $room->users,
+                ...$projection['state'],
+                'briefing_stamp' => RoomContent::stamp($projection['briefing']),
+                'content_stamps' => (object) array_map(fn ($record) => RoomContent::stamp($record['payload']), $projection['records']),
+            ];
+            $token = $user->currentAccessToken();
+            if ($token instanceof PersonalAccessToken && $token->exists) {
+                $snapshot['realtime_channel'] = RoomBroadcastChannels::name($room->id, $membership->id, $token->id);
+            }
+            if (! $request->boolean('state_only')) {
+                $snapshot['game_case'] = $projection['briefing'];
+            }
+
+            return response()->json(['room' => $snapshot])->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
+    public function content(Request $request, GameRoom $room, RoomContent $content): JsonResponse
+    {
+        $validated = $request->validate([
+            'refs' => ['required', 'array', 'list', 'min:1', 'max:50'],
+            'refs.*' => ['required', 'string', 'regex:/^[a-z_]{1,24}:[1-9][0-9]{0,17}$/D'],
         ]);
 
-        $user = $request->user();
-        $membership = $room->users->firstWhere('user_id', $user->id);
-        if (!$membership) {
-            return response()->json(['message' => 'You are not a participant in this room.'], 403);
-        }
+        return DB::transaction(function () use ($request, $room, $content, $validated) {
+            $room = GameRoom::query()->sharedLock()->findOrFail($room->id);
+            abort_unless($room->isParticipant((int) $request->user()->id), 403, 'You are not a participant in this room.');
 
-        $token = $user->currentAccessToken();
-        if ($token instanceof PersonalAccessToken && $token->exists) {
-            $room->setAttribute('realtime_channel', RoomBroadcastChannels::name($room->id, $membership->id, $token->id));
-        }
-
-        $this->projectPlayerLevels($room);
-
-        // Pre-compile evidences strictly from the room's seeded runtime pivot state.
-        $room->setAttribute('accumulated_evidences', $room->unlockedEvidences->values()->map(
-            fn ($evidence) => $evidence->makeHidden(['is_vital_for_conviction'])
-        ));
-
-        $room->setAttribute(
-            'accumulated_characters',
-            $room->unlockedCharacters->map(fn (Character $character) => [
-                'id' => $character->id,
-                'case_id' => $character->case_id,
-                'zone_id' => $character->zone_id,
-                'name' => $character->name,
-                'img_url' => $character->img_url,
-                'background' => $character->background,
-                'statement' => $character->statement,
-                'default_status' => $character->default_status->value,
-                'status' => $character->pivot->status,
-                'current_status' => $character->pivot->status,
-                'is_unlocked' => true,
-            ])->values()
-        );
-
-        // The raw pivot relations carry the same (unsanitized) rows; drop them
-        // so the payload cannot leak the answer key through a second path.
-        $room->unsetRelation('unlockedEvidences');
-        $room->unsetRelation('unlockedCharacters');
-
-        return response()->json(['room' => $room->toArray()], 200);
-    }
-
-    private function projectPlayerLevels(GameRoom $room): void
-    {
-        $case = $room->gameCase;
-        if (!$case) {
-            $room->setAttribute('available_location_point_ids', []);
-
-            return;
-        }
-
-        $discoveredLevels = array_fill_keys($room->unlockedLevels->modelKeys(), true);
-        $eligibleLevels = new Collection($case->zones->flatMap->levels
-            ->filter(fn (Level $level) => isset($discoveredLevels[$level->id]))->all());
-        $eligibleLevels->load('questions.choices');
-        $targetedPoints = $eligibleLevels->isEmpty() ? collect() : Choice::query()
-            ->whereHas('question.level.zone', fn ($zone) => $zone->where('case_id', $room->case_id))
-            ->whereNotNull('outcomes->unlock_location_points')
-            ->get(['outcomes'])
-            ->flatMap(fn (Choice $choice) => $choice->outcomes['unlock_location_points'] ?? [])->flip();
-        $unlockedPoints = $eligibleLevels->isEmpty() ? collect() : DB::table('room_unlocked_location_points')
-            ->where('room_id', $room->id)->pluck('choice_id')->flip();
-        $inspectedPoints = $room->inspections->pluck('choice_id')->flip();
-        $possessedEvidence = $room->unlockedEvidences->modelKeys();
-        $availablePoints = [];
-
-        $case->setRelation('zones', $case->zones->filter(fn (Zone $zone) => $zone->levels
-            ->contains(fn (Level $level) => isset($discoveredLevels[$level->id])))->values());
-
-        foreach ($case->zones->flatMap->levels as $level) {
-            if (!isset($discoveredLevels[$level->id])) {
-                $level->setAttribute('is_initial', false);
-                $level->setAttribute('title', '');
-                $level->setAttribute('details', '');
-                $level->makeHidden(['img_url', 'presentation_type']);
-                $level->setRelation('questions', new Collection());
-
-                continue;
+            $released = $content->project($room)['records'];
+            $records = [];
+            foreach (array_unique($validated['refs']) as $reference) {
+                abort_unless(isset($released[$reference]), 404);
+                $records[] = $released[$reference];
             }
 
-            $questions = $this->locationInspections->openQuestions($level, $room->inspections);
-            foreach ($questions as $question) {
-                $choices = $question->choices->filter(function (Choice $choice) use ($targetedPoints, $unlockedPoints, $inspectedPoints, $possessedEvidence) {
-                    if (isset($targetedPoints[$choice->id]) && !isset($unlockedPoints[$choice->id])) {
-                        return false;
-                    }
-
-                    return isset($inspectedPoints[$choice->id])
-                        || !array_diff($choice->requirements['required_evidence'] ?? [], $possessedEvidence);
-                })->values();
-                array_push($availablePoints, ...$choices->modelKeys());
-                $question->setRelation('choices', $choices);
-            }
-
-            $this->sanitizePlayerChoices($questions);
-            $level->setRelation('questions', $questions->values());
-        }
-
-        $room->setAttribute('available_location_point_ids', $availablePoints);
-    }
-
-    private function sanitizePlayerChoices(Collection $questions): void
-    {
-        $releasedIds = array_fill_keys($questions->modelKeys(), true);
-        $questions->flatMap->choices->each(function (Choice $choice) use ($releasedIds): void {
-            $nextQuestionId = $choice->outcomes['next_question_id'] ?? null;
-            $releasedNextId = (is_int($nextQuestionId) || is_string($nextQuestionId)) && isset($releasedIds[$nextQuestionId])
-                ? (int) $nextQuestionId
-                : null;
-            $choice->setAttribute('next_question_id', $releasedNextId);
-            if ($choice->requirements !== null) {
-                $choice->setAttribute('requirements', array_intersect_key($choice->requirements, ['required_evidence' => true]));
-            }
-            $choice->makeHidden(['outcomes']);
-        });
+            return response()->json(['records' => $records])->header('Cache-Control', 'private, no-store');
+        }, 3);
     }
 }

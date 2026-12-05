@@ -109,10 +109,20 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
       signal.addEventListener('abort', cancel, { once: true });
       const timeout = window.setTimeout(cancel, 15000);
       try {
-        const stateResult = await fetchRoomState(roomId, controller.signal);
-        if (!stateResult.isSuccess) throw new RoomRecoveryError(stateResult.errorMessage, stateResult.status);
-        const incoming = stateResult.value;
         const cached = queryClient.getQueryData<GameRoom>(['gameRoom', joinState.inviteCode]);
+        const stateOnly = cached?.id === roomId && !!cached.game_case && !!cached.briefing_stamp;
+        const stateResult = await (stateOnly
+          ? fetchRoomState(roomId, controller.signal, true)
+          : fetchRoomState(roomId, controller.signal));
+        if (!stateResult.isSuccess) throw new RoomRecoveryError(stateResult.errorMessage, stateResult.status);
+        let incoming = stateResult.value;
+        if (stateOnly && cached.briefing_stamp !== incoming.briefing_stamp) {
+          const updated = await fetchRoomState(roomId, controller.signal);
+          if (!updated.isSuccess) throw new RoomRecoveryError(updated.errorMessage, updated.status);
+          incoming = updated.value;
+        } else if (stateOnly) {
+          incoming = { ...incoming, game_case: cached.game_case };
+        }
         if (cached?.id === incoming.id && cached.status !== 'active' && incoming.status === 'active') {
           return cached;
         }
@@ -162,7 +172,7 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
     const listener = (event: Event) => {
       const detail = (event as CustomEvent<ForbiddenDetail>).detail;
       const path = `/rooms/${roomId}`;
-      if (deniedRef.current || (detail.endpoint !== path && !detail.endpoint.startsWith(`${path}/`))) return;
+      if (deniedRef.current || (detail.endpoint.split('?')[0] !== path && !detail.endpoint.startsWith(`${path}/`))) return;
       if (detail.method !== 'GET') { void refetch({ cancelRefetch: false }); return; }
       denyAccess(detail.message);
     };

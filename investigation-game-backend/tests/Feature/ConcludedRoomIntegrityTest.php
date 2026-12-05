@@ -143,7 +143,7 @@ class ConcludedRoomIntegrityTest extends TestCase
         if ($keys) {
             Event::assertDispatched(ItemsUnlocked::class, function (ItemsUnlocked $event): bool {
                 $this->assertSame([
-                    'unlocked_evidences', 'unlocked_levels', 'character_updates', 'unlocked_location_point_ids',
+                    'released_evidence_ids', 'unlocked_levels', 'character_updates', 'unlocked_location_point_ids',
                 ], array_keys($event->broadcastWith()));
                 $this->assertSame(90, $event->room->management_trust);
 

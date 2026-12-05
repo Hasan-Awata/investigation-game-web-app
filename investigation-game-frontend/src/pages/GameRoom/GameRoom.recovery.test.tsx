@@ -66,15 +66,15 @@ it('reconciles an unknown character delta before adding it to the roster and ann
   let room: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
   mocks.patch.mockImplementation((update: (state: GameRoomState) => GameRoomState) => { room = update(room); });
   renderRoom();
-  const empty = { unlocked_levels: [], unlocked_evidences: [], unlocked_location_point_ids: [], character_updates: [] };
+  const empty = { unlocked_levels: [], released_evidence_ids: [], unlocked_location_point_ids: [], character_updates: [] };
   act(() => events.get('ItemsUnlocked')?.({ ...empty, character_updates: [{ id: 9, status: 'deceased' }] }));
   expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(true);
-  expect(room.accumulated_characters).toEqual([]);
+  expect(room.released_characters).toBeUndefined();
   expect(mocks.toast).not.toHaveBeenCalled();
   const reveal = { ...empty, character_updates: [{ id: 9, status: 'deceased', is_unlocked: true }] };
   act(() => { events.get('ItemsUnlocked')?.(reveal); events.get('ItemsUnlocked')?.(reveal); });
   expect(mocks.refresh).toHaveBeenCalledTimes(3);
-  expect(room.accumulated_characters).toEqual([]);
+  expect(room.released_characters).toBeUndefined();
   expect(mocks.toast.mock.calls.map(([toast]) => toast.icon)).toEqual(['personOfInterest', 'casualtyIdentified']);
 });
 
@@ -99,19 +99,18 @@ it('deduplicates inspections by choice and refreshes the snapshot when a level i
   ]);
   expect(mocks.refresh).toHaveBeenCalledTimes(2);
   mocks.refresh.mockImplementationOnce(async () => {
-    state = { ...state, accumulated_characters: [{
-      id: 9, name: 'Avery', case_id: 1, zone_id: 7, statement: 'I heard the bell.',
-      default_status: 'available', current_status: 'deceased', is_unlocked: true,
+    state = { ...state, unlocked_levels: [{ id: 5, zone_id: 7 }], released_characters: [{
+      id: 9, zone_id: 7, current_status: 'deceased',
     }] };
   });
-  act(() => events.get('ItemsUnlocked')?.({ unlocked_levels: [{ id: 5 }], unlocked_evidences: [], character_updates: [], unlocked_location_point_ids: [] }));
+  act(() => events.get('ItemsUnlocked')?.({ unlocked_levels: [{ id: 5 }], released_evidence_ids: [], character_updates: [], unlocked_location_point_ids: [] }));
   expect(state.unlocked_levels?.map(level => level.id)).toEqual([5]);
-  expect(state.accumulated_characters?.[0]).toMatchObject({ zone_id: 7, statement: 'I heard the bell.', current_status: 'deceased' });
+  expect(state.released_characters?.[0]).toMatchObject({ zone_id: 7, current_status: 'deceased' });
   expect(mocks.refresh).toHaveBeenLastCalledWith(true);
   expect(mocks.refresh).toHaveBeenCalledTimes(3);
   const stable = state;
   act(() => events.get('ItemsUnlocked')?.({
-    unlocked_levels: [{ id: 6 }], unlocked_evidences: [],
+    unlocked_levels: [{ id: 6 }], released_evidence_ids: [],
     character_updates: [{ id: 9, status: 'unexpected' }], unlocked_location_point_ids: [],
   }));
   expect(state).toBe(stable);

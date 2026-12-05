@@ -45,6 +45,7 @@ function loadBrowserImage(url: string, signal: AbortSignal): Promise<boolean> {
 export class RoomMediaCache {
   readonly roomId: number;
   private readonly token: string;
+  private readonly retainForVisit: boolean;
   private readonly entries = new Map<string, Entry>();
   private readonly idle = new Map<string, Entry>();
   private readonly active = new Set<Entry>();
@@ -53,9 +54,15 @@ export class RoomMediaCache {
   private cleared = false;
   private speculativePaused = false;
 
-  constructor(roomId: number, token: string) {
+  constructor(roomId: number, token: string, retainForVisit = false) {
     this.roomId = roomId;
     this.token = token;
+    this.retainForVisit = retainForVisit;
+  }
+
+  private key(endpoint: string) {
+    return this.retainForVisit && endpoint.startsWith('/case-media/')
+      ? endpoint.replace(/&evidence=\d+$/, '') : endpoint;
   }
 
   private accepts(endpoint: string) {
@@ -63,11 +70,13 @@ export class RoomMediaCache {
   }
 
   getSnapshot(endpoint: string): RoomMediaState {
+    endpoint = this.key(endpoint);
     if (!this.accepts(endpoint)) return unavailable;
     return this.entries.get(endpoint)?.snapshot ?? pending;
   }
 
   setImageDimensions(endpoint: string, url: string, dimensions?: ImageDimensions) {
+    endpoint = this.key(endpoint);
     if (!url || !this.accepts(endpoint)) return;
     const entry = this.entries.get(endpoint);
     if (!entry || entry.snapshot.url !== url) return;
@@ -79,7 +88,8 @@ export class RoomMediaCache {
   }
 
   subscribe(endpoint: string, listener: () => void) {
-    if (!this.accepts(endpoint)) return () => {};
+    endpoint = this.key(endpoint);
+    if (this.cleared || this.token !== getToken()) return () => {};
     const entry = this.entries.get(endpoint) ?? this.add(endpoint);
     const retry = entry.snapshot === unavailable;
     if (retry) {
@@ -103,9 +113,29 @@ export class RoomMediaCache {
   }
 
   update(allowed: ReadonlySet<string>, cover?: string, map?: string, released: Iterable<string> = []) {
-    this.allowed = allowed;
+    const previous = this.allowed;
+    this.allowed = new Set([...allowed].map(endpoint => this.key(endpoint)));
     for (const [endpoint, entry] of this.entries) {
-      if (!allowed.has(endpoint)) this.remove(endpoint, entry);
+      const wasAllowed = !previous || previous.has(endpoint);
+      const isAllowed = this.allowed.has(endpoint);
+      if (!isAllowed) {
+        const retain = this.retainForVisit && !!entry.snapshot.url;
+        if (!entry.listeners.size) {
+          if (!retain) this.remove(endpoint, entry);
+          continue;
+        }
+
+        // A viewer can subscribe before its deferred record reaches the allowlist.
+        // Keep the subscription while preventing any unauthorized download or display.
+        entry.prefetch = undefined;
+        entry.controller?.abort();
+        if (!retain) {
+          this.revokeUrl(endpoint, entry);
+          entry.snapshot = pending;
+          entry.bytes = 0;
+        }
+      }
+      if (wasAllowed !== isAllowed) entry.listeners.forEach(notify => notify());
     }
     if (cover) this.prefetch(cover, 'cover');
     if (map) this.prefetch(map, 'map');
@@ -139,6 +169,7 @@ export class RoomMediaCache {
   }
 
   private prefetch(endpoint: string, priority: Prefetch) {
+    endpoint = this.key(endpoint);
     if (!this.accepts(endpoint)) return false;
     const existing = this.entries.get(endpoint);
     if (existing) {
@@ -170,8 +201,8 @@ export class RoomMediaCache {
 
   private drain() {
     if (this.cleared || this.token !== getToken()) return;
-    if (this.active.size === MAX_DOWNLOADS && [...this.entries.values()].some(entry =>
-      entry.snapshot === pending && !entry.controller && (entry.listeners.size || entry.prefetch === 'cover'))) {
+    if (this.active.size === MAX_DOWNLOADS && [...this.entries].some(([endpoint, entry]) =>
+      this.accepts(endpoint) && entry.snapshot === pending && !entry.controller && (entry.listeners.size || entry.prefetch === 'cover'))) {
       this.interruptSpeculative();
       return;
     }
@@ -183,7 +214,7 @@ export class RoomMediaCache {
         (entry: Entry) => entry.prefetch === 'map',
         (entry: Entry) => !this.speculativePaused && !speculativeActive && entry.prefetch === 'speculative',
       ];
-      const queued = [...this.entries].filter(([, entry]) => entry.snapshot === pending && !entry.controller);
+      const queued = [...this.entries].filter(([endpoint, entry]) => this.accepts(endpoint) && entry.snapshot === pending && !entry.controller);
       let next: [string, Entry] | undefined;
       for (const matches of priorities) {
         next = queued.find(([, entry]) => matches(entry));
@@ -211,7 +242,7 @@ export class RoomMediaCache {
 
       if (typeof result === 'boolean') {
         entry.snapshot = result && source ? { url: source, pending: false } : unavailable;
-      } else if (result.isSuccess && (entry.listeners.size || result.value.size <= MAX_IDLE_BYTES)) {
+      } else if (result.isSuccess && (this.retainForVisit || entry.listeners.size || result.value.size <= MAX_IDLE_BYTES)) {
         entry.snapshot = { url: URL.createObjectURL(result.value), pending: false };
         entry.bytes = result.value.size;
       } else {
@@ -228,6 +259,7 @@ export class RoomMediaCache {
   }
 
   private retainIdle(endpoint: string, entry: Entry) {
+    if (this.retainForVisit && entry.snapshot !== unavailable) return;
     if (entry.snapshot === unavailable || entry.bytes > MAX_IDLE_BYTES) {
       this.remove(endpoint, entry);
       return;
@@ -244,8 +276,12 @@ export class RoomMediaCache {
     this.entries.delete(endpoint);
     if (this.idle.delete(endpoint)) this.idleBytes -= entry.bytes;
     entry.controller?.abort();
-    if (entry.snapshot.url && !browserImageSource(endpoint)) URL.revokeObjectURL(entry.snapshot.url);
+    this.revokeUrl(endpoint, entry);
     entry.listeners.forEach(notify => notify());
     entry.listeners.clear();
+  }
+
+  private revokeUrl(endpoint: string, entry: Entry) {
+    if (entry.snapshot.url && !browserImageSource(endpoint)) URL.revokeObjectURL(entry.snapshot.url);
   }
 }

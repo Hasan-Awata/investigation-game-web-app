@@ -169,6 +169,7 @@
       "toggleToLogin": "Already have access? Sign in."
     },
     "gameRoom": {
+      "content": { "loading": "Loading investigation content…", "failed": "Investigation content could not be loaded." },
       "layout": {
         "acknowledge": "Understood",
         "tabs": {

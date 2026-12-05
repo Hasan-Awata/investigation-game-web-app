@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DndContext } from '@dnd-kit/core';
 import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
+import { useRoomContentCache, useRoomRecords } from '@/context/RoomContentContext';
 import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 import type { ToastNotification } from '@/context/RoomContext.shared';
 import { useLeaveRoom } from '@/hooks/useLeaveRoom';
@@ -31,7 +32,7 @@ interface GameRoomLayoutProps {
 
 export default function GameRoomLayout({ accountId, resolutionMessage, finalStats, toasts, onDismissToast, onToastPauseChange }: GameRoomLayoutProps) {
   const { t } = useTranslation();
-  const { room, accumulatedEvidences, accumulatedCharacters, refreshRoomData } = useRoomData();
+  const { room, accumulatedEvidences: initialEvidence, accumulatedCharacters, refreshRoomData } = useRoomData();
   const { viewedEvidences, viewedCharacters, markCharacterAsViewed, globalFeedback, setGlobalFeedback, setGameOverData } = useRoomUI();
 
   const [workspace, setWorkspace] = useState(() => initialWorkspace(room.id));
@@ -50,7 +51,15 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   const closeExitWarning = () => setShowExitWarning(false);
   const departure = useLeaveRoom(room, closeExitWarning);
 
-  const board = usePersonalBoard(accountId, room, accumulatedCharacters);
+  const evidenceContent = useRoomRecords('evidence', room.released_evidence_ids ?? [], activeTab === 'evidences');
+  const accumulatedEvidences = room.released_evidence_ids ? evidenceContent.records : initialEvidence;
+  const { cache, revision } = useRoomContentCache();
+  const characters = useMemo(() => room.released_characters ? room.released_characters.flatMap(reference => {
+    const record = revision ? cache?.read('character', reference.id) : undefined;
+    return record ? [{ ...record, current_status: reference.current_status, is_unlocked: true as const }] : [];
+  }) : accumulatedCharacters, [accumulatedCharacters, cache, revision, room.released_characters]);
+  const board = usePersonalBoard(accountId, room, characters, room.released_characters ?? accumulatedCharacters);
+  const characterContent = useRoomRecords('character', board.placedIds, activeTab === 'characters');
   const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds);
 
   useLayoutEffect(() => {
@@ -84,8 +93,9 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
     handleCharacterDrop: board.moveSuspect,
   });
 
-  const hasUnreadEvidence = accumulatedEvidences.some(ev => !viewedEvidences.has(ev.id));
-  const unreadCharacterCount = board.cards.filter(character => !viewedCharacters.has(character.id)).length;
+  const hasUnreadEvidence = room.released_evidence_ids?.some(id => !viewedEvidences.has(id))
+    ?? accumulatedEvidences.some(evidence => !viewedEvidences.has(evidence.id));
+  const unreadCharacterCount = board.placedIds.filter(id => !viewedCharacters.has(id)).length;
 
   return (
     <DndContext {...drag.contextProps}>
@@ -154,6 +164,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
         }}>
           <RoomWorkspace
             isDragging={drag.isDragging}
+            evidence={{ evidences: accumulatedEvidences, content: evidenceContent }}
             roomId={room.id}
             visitedTabs={visitedTabs}
             managementTrust={room.management_trust}
@@ -161,6 +172,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
             navigation={{ activeTab, hasUnreadEvidence, unreadCharacterCount, onSelectTab: selectWorkspaceTab }}
             verdict={{
               pools: board.pools,
+              content: characterContent,
               canFile: verdict.canFile,
               viewedCharacters,
               isSubmitting: verdict.isSubmitting,

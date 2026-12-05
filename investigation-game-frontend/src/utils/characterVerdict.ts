@@ -3,8 +3,8 @@ import type { Character, GameRoom } from '@/types';
 export type CharacterPoolId = 'unassigned' | 'guilty';
 export type CharacterPoolOrder = Record<CharacterPoolId, readonly number[]>;
 
-export function isVerdictReady(room: Pick<GameRoom, 'accumulated_characters'>): boolean {
-  return (room.accumulated_characters?.length ?? 0) > 0;
+export function isVerdictReady(room: Pick<GameRoom, 'accumulated_characters' | 'released_characters'>): boolean {
+  return (room.released_characters?.length ?? room.accumulated_characters?.length ?? 0) > 0;
 }
 
 export function groupCharacters(characters: readonly Character[], order: CharacterPoolOrder) {

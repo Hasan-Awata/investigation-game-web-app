@@ -872,3 +872,29 @@
   border-block-end: 1px solid var(--accent-crimson);
   color: var(--text-primary);
 }
+
+.contentStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-tight, 0.75rem);
+  margin: 0;
+  padding: 1rem;
+  color: var(--text-primary);
+}
+
+.contentStatus button {
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border: var(--border-thin);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.contentStatus button:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}

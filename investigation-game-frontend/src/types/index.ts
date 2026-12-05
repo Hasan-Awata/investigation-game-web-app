@@ -51,7 +51,8 @@ interface CharacterDossier {
   default_status: CharacterStatus;
 }
 
-export interface Character extends CharacterDossier {
+export interface Character extends Omit<CharacterDossier, 'statement'> {
+  statement?: string;
   current_status: CharacterStatus;
   is_unlocked: true;
 }
@@ -112,7 +113,14 @@ export interface GameRoom {
   final_stats?: FinalStats | null; 
   game_case?: GameCase;
   users?: RoomUser[];
-  unlocked_levels?: { id: number }[];
+  briefing_stamp?: string;
+  content_stamps?: Record<string, string>;
+  unlocked_levels?: { id: number; zone_id?: number }[];
+  released_zones?: { id: number }[];
+  released_questions?: { id: number; level_id: number }[];
+  released_points?: { id: number; question_id: number }[];
+  released_characters?: { id: number; zone_id: number; current_status: CharacterStatus }[];
+  released_evidence_ids?: number[];
   available_location_point_ids?: number[];
   inspections?: RoomInspection[];
   accumulated_evidences?: Evidence[];

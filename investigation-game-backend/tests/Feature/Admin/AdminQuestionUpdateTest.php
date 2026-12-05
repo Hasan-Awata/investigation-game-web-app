@@ -208,7 +208,7 @@ class AdminQuestionUpdateTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($host->createToken('player')->plainTextToken);
         $roomUrl = "/api/rooms/{$room->id}";
-        $this->getJson($roomUrl)->assertOk()->assertJsonPath('room.accumulated_characters.0.id', $culprit->id);
+        $this->getJson($roomUrl)->assertOk()->assertJsonPath('room.released_characters.0.id', $culprit->id);
         $this->get("{$portrait}?room={$room->id}")->assertOk();
         $this->postJson("$roomUrl/suspects/submit", ['guilty_character_ids' => [$culprit->id]])
             ->assertOk()->assertJsonPath('status', 'success');

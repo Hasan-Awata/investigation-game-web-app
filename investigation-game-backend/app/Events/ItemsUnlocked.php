@@ -2,7 +2,6 @@
 
 namespace App\Events;
 
-use App\Models\Evidence;
 use App\Models\GameRoom;
 use App\Support\RoomBroadcastChannels;
 use Illuminate\Broadcasting\InteractsWithSockets;
@@ -41,15 +40,11 @@ class ItemsUnlocked implements ShouldBroadcastNow
             }
         }
 
-        // Evidences are stripped of the conviction flag so the realtime
-        // payload stays identical to the sanitized REST room payload.
+        $evidenceIds = $this->unlockedEvidences?->modelKeys() ?? [];
+        $releasedEvidence = array_values(array_intersect($evidenceIds, $this->room->getPossessedEvidenceIds()));
+
         return [
-            'unlocked_evidences' => $this->unlockedEvidences
-                ? $this->unlockedEvidences
-                    ->map(fn (Evidence $evidence) => $evidence->makeHidden(['is_vital_for_conviction']))
-                    ->values()
-                    ->toArray()
-                : [],
+            'released_evidence_ids' => $releasedEvidence,
             'unlocked_levels' => $this->unlockedLevels?->map(fn ($level) => ['id' => $level->id])->values()->all() ?? [],
             'character_updates' => $releasedUpdates,
             'unlocked_location_point_ids' => $this->unlockedLocationPointIds ?? [],

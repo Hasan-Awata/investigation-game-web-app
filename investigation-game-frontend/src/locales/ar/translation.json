@@ -193,6 +193,7 @@
       "resumeMore": "تحميل المزيد"
     },
     "gameRoom": {
+      "content": { "loading": "جارٍ تحميل محتوى التحقيق…", "failed": "تعذّر تحميل محتوى التحقيق." },
       "characterFolio": {
         "unreadIntel": "معلومات جديدة",
         "unreadCharacters": "الشخصيات ذات المعلومات غير المقروءة ({{count}})",

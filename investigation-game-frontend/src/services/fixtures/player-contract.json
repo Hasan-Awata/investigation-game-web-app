@@ -48,126 +48,17 @@
     "active": {
         "room": {
             "id": 1,
+            "invite_code": "FIX123",
             "case_id": 1,
             "host_user_id": 1,
-            "invite_code": "FIX123",
             "status": "active",
             "management_trust": 100,
-            "created_at": "2026-01-02T12:00:00.000000Z",
-            "updated_at": "2026-01-02T12:00:00.000000Z",
             "final_stats": null,
-            "realtime_channel": "room.1.member.1.token.1",
-            "available_location_point_ids": [
-                1
-            ],
-            "accumulated_evidences": [
-                {
-                    "id": 1,
-                    "case_id": 1,
-                    "title": "Fixture photo",
-                    "description": null,
-                    "evidence_type": "image",
-                    "audio_url": null,
-                    "img_url": null,
-                    "is_initial": true,
-                    "created_at": "2026-01-02T12:00:00.000000Z",
-                    "updated_at": "2026-01-02T12:00:00.000000Z",
-                    "metadata": null,
-                    "pivot": {
-                        "room_id": 1,
-                        "evidence_id": 1,
-                        "created_at": "2026-01-02T12:00:00.000000Z",
-                        "updated_at": "2026-01-02T12:00:00.000000Z"
-                    }
-                }
-            ],
-            "accumulated_characters": [
-                {
-                    "id": 1,
-                    "case_id": 1,
-                    "zone_id": 1,
-                    "name": "Fixture suspect",
-                    "img_url": null,
-                    "background": null,
-                    "statement": "I arrived at nine.",
-                    "default_status": "available",
-                    "status": "available",
-                    "current_status": "available",
-                    "is_unlocked": true
-                }
-            ],
             "host": {
                 "id": 1,
                 "username": "fixture-host",
                 "name": "Fixture Host",
                 "XP": 0
-            },
-            "game_case": {
-                "id": 1,
-                "title": "Fixture Case",
-                "story": "Synthetic story",
-                "XP_on_solve": 10,
-                "created_at": "2026-01-02T12:00:00.000000Z",
-                "updated_at": "2026-01-02T12:00:00.000000Z",
-                "img_url": null,
-                "rating_stars": 5,
-                "age_rating": "Unrated",
-                "estimated_playtime": null,
-                "difficulty": "Standard",
-                "tags": null,
-                "author_name": "System",
-                "is_published": true,
-                "map_url": null,
-                "price_usd_cents": null,
-                "zones": [
-                    {
-                        "id": 1,
-                        "case_id": 1,
-                        "title": "Fixture Zone",
-                        "description": null,
-                        "order_index": 1,
-                        "created_at": "2026-01-02T12:00:00.000000Z",
-                        "updated_at": "2026-01-02T12:00:00.000000Z",
-                        "coord_x": null,
-                        "coord_y": null,
-                        "levels": [
-                            {
-                                "id": 1,
-                                "title": "Records Office",
-                                "details": "Synthetic level",
-                                "order_index": 1,
-                                "created_at": "2026-01-02T12:00:00.000000Z",
-                                "updated_at": "2026-01-02T12:00:00.000000Z",
-                                "img_url": null,
-                                "is_initial": true,
-                                "presentation_type": "location",
-                                "zone_id": 1,
-                                "questions": [
-                                    {
-                                        "id": 1,
-                                        "level_id": 1,
-                                        "text": "Front desk",
-                                        "img_url": null,
-                                        "created_at": "2026-01-02T12:00:00.000000Z",
-                                        "updated_at": "2026-01-02T12:00:00.000000Z",
-                                        "order_index": 1,
-                                        "choices": [
-                                            {
-                                                "id": 1,
-                                                "question_id": 1,
-                                                "text": "10,20 | Open the alcove",
-                                                "created_at": "2026-01-02T12:00:00.000000Z",
-                                                "updated_at": "2026-01-02T12:00:00.000000Z",
-                                                "requirements": null,
-                                                "next_question_id": null
-                                            }
-                                        ]
-                                    }
-                                ]
-                            }
-                        ]
-                    }
-                ]
             },
             "users": [
                 {
@@ -186,16 +77,198 @@
             "unlocked_levels": [
                 {
                     "id": 1,
-                    "pivot": {
-                        "room_id": 1,
-                        "level_id": 1,
-                        "created_at": "2026-01-02T12:00:00.000000Z",
-                        "updated_at": "2026-01-02T12:00:00.000000Z"
+                    "zone_id": 1
+                }
+            ],
+            "released_zones": [
+                {
+                    "id": 1
+                }
+            ],
+            "released_questions": [
+                {
+                    "id": 1,
+                    "level_id": 1
+                }
+            ],
+            "released_points": [
+                {
+                    "id": 1,
+                    "question_id": 1
+                }
+            ],
+            "released_characters": [
+                {
+                    "id": 1,
+                    "zone_id": 1,
+                    "current_status": "available"
+                }
+            ],
+            "released_evidence_ids": [
+                1
+            ],
+            "available_location_point_ids": [
+                1
+            ],
+            "inspections": [],
+            "briefing_stamp": "ca3c2d5035656dda",
+            "content_stamps": {
+                "campaign:1": "7222b483635b1b9c",
+                "zone:1": "aa5d158250342b26",
+                "lead:1": "769ac16097d204ca",
+                "level:1": "e4d82e5a2890de91",
+                "question:1": "d88e7a41620a7f99",
+                "point:1": "176e336bcbea2ea3",
+                "character:1": "6dac1ce5371be84d",
+                "dossier:1": "59bdbe4b2e1c98e8",
+                "evidence:1": "a9f296d33aca95c2"
+            },
+            "realtime_channel": "room.1.member.1.token.1",
+            "game_case": {
+                "id": 1,
+                "title": "Fixture Case",
+                "story": "Synthetic story",
+                "XP_on_solve": 10,
+                "img_url": null,
+                "rating_stars": 5,
+                "age_rating": "Unrated",
+                "estimated_playtime": null,
+                "difficulty": "Standard",
+                "tags": null,
+                "author_name": "System",
+                "price_usd_cents": null
+            }
+        }
+    },
+    "stateOnly": {
+        "room": {
+            "id": 1,
+            "invite_code": "FIX123",
+            "case_id": 1,
+            "host_user_id": 1,
+            "status": "active",
+            "management_trust": 100,
+            "final_stats": null,
+            "host": {
+                "id": 1,
+                "username": "fixture-host",
+                "name": "Fixture Host",
+                "XP": 0
+            },
+            "users": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "user_id": 1,
+                    "role": "host",
+                    "user": {
+                        "id": 1,
+                        "username": "fixture-host",
+                        "name": "Fixture Host",
+                        "XP": 0
                     }
                 }
             ],
-            "inspections": []
+            "unlocked_levels": [
+                {
+                    "id": 1,
+                    "zone_id": 1
+                }
+            ],
+            "released_zones": [
+                {
+                    "id": 1
+                }
+            ],
+            "released_questions": [
+                {
+                    "id": 1,
+                    "level_id": 1
+                }
+            ],
+            "released_points": [
+                {
+                    "id": 1,
+                    "question_id": 1
+                }
+            ],
+            "released_characters": [
+                {
+                    "id": 1,
+                    "zone_id": 1,
+                    "current_status": "available"
+                }
+            ],
+            "released_evidence_ids": [
+                1
+            ],
+            "available_location_point_ids": [
+                1
+            ],
+            "inspections": [],
+            "briefing_stamp": "ca3c2d5035656dda",
+            "content_stamps": {
+                "campaign:1": "7222b483635b1b9c",
+                "zone:1": "aa5d158250342b26",
+                "lead:1": "769ac16097d204ca",
+                "level:1": "e4d82e5a2890de91",
+                "question:1": "d88e7a41620a7f99",
+                "point:1": "176e336bcbea2ea3",
+                "character:1": "6dac1ce5371be84d",
+                "dossier:1": "59bdbe4b2e1c98e8",
+                "evidence:1": "a9f296d33aca95c2"
+            },
+            "realtime_channel": "room.1.member.1.token.1"
         }
+    },
+    "content": {
+        "records": [
+            {
+                "kind": "evidence",
+                "id": 1,
+                "payload": {
+                    "id": 1,
+                    "case_id": 1,
+                    "title": "Fixture photo",
+                    "description": null,
+                    "evidence_type": "image",
+                    "audio_url": null,
+                    "img_url": null,
+                    "is_initial": true,
+                    "metadata": null
+                }
+            },
+            {
+                "kind": "character",
+                "id": 1,
+                "payload": {
+                    "id": 1,
+                    "case_id": 1,
+                    "name": "Fixture suspect",
+                    "img_url": null,
+                    "default_status": "available",
+                    "zone_id": 1
+                }
+            },
+            {
+                "kind": "dossier",
+                "id": 1,
+                "payload": {
+                    "id": 1,
+                    "background": null,
+                    "statement": "I arrived at nine."
+                }
+            },
+            {
+                "kind": "point",
+                "id": 1,
+                "payload": {
+                    "id": 1,
+                    "question_id": 1,
+                    "text": "10,20 | Open the alcove"
+                }
+            }
+        ]
     },
     "inspection": {
         "message": "Location point inspected.",
@@ -220,7 +293,7 @@
         }
     },
     "pointUnlock": {
-        "unlocked_evidences": [],
+        "released_evidence_ids": [],
         "unlocked_levels": [],
         "character_updates": [],
         "unlocked_location_point_ids": [
@@ -228,20 +301,8 @@
         ]
     },
     "unlock": {
-        "unlocked_evidences": [
-            {
-                "id": 2,
-                "case_id": 1,
-                "title": "Fixture proof",
-                "description": null,
-                "evidence_type": "image",
-                "audio_url": null,
-                "img_url": null,
-                "is_initial": false,
-                "created_at": "2026-01-02T12:00:00.000000Z",
-                "updated_at": "2026-01-02T12:00:00.000000Z",
-                "metadata": null
-            }
+        "released_evidence_ids": [
+            2
         ],
         "unlocked_levels": [],
         "character_updates": [],
@@ -261,13 +322,11 @@
     "terminal": {
         "room": {
             "id": 1,
+            "invite_code": "FIX123",
             "case_id": 1,
             "host_user_id": 1,
-            "invite_code": "FIX123",
             "status": "failed",
             "management_trust": 0,
-            "created_at": "2026-01-02T12:00:00.000000Z",
-            "updated_at": "2026-01-02T12:01:00.000000Z",
             "final_stats": {
                 "time_taken": "1 minute",
                 "xp_gained": 0,
@@ -280,162 +339,11 @@
                     "1": 0
                 }
             },
-            "realtime_channel": "room.1.member.1.token.1",
-            "available_location_point_ids": [
-                1,
-                2
-            ],
-            "accumulated_evidences": [
-                {
-                    "id": 1,
-                    "case_id": 1,
-                    "title": "Fixture photo",
-                    "description": null,
-                    "evidence_type": "image",
-                    "audio_url": null,
-                    "img_url": null,
-                    "is_initial": true,
-                    "created_at": "2026-01-02T12:00:00.000000Z",
-                    "updated_at": "2026-01-02T12:00:00.000000Z",
-                    "metadata": null,
-                    "pivot": {
-                        "room_id": 1,
-                        "evidence_id": 1,
-                        "created_at": "2026-01-02T12:00:00.000000Z",
-                        "updated_at": "2026-01-02T12:00:00.000000Z"
-                    }
-                },
-                {
-                    "id": 2,
-                    "case_id": 1,
-                    "title": "Fixture proof",
-                    "description": null,
-                    "evidence_type": "image",
-                    "audio_url": null,
-                    "img_url": null,
-                    "is_initial": false,
-                    "created_at": "2026-01-02T12:00:00.000000Z",
-                    "updated_at": "2026-01-02T12:00:00.000000Z",
-                    "metadata": null,
-                    "pivot": {
-                        "room_id": 1,
-                        "evidence_id": 2,
-                        "created_at": "2026-01-02T12:00:00.000000Z",
-                        "updated_at": "2026-01-02T12:00:00.000000Z"
-                    }
-                }
-            ],
-            "accumulated_characters": [
-                {
-                    "id": 1,
-                    "case_id": 1,
-                    "zone_id": 1,
-                    "name": "Fixture suspect",
-                    "img_url": null,
-                    "background": null,
-                    "statement": "I arrived at nine.",
-                    "default_status": "available",
-                    "status": "available",
-                    "current_status": "available",
-                    "is_unlocked": true
-                }
-            ],
             "host": {
                 "id": 1,
                 "username": "fixture-host",
                 "name": "Fixture Host",
                 "XP": 0
-            },
-            "game_case": {
-                "id": 1,
-                "title": "Fixture Case",
-                "story": "Synthetic story",
-                "XP_on_solve": 10,
-                "created_at": "2026-01-02T12:00:00.000000Z",
-                "updated_at": "2026-01-02T12:00:00.000000Z",
-                "img_url": null,
-                "rating_stars": 5,
-                "age_rating": "Unrated",
-                "estimated_playtime": null,
-                "difficulty": "Standard",
-                "tags": null,
-                "author_name": "System",
-                "is_published": true,
-                "map_url": null,
-                "price_usd_cents": null,
-                "zones": [
-                    {
-                        "id": 1,
-                        "case_id": 1,
-                        "title": "Fixture Zone",
-                        "description": null,
-                        "order_index": 1,
-                        "created_at": "2026-01-02T12:00:00.000000Z",
-                        "updated_at": "2026-01-02T12:00:00.000000Z",
-                        "coord_x": null,
-                        "coord_y": null,
-                        "levels": [
-                            {
-                                "id": 1,
-                                "title": "Records Office",
-                                "details": "Synthetic level",
-                                "order_index": 1,
-                                "created_at": "2026-01-02T12:00:00.000000Z",
-                                "updated_at": "2026-01-02T12:00:00.000000Z",
-                                "img_url": null,
-                                "is_initial": true,
-                                "presentation_type": "location",
-                                "zone_id": 1,
-                                "questions": [
-                                    {
-                                        "id": 1,
-                                        "level_id": 1,
-                                        "text": "Front desk",
-                                        "img_url": null,
-                                        "created_at": "2026-01-02T12:00:00.000000Z",
-                                        "updated_at": "2026-01-02T12:00:00.000000Z",
-                                        "order_index": 1,
-                                        "choices": [
-                                            {
-                                                "id": 1,
-                                                "question_id": 1,
-                                                "text": "10,20 | Open the alcove",
-                                                "created_at": "2026-01-02T12:00:00.000000Z",
-                                                "updated_at": "2026-01-02T12:00:00.000000Z",
-                                                "requirements": null,
-                                                "next_question_id": 2
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "id": 2,
-                                        "level_id": 1,
-                                        "text": "Storage alcove",
-                                        "img_url": null,
-                                        "created_at": "2026-01-02T12:00:00.000000Z",
-                                        "updated_at": "2026-01-02T12:00:00.000000Z",
-                                        "order_index": 2,
-                                        "choices": [
-                                            {
-                                                "id": 2,
-                                                "question_id": 2,
-                                                "text": "35,40 | Check the cabinet",
-                                                "created_at": "2026-01-02T12:00:00.000000Z",
-                                                "updated_at": "2026-01-02T12:00:00.000000Z",
-                                                "requirements": {
-                                                    "required_evidence": [
-                                                        1
-                                                    ]
-                                                },
-                                                "next_question_id": null
-                                            }
-                                        ]
-                                    }
-                                ]
-                            }
-                        ]
-                    }
-                ]
             },
             "users": [
                 {
@@ -454,32 +362,93 @@
             "unlocked_levels": [
                 {
                     "id": 1,
-                    "pivot": {
-                        "room_id": 1,
-                        "level_id": 1,
-                        "created_at": "2026-01-02T12:00:00.000000Z",
-                        "updated_at": "2026-01-02T12:00:00.000000Z"
-                    }
+                    "zone_id": 1
                 }
+            ],
+            "released_zones": [
+                {
+                    "id": 1
+                }
+            ],
+            "released_questions": [
+                {
+                    "id": 1,
+                    "level_id": 1
+                },
+                {
+                    "id": 2,
+                    "level_id": 1
+                }
+            ],
+            "released_points": [
+                {
+                    "id": 1,
+                    "question_id": 1
+                },
+                {
+                    "id": 2,
+                    "question_id": 2
+                }
+            ],
+            "released_characters": [
+                {
+                    "id": 1,
+                    "zone_id": 1,
+                    "current_status": "available"
+                }
+            ],
+            "released_evidence_ids": [
+                1,
+                2
+            ],
+            "available_location_point_ids": [
+                1,
+                2
             ],
             "inspections": [
                 {
                     "id": 1,
                     "room_id": 1,
                     "choice_id": 1,
-                    "is_dead_end": false,
-                    "created_at": "2026-01-02T12:00:00.000000Z",
-                    "updated_at": "2026-01-02T12:00:00.000000Z"
+                    "is_dead_end": false
                 },
                 {
                     "id": 2,
                     "room_id": 1,
                     "choice_id": 2,
-                    "is_dead_end": false,
-                    "created_at": "2026-01-02T12:00:00.000000Z",
-                    "updated_at": "2026-01-02T12:00:00.000000Z"
+                    "is_dead_end": false
                 }
-            ]
+            ],
+            "briefing_stamp": "ca3c2d5035656dda",
+            "content_stamps": {
+                "campaign:1": "7222b483635b1b9c",
+                "zone:1": "aa5d158250342b26",
+                "lead:1": "769ac16097d204ca",
+                "level:1": "e4d82e5a2890de91",
+                "question:1": "d88e7a41620a7f99",
+                "point:1": "176e336bcbea2ea3",
+                "question:2": "ebd75329415e6395",
+                "point:2": "cdc1e5753cdc794d",
+                "character:1": "6dac1ce5371be84d",
+                "dossier:1": "59bdbe4b2e1c98e8",
+                "evidence:1": "a9f296d33aca95c2",
+                "evidence:2": "547f6c268ebdbe2c"
+            },
+            "realtime_channel": "room.1.member.1.token.1",
+            "game_case": {
+                "id": 1,
+                "title": "Fixture Case",
+                "story": "Synthetic story",
+                "XP_on_solve": 10,
+                "img_url": null,
+                "rating_stars": 5,
+                "age_rating": "Unrated",
+                "estimated_playtime": null,
+                "difficulty": "Standard",
+                "tags": null,
+                "author_name": "System",
+                "price_usd_cents": null
+            }
         }
     },
     "transition": {

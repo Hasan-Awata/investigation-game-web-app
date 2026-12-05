@@ -1,7 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Character, GameRoom, Level } from '@/types';
 import CampaignTab from './CampaignTab';
+import RoomContentProvider from '@/context/RoomContentProvider';
+import deferredFixture from '@/services/fixtures/player-contract.json';
+import { roomSnapshot } from '@/services/roomContract';
 import { RoomDataProvider } from '@/context/RoomContext';
 import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 
@@ -168,4 +171,56 @@ describe('lead navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: /backToMap/ }));
     expect(screen.getByRole('button', { name: 'Enter zone' })).toBeInTheDocument();
   });
+});
+
+it('loads campaign summaries, the selected lead, workspace records, and dossier text at their first use', async () => {
+  localStorage.setItem('auth_token', 'campaign-test');
+  const requested: string[][] = [];
+  const records = {
+    'campaign:1': { id: 1, map_url: null },
+    'zone:1': { id: 1, case_id: 1, title: 'Pinned district', order_index: 1, lead_slots: [1] },
+    'lead:1': { id: 1, zone_id: 1, title: 'Warehouse', is_initial: true, order_index: 1, slot: 0 },
+    'character:1': { id: 1, case_id: 1, zone_id: 1, name: 'Witness', default_status: 'available' },
+    'level:1': { id: 1, zone_id: 1, title: 'Warehouse', details: 'Look for the ledger.', is_initial: true, order_index: 1 },
+    'question:1': { id: 1, level_id: 1, text: 'Desk' },
+    'point:1': { id: 1, question_id: 1, text: '40,50 | Open the ledger' },
+    'dossier:1': { id: 1, statement: 'The ledger was missing.' },
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const refs = new URL(url).searchParams.getAll('refs[]');
+    requested.push(refs);
+    return Response.json({ records: refs.map(ref => {
+      const payload = records[ref as keyof typeof records];
+      return { kind: ref.split(':')[0], id: payload.id, payload };
+    }) });
+  }));
+  const room: GameRoom = {
+    ...roomSnapshot(deferredFixture.active).room,
+    content_stamps: Object.fromEntries(Object.keys(records).map(key => [key, key])), released_characters: [{ id: 1, zone_id: 1, current_status: 'available' }],
+  };
+  const board = { markIntelRead: vi.fn(), hasAdded: () => false, addSuspect: vi.fn() };
+  const view = render(<RoomDataProvider room={room} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}>
+    <RoomContentProvider roomId={1} stamps={room.content_stamps} token="campaign-test">
+      <PersonalBoardContext.Provider value={board}><CampaignTab /></PersonalBoardContext.Provider>
+    </RoomContentProvider>
+  </RoomDataProvider>);
+  await waitFor(() => expect(requested.flat()).toEqual(['campaign:1', 'zone:1', 'lead:1', 'character:1']));
+  await waitFor(() => expect(screen.queryByText('pages.gameRoom.content.loading')).not.toBeInTheDocument());
+  openZone();
+  expect(await screen.findByText('Look for the ledger.')).toBeVisible();
+  expect(requested.at(-1)).toEqual(['level:1']);
+  fireEvent.click(screen.getByRole('button', { name: 'Show workspace' }));
+  await waitFor(() => expect(requested.at(-1)).toEqual(['question:1', 'point:1']));
+  fireEvent.click(screen.getByRole('button', { name: /Witness/ }));
+  const reader = screen.getByRole('button', { name: 'pages.gameRoom.campaign.dossier.statement' });
+  expect(requested.flat()).not.toContain('dossier:1');
+  fireEvent.click(reader);
+  expect(await screen.findByText('The ledger was missing.')).toBeVisible();
+  fireEvent.click(reader);
+  fireEvent.click(reader);
+  expect(await screen.findByText('The ledger was missing.')).toBeVisible();
+  expect(requested.flat().filter(ref => ref === 'dossier:1')).toHaveLength(1);
+  view.unmount();
+  vi.unstubAllGlobals();
+  localStorage.clear();
 });

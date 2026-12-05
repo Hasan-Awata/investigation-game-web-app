@@ -5,7 +5,6 @@ import type { FinalStats, GameRoom } from '@/types';
 import { InvalidPayload, type Decoder } from '@/services/decode';
 import { roomEvents } from '@/services/roomContract';
 import { getToken } from '@/services/request';
-import { patchArray } from '@/utils/parsers';
 import { createRoomEcho } from './createRoomEcho';
 
 interface RoomRealtimeOptions {
@@ -125,33 +124,23 @@ export function useRoomRealtime({
 
     const announcedReveals = new Set<number>();
     listen('ItemsUnlocked', roomEvents.ItemsUnlocked, event => {
-      const { character_updates: updates, unlocked_evidences, unlocked_levels, unlocked_location_point_ids } = event;
-      // A new level can release a dossier without a character delta.
-      let rosterChanged = unlocked_levels.length > 0;
-      let wrongCase = false;
+      const { character_updates: updates, released_evidence_ids, unlocked_levels } = event;
       const byId = new Map(updates.map(update => [update.id, update]));
-      let known = new Map<number, NonNullable<GameRoom['accumulated_characters']>[number]>();
+      let known = new Map<number, { current_status: string }>();
       patchRoomData(oldRoom => {
-        const characters = oldRoom.accumulated_characters ?? [];
-        if (updates.length) known = new Map(characters.map(character => [character.id, character]));
-        wrongCase = unlocked_evidences.some(evidence => evidence.case_id !== oldRoom.case_id);
-        if (wrongCase) return oldRoom;
-        rosterChanged ||= updates.some(update => !known.has(update.id));
+        const characters = oldRoom.released_characters ?? oldRoom.accumulated_characters ?? [];
+        known = new Map(characters.map(character => [character.id, character]));
         return {
           ...oldRoom,
-          available_location_point_ids: Array.from(new Set([...(oldRoom.available_location_point_ids ?? []), ...unlocked_location_point_ids])),
-          accumulated_evidences: patchArray(oldRoom.accumulated_evidences, unlocked_evidences),
-          unlocked_levels: patchArray(oldRoom.unlocked_levels, unlocked_levels),
-          accumulated_characters: updates.length ? characters.map(character => {
+          released_evidence_ids: Array.from(new Set([...(oldRoom.released_evidence_ids ?? []), ...released_evidence_ids])),
+          released_characters: oldRoom.released_characters?.map(character => {
             const status = byId.get(character.id)?.status;
             return status === undefined || status === character.current_status
               ? character : { ...character, current_status: status };
-          }) : characters,
+          }),
         };
       });
-      if (wrongCase) { reconcile(); return; }
-      if (rosterChanged) reconcile(true);
-      else if (unlocked_evidences.length || unlocked_location_point_ids.length) reconcile();
+      reconcile(true);
       for (const update of updates) {
         const character = known.get(update.id);
         const newReveal = update.is_unlocked === true && !character && !announcedReveals.has(update.id);
@@ -170,10 +159,10 @@ export function useRoomRealtime({
           });
         }
       }
-      if (unlocked_evidences.length) {
+      if (released_evidence_ids.length) {
         addGlobalToastRef.current({
           type: 'evidence', title: tRef.current('pages.gameRoom.hooks.phase.evidenceRecovered'), icon: 'evidenceRecovered',
-          message: tRef.current('pages.gameRoom.hooks.phase.evidenceRecoveredMsg', { count: unlocked_evidences.length }),
+          message: tRef.current('pages.gameRoom.hooks.phase.evidenceRecoveredMsg', { count: released_evidence_ids.length }),
         });
       }
       if (unlocked_levels.length) {

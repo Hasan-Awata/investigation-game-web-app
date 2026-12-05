@@ -65,6 +65,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/rooms/{room}/members/{membership}', [GameRoomController::class, 'removeParticipant'])
             ->whereNumber('membership');
         Route::get('/rooms/{room}', [GameRoomController::class, 'show']);
+        Route::get('/rooms/{room}/content', [GameRoomController::class, 'content']);
 
         // Core Gameplay Loop
         Route::post('/rooms/{room}/inspect', [GameRoomController::class, 'inspect']);

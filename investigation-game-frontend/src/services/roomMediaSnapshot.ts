@@ -1,9 +1,18 @@
 import type { GameRoom } from '@/types';
+import type { RoomRecordPayload } from './roomContract';
 import { readTemplate, templateDefinition } from '@/features/evidence/presentation/catalog';
 import { assetUrl } from '@/utils/assetUrl';
 import { browserImageSource, isImageEndpoint, roomImageKey, roomMediaEndpoint } from './caseMediaEndpoint';
 
-export function roomMediaSnapshot(room: GameRoom) {
+interface LoadedMediaRecords {
+  mapUrl?: string | null;
+  levels: RoomRecordPayload<'level'>[];
+  questions: RoomRecordPayload<'question'>[];
+  evidence: RoomRecordPayload<'evidence'>[];
+  characters: RoomRecordPayload<'character'>[];
+}
+
+export function roomMediaSnapshot(room: GameRoom, loaded?: LoadedMediaRecords) {
   const allowed = new Set<string>();
   const add = (source?: string | null, evidenceId?: number) => {
     const endpoint = roomMediaEndpoint(source, room.id, evidenceId);
@@ -17,16 +26,16 @@ export function roomMediaSnapshot(room: GameRoom) {
   };
 
   const cover = addImage(room.game_case?.img_url);
-  const map = addImage(room.game_case?.map_url && assetUrl(room.game_case.map_url));
-  for (const zone of room.game_case?.zones ?? []) {
-    for (const level of zone.levels ?? []) {
-      add(level.img_url);
-      for (const question of level.questions ?? []) add(question.img_url);
-    }
-  }
+  const mapUrl = loaded ? loaded.mapUrl : room.game_case?.map_url;
+  const map = addImage(mapUrl && assetUrl(mapUrl));
+  const levels = loaded?.levels ?? room.game_case?.zones?.flatMap(zone => zone.levels ?? []) ?? [];
+  const questions = loaded?.questions ?? room.game_case?.zones?.flatMap(zone =>
+    (zone.levels ?? []).flatMap(level => level.questions ?? [])) ?? [];
+  for (const level of levels) add(level.img_url);
+  for (const question of questions) add(question.img_url);
 
   const evidencePhotos = new Map<number, string[]>();
-  for (const evidence of room.accumulated_evidences ?? []) {
+  for (const evidence of loaded?.evidence ?? room.accumulated_evidences ?? []) {
     const photos = new Set<string>();
     const metadataUrl = evidence.metadata && 'url' in evidence.metadata ? evidence.metadata.url : undefined;
     add(evidence.img_url);
@@ -63,7 +72,7 @@ export function roomMediaSnapshot(room: GameRoom) {
   }
 
   const portraits = new Map<number, string[]>();
-  for (const character of room.accumulated_characters ?? []) {
+  for (const character of loaded?.characters ?? room.accumulated_characters ?? []) {
     const portrait = addImage(character.img_url);
     portraits.set(character.id, portrait ? [portrait] : []);
   }

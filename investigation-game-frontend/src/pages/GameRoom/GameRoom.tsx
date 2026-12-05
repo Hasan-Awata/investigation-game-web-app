@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from '
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
+import RoomContentProvider from '@/context/RoomContentProvider';
 import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
 import type { GlobalFeedback } from '@/context/RoomContext.shared';
 import { useGameRoom } from '@/hooks/useGameRoom';
@@ -34,7 +35,7 @@ export default function GameRoom({ accountId, verifiedToken }: { accountId?: num
   const token = useSyncExternalStore(subscribe, getToken);
 
   const verifiedAccount = token && token === verifiedToken ? accountId : undefined;
-  return <RoomSession key={`${token}:${verifiedAccount}`} inviteCode={inviteCode} token={verifiedAccount ? token : null}
+  return <RoomSession key={`${inviteCode}:${token}:${verifiedAccount}`} inviteCode={inviteCode} token={verifiedAccount ? token : null}
     accountId={verifiedAccount} />;
 }
 
@@ -121,12 +122,14 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
         addGlobalToast={addGlobalToast}
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}
       >
-        <RoomMediaCacheProvider key={room.id} roomId={room.id} token={token} room={room}>
-          <DocumentSnapshotProvider key={accountId}>
-            <GameRoomLayout accountId={accountId} resolutionMessage={resolutionMessage}
-              finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
-          </DocumentSnapshotProvider>
-        </RoomMediaCacheProvider>
+        <RoomContentProvider key={room.id} roomId={room.id} stamps={room.content_stamps} token={token}>
+          <RoomMediaCacheProvider roomId={room.id} token={token} room={room}>
+            <DocumentSnapshotProvider>
+              <GameRoomLayout accountId={accountId} resolutionMessage={resolutionMessage}
+                finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
+            </DocumentSnapshotProvider>
+          </RoomMediaCacheProvider>
+        </RoomContentProvider>
       </RoomUIProvider>
     </RoomDataProvider>
   );

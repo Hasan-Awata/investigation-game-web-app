@@ -57,10 +57,10 @@ export const restartRoom = async (caseId: number, inviteCode: string) => {
   return result.isSuccess ? success(result.value.room) : result;
 };
 
-export const fetchRoomState = async (roomId: number, signal?: AbortSignal): Promise<Result<GameRoom>> => {
-  const result = await request(`/rooms/${roomId}`, value => {
+export const fetchRoomState = async (roomId: number, signal?: AbortSignal, stateOnly = false): Promise<Result<GameRoom>> => {
+  const result = await request(`/rooms/${roomId}${stateOnly ? '?state_only=1' : ''}`, value => {
     const snapshot = roomSnapshot(value);
-    return snapshot.room.id === roomId ? snapshot : invalid();
+    return snapshot.room.id === roomId && (stateOnly || snapshot.room.game_case) ? snapshot : invalid();
   }, { signal });
   return result.isSuccess ? success(result.value.room) : result;
 };

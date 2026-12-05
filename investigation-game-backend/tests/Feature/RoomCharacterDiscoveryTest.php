@@ -78,8 +78,9 @@ final class RoomCharacterDiscoveryTest extends TestCase
         } else {
             $this->postJson("{$url}/inspect", ['choice_id' => $locateVault])->assertOk();
             $this->assertRoster($url, [$witness->id, $guard->id], $culprit->name);
-            $this->getJson($url)->assertOk()
-                ->assertJsonPath('room.game_case.zones.1.levels.0.questions.0.text', 'Locked lead');
+            $questionId = $zone->levels()->orderBy('id')->firstOrFail()->questions()->firstOrFail()->id;
+            $this->getJson("{$url}/content?refs[]=question:{$questionId}")->assertOk()
+                ->assertJsonPath('records.0.payload.text', 'Locked lead');
         }
 
         $this->getJson($media)->assertNotFound();
@@ -113,14 +114,13 @@ final class RoomCharacterDiscoveryTest extends TestCase
         $this->asPlayer($guestToken);
         $snapshot = $this->getJson($url)->assertOk()->assertJsonMissingPath('room.characters')
             ->assertJsonMissingPath('room.unlocked_characters')->assertJsonMissingPath('room.game_case.characters');
-        $roster = $snapshot->json('room.accumulated_characters');
+        $roster = $snapshot->json('room.released_characters');
         $this->assertSame([$witness->id, $culprit->id, $guard->id], array_column($roster, 'id'));
-        $this->assertSame([
-            'id' => $culprit->id, 'case_id' => $case->id, 'zone_id' => $zone->id,
-            'name' => $culprit->name, 'img_url' => $culprit->img_url, 'background' => 'Worked at the vault.',
-            'statement' => CaseBundleFactory::VAULT_STATEMENT, 'default_status' => 'available', 'status' => 'deceased',
-            'current_status' => 'deceased', 'is_unlocked' => true,
-        ], $roster[1]);
+        $this->assertSame(['id' => $culprit->id, 'zone_id' => $zone->id, 'current_status' => 'deceased'], $roster[1]);
+        $this->getJson("{$url}/content?refs[]=dossier:{$culprit->id}")->assertOk()
+            ->assertJsonPath('records.0.payload.statement', CaseBundleFactory::VAULT_STATEMENT)
+            ->assertJsonPath('records.0.payload.background', 'Worked at the vault.')
+            ->assertJsonMissingPath('records.0.payload.is_guilty');
         $download = $this->get($media)->assertOk()->assertHeader('Content-Type', 'image/png')
             ->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertStringContainsString('private', $download->headers->get('Cache-Control'));
@@ -184,7 +184,7 @@ final class RoomCharacterDiscoveryTest extends TestCase
                 $room = app(GameRoomService::class)->createRoom($case, $host)->value;
                 $seedQueries = DB::getQueryLog();
                 DB::flushQueryLog();
-                $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonCount($rosterSize, 'room.accumulated_characters');
+                $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonCount($rosterSize, 'room.released_characters');
                 $readQueries = DB::getQueryLog();
             } finally {
                 DB::disableQueryLog();
@@ -213,7 +213,7 @@ final class RoomCharacterDiscoveryTest extends TestCase
     private function assertRoster(string $url, array $releasedIds, string $hiddenName): void
     {
         $response = $this->getJson($url)->assertOk()->assertDontSee($hiddenName)->assertDontSee('I opened the vault');
-        $this->assertSame($releasedIds, array_column($response->json('room.accumulated_characters'), 'id'));
+        $this->assertSame($releasedIds, array_column($response->json('room.released_characters'), 'id'));
     }
 
     private function importDiscoveryCase(): GameCase

@@ -249,3 +249,45 @@ it('loads legacy browser images through the same scheduler without sending a bea
   expect(nativeImages[1].src).toBe('');
   expect(revokeUrl).not.toHaveBeenCalled();
 });
+
+it('keeps mounted viewers waiting for their deferred media allowance', async () => {
+  const map = endpoint(1);
+  const image = endpoint(2);
+  const onMap = vi.fn(() => cache.getSnapshot(map));
+  const onImage = vi.fn(() => cache.getSnapshot(image));
+  cache.update(new Set());
+  cache.subscribe(map, onMap);
+  cache.subscribe(image, onImage);
+
+  // The new content and the media allowlist commit separately.
+  cache.update(new Set());
+  expect(fetchMedia).not.toHaveBeenCalled();
+  cache.update(new Set([map, image]));
+
+  await waitForPhoto(1);
+  await waitForPhoto(2);
+  expect(onMap.mock.results.map(result => result.value)).toContainEqual({ url: '', pending: true });
+  expect(onImage.mock.results.at(-1)?.value).toEqual({ url: 'blob:photo-2', pending: false });
+  expect(fetchMedia).toHaveBeenCalledTimes(2);
+});
+
+it('resumes a mounted viewer after an in-flight asset is withdrawn and released again', async () => {
+  const downloads = holdDownloads();
+  const image = endpoint(1);
+  cache.update(new Set([image]));
+  const onImage = vi.fn(() => cache.getSnapshot(image));
+  cache.subscribe(image, onImage);
+
+  cache.update(new Set());
+  expect(downloads[0].signal?.aborted).toBe(true);
+  expect(onImage.mock.results.at(-1)?.value).toEqual({ url: '', pending: false });
+  cache.update(new Set([image]));
+  expect(onImage.mock.results.at(-1)?.value).toEqual({ url: '', pending: true });
+  downloads[0].finish(photo());
+  await waitFor(() => expect(downloads).toHaveLength(2));
+  expect(createUrl).not.toHaveBeenCalled();
+
+  downloads[1].finish(photo());
+  await waitForPhoto(1);
+  expect(onImage.mock.results.at(-1)?.value).toEqual({ url: 'blob:photo-1', pending: false });
+});

@@ -73,7 +73,6 @@ const characterFields = {
   statement: nonempty, default_status: characterStatus,
 };
 const revealed: Decoder<true> = value => value === true ? value : invalid();
-const playerCharacter = object({ ...characterFields, current_status: characterStatus, is_unlocked: revealed });
 export const authorCharacter = object({
   ...characterFields, is_guilty: boolean,
   charge: optional(nullable(oneOf(...Object.values(CharacterCharge)))),
@@ -85,22 +84,16 @@ export const choiceRequirements = object({
   required_evidence: optionalAuthoredField(list(authoredId)),
 });
 export const emptyPhpObject = (value: unknown) => Array.isArray(value) && value.length === 0 ? {} : value;
-const playerChoice = object({
-  id, question_id: id, text: string, next_question_id: nullable(authoredId),
-  requirements: optional(nullable(value => choiceRequirements(emptyPhpObject(value)))),
-});
+
 export const questionFields = { id, level_id: id, text: string, order_index: optional(integer), img_url: optionalText };
-const playerQuestion = object({ ...questionFields, choices: list(playerChoice) });
 export const levelFields = {
   id, zone_id: id, title: string, details: string, img_url: optionalText, order_index: integer,
   is_initial: boolean, presentation_type: optional(oneOf(...Object.values(LevelPresentationType))),
 };
-const playerLevel = object({ ...levelFields, questions: list(playerQuestion) });
 export const zoneFields = {
   id, case_id: id, title: string, description: optionalText, order_index: integer,
   coord_x: optional(nullable(numericColumn)), coord_y: optional(nullable(numericColumn)),
 };
-const roomCase = object({ ...caseFields, map_url: optionalText, zones: list(object({ ...zoneFields, levels: list(playerLevel) })) });
 
 const templateValues = <T>(decode: Decoder<T>) => (value: unknown): Record<string, T> => {
   const fields = emptyPhpObject(value);
@@ -136,29 +129,69 @@ const finalStats = object({
   failure_reason: optional(oneOf('failed_trust')), time_taken: string, xp_gained: integer, xp_awards: optional(idCounts),
   max_xp: integer, suspects_caught: integer, total_guilty: integer, innocents_accused: integer,
 });
-const snapshot = object({
+const roomStateFields = {
   id, invite_code: nonempty, case_id: id, host_user_id: id, status: roomStatus, management_trust: nullable(trust),
-  realtime_channel: optional(nonempty), final_stats: nullable(finalStats), game_case: roomCase,
+  realtime_channel: optional(nonempty), final_stats: nullable(finalStats),
   users: list(roomUser), unlocked_levels: list(reference),
   available_location_point_ids: ids, inspections: list(inspection),
-  accumulated_evidences: list(evidence), accumulated_characters: list(playerCharacter),
-});
-const decodeRoomSnapshot = object({ room: snapshot });
+};
+const snapshot = object({ room: object({
+  ...roomStateFields,
+  briefing_stamp: nonempty,
+  content_stamps: dictionary(nonempty),
+  game_case: optional(object(caseFields)),
+  unlocked_levels: list(object({ id, zone_id: id })),
+  released_zones: list(reference),
+  released_questions: list(object({ id, level_id: id })),
+  released_points: list(object({ id, question_id: id })),
+  released_characters: list(object({ id, zone_id: id, current_status: characterStatus })),
+  released_evidence_ids: ids,
+}) });
+
 export const roomSnapshot = (value: unknown) => {
-  const { room } = decodeRoomSnapshot(value);
-  const discoveredLevels = new Set(room.unlocked_levels.map(level => level.id));
-  const discoveredZones = new Set(room.game_case.zones
-    .filter(zone => zone.case_id === room.case_id && zone.levels.some(level => discoveredLevels.has(level.id)))
-    .map(zone => zone.id));
-  const seenCharacters = new Set<number>();
-  for (const character of room.accumulated_characters) {
-    if (character.case_id !== room.case_id || !discoveredZones.has(character.zone_id) || seenCharacters.has(character.id)) {
-      return invalid();
-    }
-    seenCharacters.add(character.id);
+  const { room } = snapshot(value);
+  const zoneIds = new Set(room.released_zones.map(zone => zone.id));
+  const levels = new Set(room.unlocked_levels.map(level => level.id));
+  const questions = new Set(room.released_questions.map(question => question.id));
+  const points = new Set(room.released_points.map(point => point.id));
+  const characters = new Set(room.released_characters.map(character => character.id));
+  if ((room.game_case && room.game_case.id !== room.case_id)
+    || room.unlocked_levels.some(level => !zoneIds.has(level.zone_id))
+    || room.released_questions.some(question => !levels.has(question.level_id))
+    || room.released_points.some(point => !questions.has(point.question_id))
+    || room.released_characters.some(character => !zoneIds.has(character.zone_id))
+    || characters.size !== room.released_characters.length
+    || room.inspections.some(inspection => inspection.room_id !== room.id || !points.has(inspection.choice_id))) {
+    return invalid();
   }
   return { room };
 };
+const { background, statement, ...characterSummary } = characterFields;
+const contentDecoders = {
+  campaign: object({ id, map_url: optionalText }),
+  zone: object({ ...zoneFields, lead_slots: list(integer) }),
+  lead: object({ id, zone_id: id, title: string, order_index: integer, is_initial: boolean, slot: integer }),
+  level: object(levelFields),
+  question: object(questionFields),
+  point: object({ id, question_id: id, text: string }),
+  evidence,
+  character: object(characterSummary),
+  dossier: object({ id, background, statement }),
+};
+export type RoomRecordKind = keyof typeof contentDecoders;
+export type RoomRecordPayload<K extends RoomRecordKind> = ReturnType<(typeof contentDecoders)[K]>;
+export type RoomRecord = {
+  [K in RoomRecordKind]: { kind: K; id: number; payload: RoomRecordPayload<K> }
+}[RoomRecordKind];
+const decodeRoomRecord = (value: unknown): RoomRecord => {
+  if (!isRecord(value) || typeof value.kind !== 'string' || !Object.hasOwn(contentDecoders, value.kind)) return invalid();
+  const kind = value.kind as RoomRecordKind;
+  const payload = contentDecoders[kind](value.payload);
+  if (payload.id !== id(value.id)) return invalid();
+  return { kind, id: payload.id, payload } as RoomRecord;
+};
+export const roomContentResponse = object({ records: list(decodeRoomRecord) });
+
 export const inspectionResponse = object({ message: string, inspection, duplicate: boolean });
 
 const characterDelta = (value: unknown) => {
@@ -172,7 +205,7 @@ export const roomEvents = {
     room_patch: object({ status: roomStatus }),
   }),
   ItemsUnlocked: object({
-    unlocked_evidences: list(evidence), unlocked_levels: list(reference),
+    released_evidence_ids: ids, unlocked_levels: list(reference),
     character_updates: list(characterDelta), unlocked_location_point_ids: ids,
   }),
   LocationInspected: object({ inspection }),

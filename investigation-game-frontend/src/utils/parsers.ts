@@ -39,3 +39,14 @@ export const patchArray = <T extends { id: number | string }>(oldArr: T[] = [], 
   newItems.forEach((item) => map.set(item.id, item));
   return Array.from(map.values());
 };
+
+export function groupBy<T, K>(items: readonly T[], keyFor: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const key = keyFor(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}

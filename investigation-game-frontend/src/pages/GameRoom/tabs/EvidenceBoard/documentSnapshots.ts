@@ -7,7 +7,7 @@ const CAPTURE_QUIET_TIME = 200;
 const CAPTURE_PAUSED = Symbol('preview capture paused');
 
 export function documentSnapshotKey(evidence: DocEvidence, locale: 'ar' | 'en') {
-  return JSON.stringify([evidence.id, evidence.updated_at, locale]);
+  return JSON.stringify([evidence.id, evidence.updated_at, evidence.metadata, locale]);
 }
 
 type Capture = (signal: AbortSignal) => Promise<Blob[]>;

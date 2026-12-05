@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { RoomMediaCache } from '@/services/roomMediaCache';
 import { newlyReleasedPhotos, roomMediaSnapshot, type RoomMediaSnapshot } from '@/services/roomMediaSnapshot';
 import type { GameRoom } from '@/types';
+import { RoomContentContext } from './RoomContentContext';
 import { RoomMediaCacheContext } from './RoomMediaCacheContext';
 
 type NetworkConnection = EventTarget & { saveData?: boolean; effectiveType?: string };
@@ -12,7 +13,7 @@ export default function RoomMediaCacheProvider({ roomId, token, room, children }
   room?: GameRoom;
   children: ReactNode;
 }) {
-  const [cache] = useState(() => token ? new RoomMediaCache(roomId, token) : null);
+  const [cache] = useState(() => token ? new RoomMediaCache(roomId, token, !!room?.content_stamps) : null);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -39,17 +40,31 @@ export default function RoomMediaCacheProvider({ roomId, token, room, children }
     };
   }, [cache]);
 
-  const snapshot = useMemo(() => room && roomMediaSnapshot(room), [room]);
+  const content = useContext(RoomContentContext);
   const previous = useRef<RoomMediaSnapshot | undefined>(undefined);
+
   useLayoutEffect(() => {
-    if (!cache || !snapshot || previous.current === snapshot) return;
-    const before = previous.current;
-    previous.current = snapshot;
-    cache.update(snapshot.allowed,
-      snapshot.cover !== before?.cover ? snapshot.cover : undefined,
-      snapshot.map !== before?.map ? snapshot.map : undefined,
-      before && newlyReleasedPhotos(before, snapshot));
-  }, [cache, snapshot]);
+    if (!cache || !room) return;
+    const sync = () => {
+      // Read the mutable content cache inside its subscription, once per commit.
+      const snapshot = roomMediaSnapshot(room, content ? {
+        mapUrl: content.read('campaign', room.case_id)?.map_url,
+        levels: content.all('level'),
+        questions: content.all('question'),
+        evidence: content.all('evidence'),
+        characters: content.all('character'),
+      } : undefined);
+      const before = previous.current;
+      previous.current = snapshot;
+      cache.update(snapshot.allowed,
+        snapshot.cover !== before?.cover ? snapshot.cover : undefined,
+        snapshot.map !== before?.map ? snapshot.map : undefined,
+        before && newlyReleasedPhotos(before, snapshot));
+    };
+
+    sync();
+    return content?.subscribe(sync);
+  }, [cache, content, room]);
 
   return <RoomMediaCacheContext value={cache}>{children}</RoomMediaCacheContext>;
 }

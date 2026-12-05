@@ -1,5 +1,8 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRoomRecords } from '@/context/RoomContentContext';
+import { useRoomData } from '@/context/RoomContext.shared';
+import RoomContentStatus from '../../components/RoomStatus/RoomContentStatus';
 import { usePersonalBoardActions } from '@/context/PersonalBoardContext';
 import type { Character } from '@/types';
 import { CharacterPortrait, DeceasedStamp } from '../Characters/CharacterArtwork';
@@ -10,8 +13,14 @@ type Reader = 'intel' | 'statement';
 
 export default function CampaignCharacterPreview({ character }: { character: Character }) {
   const { t } = useTranslation();
+  const { room } = useRoomData();
   const { hasAdded, addSuspect, markIntelRead } = usePersonalBoardActions();
   const [reader, setReader] = useState<Reader | null>(null);
+  const content = useRoomRecords('dossier', room.content_stamps && reader ? [character.id] : []);
+  const dossier = room.content_stamps ? content.records[0] : character;
+  useEffect(() => {
+    if (room.content_stamps && reader === 'intel' && dossier) markIntelRead(character.id);
+  }, [character.id, dossier, markIntelRead, reader, room.content_stamps]);
   const contentId = useId();
   const headingId = useId();
   const added = hasAdded(character.id);
@@ -23,13 +32,13 @@ export default function CampaignCharacterPreview({ character }: { character: Cha
       setReader(null);
       return;
     }
-    if (next === 'intel') markIntelRead(character.id);
+    if (!room.content_stamps && next === 'intel') markIntelRead(character.id);
     setReader(next);
   };
 
   const text = reader === 'intel'
-    ? character.background?.trim() || t('pages.gameRoom.suspects.card.noBackground')
-    : character.statement.trim() || t('pages.gameRoom.campaign.dossier.noStatement');
+    ? dossier?.background?.trim() || t('pages.gameRoom.suspects.card.noBackground')
+    : dossier?.statement?.trim() || t('pages.gameRoom.campaign.dossier.noStatement');
 
   return (
     <CampaignPreviewShell className={styles['character-preview']}>
@@ -62,7 +71,8 @@ export default function CampaignCharacterPreview({ character }: { character: Cha
         {reader && (
           <section key={reader} className={styles['character-reader']} aria-labelledby={headingId} tabIndex={0}>
             <h4 id={headingId}>{reader === 'intel' ? intelLabel : statementLabel}</h4>
-            {text.split(/\r?\n(?:[^\S\r\n]*\r?\n)+/).map((paragraph, index) => (
+            <RoomContentStatus {...content} />
+            {dossier && text.split(/\r?\n(?:[^\S\r\n]*\r?\n)+/).map((paragraph, index) => (
               <p className={styles['preview-desc']} dir="auto" key={index}>{paragraph}</p>
             ))}
           </section>

@@ -222,3 +222,21 @@ it('times out a hung refresh and remains recoverable without losing cached progr
     vi.useRealTimers();
   }
 });
+
+it('keeps the briefing while polling and recovering with state-only reads', async () => {
+  const pinned = {
+    ...room, briefing_stamp: 'abcd',
+    game_case: { id: room.case_id, title: 'Pinned briefing', story: 'Story', XP_on_solve: 10 },
+  };
+  vi.mocked(fetchRoomState).mockResolvedValueOnce(success(pinned));
+  const hook = setup();
+  await waitFor(() => expect(hook.result.current.room?.game_case?.title).toBe('Pinned briefing'));
+  expect(fetchRoomState).toHaveBeenLastCalledWith(room.id, expect.any(AbortSignal));
+  vi.mocked(fetchRoomState).mockResolvedValueOnce(success({
+    ...pinned, game_case: undefined, released_evidence_ids: [4],
+  }));
+  await act(async () => { await hook.result.current.refreshRoomData(true); });
+  expect(fetchRoomState).toHaveBeenLastCalledWith(room.id, expect.any(AbortSignal), true);
+  expect(hook.result.current.room?.game_case).toEqual(pinned.game_case);
+  await waitFor(() => expect(hook.result.current.room?.released_evidence_ids).toEqual([4]));
+});

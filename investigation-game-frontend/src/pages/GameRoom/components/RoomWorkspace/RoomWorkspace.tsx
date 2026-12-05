@@ -30,9 +30,10 @@ interface RoomWorkspaceProps {
   boardPersistenceError: boolean;
   navigation: RoomNavigationProps;
   verdict: ComponentProps<typeof PersonsOfInterestTab>;
+  evidence: Pick<ComponentProps<typeof EvidenceBoardTab>, 'evidences' | 'content'>;
 }
 
-export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, boardPersistenceError, navigation, verdict, isDragging }: RoomWorkspaceProps) {
+export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, boardPersistenceError, navigation, verdict, evidence, isDragging }: RoomWorkspaceProps) {
   const { t } = useTranslation();
   const { activeTab } = navigation;
 
@@ -47,7 +48,7 @@ export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, bo
         </Activity>
         {visitedTabs.has('evidences') && (
           <Activity key={`evidences:${roomId}`} mode={activeTab === 'evidences' ? 'visible' : 'hidden'}>
-            <WorkspaceLoad><EvidenceBoardTab isVisible={activeTab === 'evidences'} isDragging={isDragging} /></WorkspaceLoad>
+            <WorkspaceLoad><EvidenceBoardTab {...evidence} isVisible={activeTab === 'evidences'} isDragging={isDragging} /></WorkspaceLoad>
           </Activity>
         )}
         {visitedTabs.has('characters') && (
