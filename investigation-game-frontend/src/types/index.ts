@@ -102,7 +102,7 @@ export interface RoomInspection {
   is_dead_end: boolean;
 }
 
-export interface GameRoom {
+export interface RoomState {
   id: number;
   invite_code: string;
   case_id: number;
@@ -111,10 +111,7 @@ export interface GameRoom {
   status: 'active' | 'solved' | 'failed';
   management_trust: number | null;
   final_stats?: FinalStats | null; 
-  game_case?: GameCase;
   users?: RoomUser[];
-  briefing_stamp?: string;
-  content_stamps?: Record<string, string>;
   unlocked_levels?: { id: number; zone_id?: number }[];
   released_zones?: { id: number }[];
   released_questions?: { id: number; level_id: number }[];
@@ -123,6 +120,12 @@ export interface GameRoom {
   released_evidence_ids?: number[];
   available_location_point_ids?: number[];
   inspections?: RoomInspection[];
+}
+
+export interface GameRoom extends RoomState {
+  game_case?: GameCase;
+  briefing_stamp?: string;
+  content_stamps?: Record<string, string>;
   accumulated_evidences?: Evidence[];
   accumulated_characters?: Character[];
 }

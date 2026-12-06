@@ -1,9 +1,9 @@
 import { groupBy } from '@/utils/parsers';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useRoomRecords } from '@/context/RoomContentContext';
-import { useRoomData } from '@/context/RoomContext.shared';
-import type { Zone, Level } from '@/types';
+import { useRoomBriefing, useRoomRecords } from '@/context/RoomContentContext';
+import { useRoomData, useRoomSelection } from '@/context/RoomContext.shared';
+import type { GameRoom, Zone, Level } from '@/types';
 import CampaignMap from './CampaignMap';
 import LevelCard, { CampaignCard } from './LevelCard';
 import CampaignCharacterPreview from './CampaignCharacterPreview';
@@ -18,20 +18,29 @@ import { useCaseMedia } from '@/hooks/useCaseMedia';
 
 type Selection = { kind: 'level'; id: number } | { kind: 'character'; id: number };
 
+const selectCampaign = ({ case_id, game_case, unlocked_levels, released_zones, released_characters,
+  released_questions, released_points, inspections }: GameRoom) => ({
+  case_id, game_case, unlocked_levels, released_zones, released_characters,
+  released_questions, released_points, inspections,
+});
+
 const CampaignTab = ({ isVisible = true }: {
   isVisible?: boolean;
 }) => {
   const { t } = useTranslation();
-  const { room, accumulatedCharacters } = useRoomData();
-  const mapContent = useRoomRecords('campaign', room.content_stamps ? [room.case_id] : [], isVisible);
+  const { accumulatedCharacters } = useRoomData();
+  const room = useRoomSelection(selectCampaign);
+  const briefing = useRoomBriefing();
+  const isReleased = room.released_zones !== undefined;
+  const mapContent = useRoomRecords('campaign', isReleased ? [room.case_id] : [], isVisible);
   const zoneContent = useRoomRecords('zone', room.released_zones?.map(zone => zone.id) ?? [], isVisible);
-  const leadContent = useRoomRecords('lead', room.content_stamps ? room.unlocked_levels?.map(level => level.id) ?? [] : [], isVisible);
+  const leadContent = useRoomRecords('lead', isReleased ? room.unlocked_levels?.map(level => level.id) ?? [] : [], isVisible);
   const roster = useRoomRecords('character', room.released_characters?.map(character => character.id) ?? [], isVisible);
   const loadingSummaries = [mapContent, zoneContent, leadContent, roster];
   const summariesPending = loadingSummaries.some(content => content.pending);
   const summariesFailed = loadingSummaries.some(content => content.error);
   const zones = useMemo<Zone[]>(() => {
-    if (!room.content_stamps) return room.game_case?.zones ?? [];
+    if (!isReleased) return room.game_case?.zones ?? [];
     const leadsByZone = groupBy(leadContent.records, lead => lead.zone_id);
     return zoneContent.records.map(zone => {
       const bySlot = new Map((leadsByZone.get(zone.id) ?? []).map(lead => [lead.slot, lead]));
@@ -43,16 +52,16 @@ const CampaignTab = ({ isVisible = true }: {
       });
       return { ...zone, levels };
     });
-  }, [room.content_stamps, room.game_case?.zones, leadContent.records, zoneContent.records]);
+  }, [isReleased, room.game_case?.zones, leadContent.records, zoneContent.records]);
   const sortedZones = useMemo(() => [...zones].sort((a, b) => a.order_index - b.order_index), [zones]);
   const charactersByZone = useMemo(() => {
     const status = new Map(room.released_characters?.map(character => [character.id, character.current_status]));
-    const characters = room.content_stamps ? roster.records.flatMap(record => {
+    const characters = isReleased ? roster.records.flatMap(record => {
       const current = status.get(record.id);
       return current ? [{ ...record, current_status: current, is_unlocked: true as const }] : [];
     }) : accumulatedCharacters ?? [];
     return groupBy([...characters].sort((a, b) => a.id - b.id), character => character.zone_id);
-  }, [accumulatedCharacters, room.content_stamps, room.released_characters, roster.records]);
+  }, [accumulatedCharacters, isReleased, room.released_characters, roster.records]);
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [returnPinId, setReturnPinId] = useState<number | null>(null);
@@ -77,15 +86,15 @@ const CampaignTab = ({ isVisible = true }: {
   const previewLevel = previewCharacter ? null : selectedLevel ?? defaultLevel ?? null;
   const isMapMode = !zone;
   const discovered = !!previewLevel && (previewLevel.is_initial || unlockedIds.has(previewLevel.id));
-  const details = useRoomRecords('level', room.content_stamps && discovered && previewLevel ? [previewLevel.id] : [], isVisible);
-  const levelDetails = room.content_stamps ? details.records[0] : previewLevel;
+  const details = useRoomRecords('level', isReleased && discovered && previewLevel ? [previewLevel.id] : [], isVisible);
+  const levelDetails = isReleased ? details.records[0] : previewLevel;
   const previewImage = useCaseMedia(discovered ? levelDetails?.img_url : undefined);
   const showContent = discovered && contentLevelId === previewLevel?.id;
   const inspected = new Set(room.inspections?.map(inspection => inspection.choice_id));
   const answered = new Set((room.released_points ?? []).filter(point => inspected.has(point.id)).map(point => point.question_id));
   const questionsByLevel = groupBy(room.released_questions ?? [], question => question.level_id);
   const isComplete = (level: Level) => {
-    if (!room.content_stamps) return isLocationLevelInspected(level, room.inspections ?? []);
+    if (!isReleased) return isLocationLevelInspected(level, room.inspections ?? []);
     const questions = questionsByLevel.get(level.id);
     return !!questions?.length && questions.every(question => answered.has(question.id));
   };
@@ -113,7 +122,7 @@ const CampaignTab = ({ isVisible = true }: {
   return <div className={campaignTab['campaign-tab-wrapper']}>
     <RoomContentStatus pending={summariesPending} error={summariesFailed}
       retry={() => loadingSummaries.forEach(content => content.retry())} />
-    {isMapMode ? <CampaignMap zones={sortedZones} unlockedLevelIds={unlockedIds} charactersByZone={charactersByZone} onEnterZone={enterZone} returnPinId={returnPinId} mapImageUrl={mapContent.records[0]?.map_url ?? room.game_case?.map_url} isVisible={isVisible} /> : (
+    {isMapMode ? <CampaignMap zones={sortedZones} unlockedLevelIds={unlockedIds} charactersByZone={charactersByZone} onEnterZone={enterZone} returnPinId={returnPinId} mapImageUrl={mapContent.records[0]?.map_url ?? (briefing ?? room.game_case)?.map_url} isVisible={isVisible} /> : (
       <div className={campaignTab['campaign-roadmap-container']}>
         <div className={campaignTab['split-screen-layout']}>
           <div className={campaignTab['level-list-column']}>
@@ -148,7 +157,7 @@ const CampaignTab = ({ isVisible = true }: {
               </div>
             </button>
           </div>
-          {previewCharacter && <CampaignCharacterPreview key={`character-${previewCharacter.id}`} character={previewCharacter} />}
+          {previewCharacter && <CampaignCharacterPreview key={`character-${previewCharacter.id}`} character={previewCharacter} isVisible={isVisible} />}
           {previewLevel && <CampaignPreviewShell>
             <div className={`${campaignTab['preview-bg-layer']} ${showContent ? campaignTab['blurred'] : ''}`} style={{ backgroundImage: `url(${discovered ? previewImage || '/placeholder-crime-scene.jpg' : ''})` }} />
             <div className={campaignTab['top-right-actions']}>

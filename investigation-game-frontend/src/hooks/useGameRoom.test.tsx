@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGameRoom } from './useGameRoom';
 import { fetchRoomState, registerRoomPage } from '@/services/api';
 import { success, failure } from '@/utils/Result';
+import { recordRoomInspection } from '@/services/roomState';
 import { setToken } from '@/services/request';
 import type { GameRoom } from '@/types';
 
@@ -230,13 +231,45 @@ it('keeps the briefing while polling and recovering with state-only reads', asyn
   };
   vi.mocked(fetchRoomState).mockResolvedValueOnce(success(pinned));
   const hook = setup();
-  await waitFor(() => expect(hook.result.current.room?.game_case?.title).toBe('Pinned briefing'));
+  await waitFor(() => expect(hook.result.current.content?.readBriefing()?.title).toBe('Pinned briefing'));
   expect(fetchRoomState).toHaveBeenLastCalledWith(room.id, expect.any(AbortSignal));
   vi.mocked(fetchRoomState).mockResolvedValueOnce(success({
     ...pinned, game_case: undefined, released_evidence_ids: [4],
   }));
   await act(async () => { await hook.result.current.refreshRoomData(true); });
   expect(fetchRoomState).toHaveBeenLastCalledWith(room.id, expect.any(AbortSignal), true);
-  expect(hook.result.current.room?.game_case).toEqual(pinned.game_case);
+  expect(hook.result.current.content?.readBriefing()).toBe(pinned.game_case);
   await waitFor(() => expect(hook.result.current.room?.released_evidence_ids).toEqual([4]));
+});
+
+it('shares a trailing reconciliation and retains an inspection applied during a stale refresh', async () => {
+  const initial = { ...room, inspections: [], released_points: [{ id: 3, question_id: 2 }],
+    briefing_stamp: 'briefing', game_case: { id: 1, title: 'Case', story: 'Story', XP_on_solve: 10 } };
+  vi.mocked(fetchRoomState).mockResolvedValueOnce(success(initial));
+  const hook = setup();
+  await waitFor(() => expect(hook.result.current.room?.id).toBe(1));
+
+  let complete!: (result: ReturnType<typeof success<GameRoom>>) => void;
+  vi.mocked(fetchRoomState).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }))
+    .mockResolvedValue(success({ ...initial, game_case: undefined, management_trust: 80 }));
+  let refresh!: Promise<void>;
+  act(() => { refresh = hook.result.current.refreshRoomData(); });
+  const inspection = { id: 5, room_id: 1, choice_id: 3, is_dead_end: true };
+  act(() => {
+    hook.result.current.patchRoomData(state => recordRoomInspection(state, inspection));
+    hook.result.current.patchRoomData(state => recordRoomInspection(state, { ...inspection }));
+    void hook.result.current.refreshRoomData();
+    void hook.result.current.refreshRoomData(true);
+  });
+  await waitFor(() => expect(hook.result.current.room?.inspections).toEqual([inspection]));
+  const applied = hook.result.current.room?.inspections;
+
+  await act(async () => {
+    complete(success({ ...initial, game_case: undefined }));
+    await refresh;
+  });
+  await waitFor(() => expect(hook.result.current.room?.management_trust).toBe(80));
+  expect(hook.result.current.room?.inspections).toBe(applied);
+  expect(hook.result.current.room?.released_points).toEqual(initial.released_points);
+  expect(fetchRoomState).toHaveBeenCalledTimes(3);
 });

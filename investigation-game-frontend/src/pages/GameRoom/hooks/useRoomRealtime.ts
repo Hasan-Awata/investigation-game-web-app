@@ -1,16 +1,17 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GlobalFeedback, ToastNotification } from '@/context/RoomContext.shared';
-import type { FinalStats, GameRoom } from '@/types';
+import type { FinalStats, RoomState } from '@/types';
 import { InvalidPayload, type Decoder } from '@/services/decode';
 import { roomEvents } from '@/services/roomContract';
+import { recordRoomInspection } from '@/services/roomState';
 import { getToken } from '@/services/request';
 import { createRoomEcho } from './createRoomEcho';
 
 interface RoomRealtimeOptions {
-  roomId: GameRoom['id'] | undefined;
+  roomId: RoomState['id'] | undefined;
   channelName: string | undefined;
-  patchRoomData: (update: (room: GameRoom) => GameRoom) => void;
+  patchRoomData: (update: (room: RoomState) => RoomState) => void;
   refreshRoomData: (confirmAccess?: boolean) => Promise<void>;
   setGlobalFeedback: (feedback: GlobalFeedback | null) => void;
   setGameOverData: (message: string, stats?: FinalStats) => void;
@@ -112,7 +113,7 @@ export function useRoomRealtime({
         }
       }
 
-      patchRoomData((oldRoom: GameRoom) => {
+      patchRoomData((oldRoom: RoomState) => {
         return {
           ...oldRoom,
           status: oldRoom.status === 'active' ? e.status : oldRoom.status,
@@ -126,10 +127,13 @@ export function useRoomRealtime({
     listen('ItemsUnlocked', roomEvents.ItemsUnlocked, event => {
       const { character_updates: updates, released_evidence_ids, unlocked_levels } = event;
       const byId = new Map(updates.map(update => [update.id, update]));
+      let newEvidenceCount = 0;
       let known = new Map<number, { current_status: string }>();
       patchRoomData(oldRoom => {
-        const characters = oldRoom.released_characters ?? oldRoom.accumulated_characters ?? [];
+        const characters = oldRoom.released_characters ?? [];
         known = new Map(characters.map(character => [character.id, character]));
+        const existingEvidence = new Set(oldRoom.released_evidence_ids);
+        newEvidenceCount = new Set(released_evidence_ids.filter(id => !existingEvidence.has(id))).size;
         return {
           ...oldRoom,
           released_evidence_ids: Array.from(new Set([...(oldRoom.released_evidence_ids ?? []), ...released_evidence_ids])),
@@ -159,10 +163,10 @@ export function useRoomRealtime({
           });
         }
       }
-      if (released_evidence_ids.length) {
+      if (newEvidenceCount) {
         addGlobalToastRef.current({
           type: 'evidence', title: tRef.current('pages.gameRoom.hooks.phase.evidenceRecovered'), icon: 'evidenceRecovered',
-          message: tRef.current('pages.gameRoom.hooks.phase.evidenceRecoveredMsg', { count: released_evidence_ids.length }),
+          message: tRef.current('pages.gameRoom.hooks.phase.evidenceRecoveredMsg', { count: newEvidenceCount }),
         });
       }
       if (unlocked_levels.length) {
@@ -175,14 +179,7 @@ export function useRoomRealtime({
 
     listen('LocationInspected', roomEvents.LocationInspected, e => {
       if (e.inspection.room_id !== roomId) { reconcile(); return; }
-      patchRoomData((oldRoom: GameRoom) => {
-        // Idempotent: the inspecting client already has an optimistic copy, so
-        // dedupe by choice_id rather than blindly appending.
-        const others = (oldRoom.inspections || []).filter(
-          i => i.choice_id !== e.inspection.choice_id
-        );
-        return { ...oldRoom, inspections: [...others, e.inspection] };
-      });
+      patchRoomData(room => recordRoomInspection(room, e.inspection));
       if (!e.inspection.is_dead_end) reconcile();
     });
 

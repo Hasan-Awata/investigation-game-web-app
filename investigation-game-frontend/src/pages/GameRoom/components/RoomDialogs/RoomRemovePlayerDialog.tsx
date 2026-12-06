@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import PopupAction from '@/components/PopupAction';
 import PopupDialog from '@/components/PopupDialog';
-import { useRoomData } from '@/context/RoomContext.shared';
+import { useRoomData, useRoomSelection } from '@/context/RoomContext.shared';
 import { useGameMutation } from '@/hooks/useGameMutation';
 import { removeRoomParticipant } from '@/services/api';
+import type { GameRoom } from '@/types';
 import { InvalidPayload } from '@/services/decode';
 import styles from './RoomRemovePlayerDialog.module.css';
 
@@ -12,16 +13,20 @@ interface RoomRemovePlayerDialogProps {
   onDismiss: () => void;
 }
 
+const selectRoomId = (room: GameRoom) => room.id;
+
 export default function RoomRemovePlayerDialog({ member, onDismiss }: RoomRemovePlayerDialogProps) {
   const { t } = useTranslation();
-  const { room, refreshRoomData } = useRoomData();
+  const roomId = useRoomSelection(selectRoomId);
+  const { refreshRoomData, patchRoomData, signal } = useRoomData();
   const refresh = () => {
-    void refreshRoomData().catch(() => console.warn('Could not refresh the room after removing a player.'));
+    void refreshRoomData(true).catch(() => console.warn('Could not refresh the room after removing a player.'));
   };
   const removal = useGameMutation({
-    mutationFn: () => removeRoomParticipant(room.id, member.id),
+    mutationFn: () => removeRoomParticipant(roomId, member.id, signal),
     dispatchErrorFeedback: false,
     onSuccess: () => {
+      patchRoomData?.(room => ({ ...room, users: room.users?.filter(user => user.id !== member.id) }));
       onDismiss();
       refresh();
     },

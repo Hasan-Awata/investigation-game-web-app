@@ -1,8 +1,11 @@
+/// <reference types="node" />
+import { createHash, webcrypto } from 'node:crypto';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Character, GameRoom, Level } from '@/types';
 import CampaignTab from './CampaignTab';
-import RoomContentProvider from '@/context/RoomContentProvider';
+import { RoomContentContext } from '@/context/RoomContentContext';
+import { RoomContentCache } from '@/services/roomContentCache';
 import deferredFixture from '@/services/fixtures/player-contract.json';
 import { roomSnapshot } from '@/services/roomContract';
 import { RoomDataProvider } from '@/context/RoomContext';
@@ -12,7 +15,10 @@ const mocks = vi.hoisted(() => ({ room: {} as GameRoom }));
 vi.mock('@/context/RoomContext.shared', async importOriginal => {
   const original = await importOriginal<typeof import('@/context/RoomContext.shared')>();
   const { useContext } = await import('react');
-  return { ...original, useRoomData: () => useContext(original.RoomDataContext) ?? { room: mocks.room } };
+  function useRoomSelection<T>(select: (room: GameRoom) => T) {
+    return select((useContext(original.RoomDataContext)?.room ?? mocks.room));
+  }
+  return { ...original, useRoomSelection, useRoomData: () => useContext(original.RoomDataContext) ?? { room: mocks.room } };
 });
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }) }));
 vi.mock('./CampaignMap', () => ({ default: ({ onEnterZone }: { onEnterZone: (id: number) => void }) => <button onClick={() => onEnterZone(1)}>Enter zone</button> }));
@@ -176,6 +182,7 @@ describe('lead navigation', () => {
 it('loads campaign summaries, the selected lead, workspace records, and dossier text at their first use', async () => {
   localStorage.setItem('auth_token', 'campaign-test');
   const requested: string[][] = [];
+  vi.stubGlobal('crypto', webcrypto);
   const records = {
     'campaign:1': { id: 1, map_url: null },
     'zone:1': { id: 1, case_id: 1, title: 'Pinned district', order_index: 1, lead_slots: [1] },
@@ -196,13 +203,13 @@ it('loads campaign summaries, the selected lead, workspace records, and dossier 
   }));
   const room: GameRoom = {
     ...roomSnapshot(deferredFixture.active).room,
-    content_stamps: Object.fromEntries(Object.keys(records).map(key => [key, key])), released_characters: [{ id: 1, zone_id: 1, current_status: 'available' }],
+    content_stamps: Object.fromEntries(Object.entries(records).map(([key, payload]) => [key, createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16)])), released_characters: [{ id: 1, zone_id: 1, current_status: 'available' }],
   };
   const board = { markIntelRead: vi.fn(), hasAdded: () => false, addSuspect: vi.fn() };
   const view = render(<RoomDataProvider room={room} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}>
-    <RoomContentProvider roomId={1} stamps={room.content_stamps} token="campaign-test">
+    <RoomContentContext value={new RoomContentCache(1, "campaign-test", room.content_stamps ?? {})}>
       <PersonalBoardContext.Provider value={board}><CampaignTab /></PersonalBoardContext.Provider>
-    </RoomContentProvider>
+    </RoomContentContext>
   </RoomDataProvider>);
   await waitFor(() => expect(requested.flat()).toEqual(['campaign:1', 'zone:1', 'lead:1', 'character:1']));
   await waitFor(() => expect(screen.queryByText('pages.gameRoom.content.loading')).not.toBeInTheDocument());

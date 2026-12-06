@@ -1,4 +1,5 @@
-import type { Ref } from 'react';
+import { memo, type Ref } from 'react';
+import { useRoomSelection } from '@/context/RoomContext.shared';
 import { useTranslation } from 'react-i18next';
 import LanguageToggle from '@/components/LanguageToggle';
 import type { GameRoom } from '@/types';
@@ -16,7 +17,6 @@ export type SidebarTab = 'ledger' | 'agents' | 'settings';
 
 interface RoomSidebarProps {
   sidebarRef: Ref<HTMLElement>;
-  room: GameRoom;
   sidebarId: string;
   sidebarTab: SidebarTab;
   isSidebarCollapsed: boolean;
@@ -24,10 +24,14 @@ interface RoomSidebarProps {
   onExit: () => void;
 }
 
-export default function RoomSidebar({
-  sidebarRef, room, sidebarId, sidebarTab, isSidebarCollapsed, onSelectTab, onExit,
+const selectSidebar = ({ id, invite_code, users, host_user_id, status }: GameRoom) =>
+  ({ id, invite_code, users, host_user_id, status });
+
+export default memo(function RoomSidebar({
+  sidebarRef, sidebarId, sidebarTab, isSidebarCollapsed, onSelectTab, onExit,
 }: RoomSidebarProps) {
   const { t } = useTranslation();
+  const room = useRoomSelection(selectSidebar);
 
   return (
     <aside ref={sidebarRef} id={sidebarId} className={styles.sidebarPanel}
@@ -94,4 +98,4 @@ export default function RoomSidebar({
       </div>
     </aside>
   );
-}
+});

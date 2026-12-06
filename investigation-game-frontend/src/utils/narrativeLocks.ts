@@ -1,7 +1,7 @@
-import type { Choice, Evidence } from '@/types';
+import type { Choice } from '@/types';
 
-export function checkIsLockedByNarrative(choice: Choice, accumulatedEvidences: Evidence[]): boolean {
+export function checkIsLockedByNarrative(choice: Choice, evidenceIds: ReadonlySet<number>): boolean {
   return choice.requirements?.required_evidence?.some(
-    id => !accumulatedEvidences.some(evidence => evidence.id === id)
+    id => !evidenceIds.has(id)
   ) ?? false;
 }

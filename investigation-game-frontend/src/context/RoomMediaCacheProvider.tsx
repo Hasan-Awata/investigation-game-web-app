@@ -1,4 +1,5 @@
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { roomRecordKey } from '@/services/roomContentCache';
 import { RoomMediaCache } from '@/services/roomMediaCache';
 import { newlyReleasedPhotos, roomMediaSnapshot, type RoomMediaSnapshot } from '@/services/roomMediaSnapshot';
 import type { GameRoom } from '@/types';
@@ -13,7 +14,8 @@ export default function RoomMediaCacheProvider({ roomId, token, room, children }
   room?: GameRoom;
   children: ReactNode;
 }) {
-  const [cache] = useState(() => token ? new RoomMediaCache(roomId, token, !!room?.content_stamps) : null);
+  const content = useContext(RoomContentContext);
+  const [cache] = useState(() => token ? new RoomMediaCache(roomId, token, !!content || !!room?.content_stamps) : null);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -40,15 +42,24 @@ export default function RoomMediaCacheProvider({ roomId, token, room, children }
     };
   }, [cache]);
 
-  const content = useContext(RoomContentContext);
+  const briefing = content?.readBriefing();
+  const caseId = briefing?.id ?? room?.case_id;
+  const mapRecord = caseId && roomRecordKey('campaign', caseId);
+  useEffect(() => {
+    if (!content || !mapRecord) return;
+    const warmMap = () => content.ensure([mapRecord]);
+    warmMap();
+    return content.subscribe(warmMap);
+  }, [content, mapRecord]);
+
   const previous = useRef<RoomMediaSnapshot | undefined>(undefined);
 
   useLayoutEffect(() => {
-    if (!cache || !room) return;
+    if (!cache || (!room && !content)) return;
     const sync = () => {
       // Read the mutable content cache inside its subscription, once per commit.
-      const snapshot = roomMediaSnapshot(room, content ? {
-        mapUrl: content.read('campaign', room.case_id)?.map_url,
+      const snapshot = roomMediaSnapshot(content ? { id: roomId, game_case: content.readBriefing() } : (room ?? { id: roomId }), content ? {
+        mapUrl: caseId ? content.read('campaign', caseId)?.map_url : undefined,
         levels: content.all('level'),
         questions: content.all('question'),
         evidence: content.all('evidence'),
@@ -64,7 +75,7 @@ export default function RoomMediaCacheProvider({ roomId, token, room, children }
 
     sync();
     return content?.subscribe(sync);
-  }, [cache, content, room]);
+  }, [cache, caseId, content, room, roomId]);
 
   return <RoomMediaCacheContext value={cache}>{children}</RoomMediaCacheContext>;
 }

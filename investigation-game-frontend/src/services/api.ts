@@ -65,14 +65,14 @@ export const fetchRoomState = async (roomId: number, signal?: AbortSignal, state
   return result.isSuccess ? success(result.value.room) : result;
 };
 
-async function submitRoomAttempt<T>(path: string, decode: Decoder<T>, payload: object): Promise<Result<T>> {
+async function submitRoomAttempt<T>(path: string, decode: Decoder<T>, payload: object, signal?: AbortSignal): Promise<Result<T>> {
   const token = getToken();
   const body = JSON.stringify({ ...payload, attempt_id: crypto.randomUUID() });
   const send = () => request(path, decode, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
-    signal: AbortSignal.timeout(15_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
   });
   const result = await send();
   return !result.isSuccess && result.status === undefined && result.kind === undefined && token === getToken() ? send() : result;
@@ -80,14 +80,15 @@ async function submitRoomAttempt<T>(path: string, decode: Decoder<T>, payload: o
 
 export const submitSuspectVerdict = async (
   roomId: number,
-  guiltyCharacterIds: number[]
+  guiltyCharacterIds: number[],
+  signal?: AbortSignal,
 ): Promise<Result<SubmitSuspectVerdictResponse>> => {
   return submitRoomAttempt(`/rooms/${roomId}/suspects/submit`, verdictResponse, {
     guilty_character_ids: guiltyCharacterIds,
-  });
+  }, signal);
 };
 
-export const inspectLocation = (roomId: number, choiceId: number) =>
+export const inspectLocation = (roomId: number, choiceId: number, signal?: AbortSignal) =>
   request(`/rooms/${roomId}/inspect`, value => {
     const result = inspectionResponse(value);
     return result.inspection.room_id === roomId && result.inspection.choice_id === choiceId ? result : invalid();
@@ -95,16 +96,18 @@ export const inspectLocation = (roomId: number, choiceId: number) =>
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ choice_id: choiceId }),
+    signal,
   });
 
-export const leaveRoom = (roomId: number) =>
+export const leaveRoom = (roomId: number, signal?: AbortSignal) =>
   request(`/rooms/${roomId}/leave`, messageResponse, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal,
   });
 
-export const removeRoomParticipant = (roomId: number, membershipId: number): Promise<Result<{ message: string }>> =>
-  request(`/rooms/${roomId}/members/${membershipId}`, messageResponse, { method: 'DELETE' });
+export const removeRoomParticipant = (roomId: number, membershipId: number, signal?: AbortSignal): Promise<Result<{ message: string }>> =>
+  request(`/rooms/${roomId}/members/${membershipId}`, messageResponse, { method: 'DELETE', signal });
 
 /**
  * Browser departure preserves lone-host sessions and migrates multiplayer hosts.

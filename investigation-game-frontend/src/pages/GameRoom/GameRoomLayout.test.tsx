@@ -221,7 +221,7 @@ it('lets only the host confirm removal of a member and retry a failed removal', 
     expect(handlers.removeRoomParticipant).not.toHaveBeenCalled();
     fireEvent.click(button('gameRoom.removePlayer.confirm'));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('gameRoom.removePlayer.failed');
-    expect(handlers.removeRoomParticipant).toHaveBeenCalledWith(room.id, 11);
+    expect(handlers.removeRoomParticipant).toHaveBeenCalledWith(room.id, 11, undefined);
     fireEvent.click(button('gameRoom.removePlayer.confirm'));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(refresh).toHaveBeenCalledOnce();

@@ -1,11 +1,13 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { FORBIDDEN_EVENT, getToken, type ForbiddenDetail } from '@/services/request';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { registerRoomPage, fetchRoomState } from '@/services/api';
 import type { roomPageRegistration } from '@/services/roomContract';
 import { removeSafeStorage } from '@/utils/storage';
-import type { GameRoom, Evidence, Character } from '@/types';
+import { RoomContentCache } from '@/services/roomContentCache';
+import { mergeRoomInspections } from '@/services/roomState';
+import type { GameCase, RoomState } from '@/types';
 
 class RoomRecoveryError extends Error {
   readonly status?: number;
@@ -28,10 +30,48 @@ const canRetryError = (error: unknown): boolean => !(error instanceof RoomRecove
 
 type PageRegistration = ReturnType<typeof roomPageRegistration>;
 
+let nextVisitId = 0;
+class RoomVisit {
+  readonly key: readonly ['gameRoom', string | undefined, number];
+  private active = false;
+  private inFlight = false;
+  private reconcile = false;
+  content: RoomContentCache | null = null;
+  private readonly token: string | null;
+  private readonly controller = new AbortController();
+
+  constructor(inviteCode: string | undefined, token: string | null) {
+    this.key = ['gameRoom', inviteCode, ++nextVisitId];
+    this.token = token;
+  }
+
+  mount() { this.active = true; }
+  unmount() { this.active = false; }
+  isMounted() { return this.active; }
+  get signal() { return this.controller.signal; }
+  isCurrent() { return this.active && !this.signal.aborted && this.token === getToken(); }
+  beginRead() { this.inFlight = true; }
+  endRead() { this.inFlight = false; }
+  beginSnapshot() { this.reconcile = false; }
+  needsReconciliation() { return this.reconcile; }
+  reconcileAfterRead() { if (this.inFlight) this.reconcile = true; }
+  syncContent(roomId: number, stamps: Record<string, string>, briefing?: GameCase, stamp?: string) {
+    if (this.content) this.content.sync(stamps, briefing, stamp);
+    else if (this.token) this.content = new RoomContentCache(roomId, this.token, stamps, briefing, stamp);
+  }
+  clear() {
+    this.controller.abort();
+    this.content?.clear();
+    this.content = null;
+  }
+}
+
 export function useGameRoom(inviteCode: string | undefined, token: string | null) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [denied, setDenied] = useState<string | null>(null);
+  const visit = useMemo(() => new RoomVisit(inviteCode, token), [inviteCode, token]);
+  const { key: queryKey } = visit;
   const deniedRef = useRef(false);
   const joinControllerRef = useRef<AbortController | null>(null);
 
@@ -47,6 +87,19 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
     setDenied(null);
     setJoinState({ inviteCode, token, registration: null, error: null });
   }
+  useLayoutEffect(() => {
+    visit.mount();
+    return () => {
+      visit.unmount();
+      queueMicrotask(() => {
+        if (visit.isMounted()) return;
+        visit.clear();
+        void queryClient.cancelQueries({ queryKey, exact: true });
+        queryClient.removeQueries({ queryKey, exact: true });
+      });
+    };
+  }, [queryClient, queryKey, visit]);
+
   const registration = currentScope && token ? joinState.registration : null;
   const roomId = registration?.room.id;
 
@@ -99,41 +152,58 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
     isFetching,
     refetch
   } = useQuery({
-    queryKey: ['gameRoom', joinState.inviteCode],
+    queryKey,
     queryFn: async ({ signal }) => {
       if (!roomId) throw new Error(t('pages.gameRoom.noInviteCode'));
 
-      // Strictly idempotent read: GET /rooms/{roomId} with no side effects.
+      signal.throwIfAborted();
+      visit.beginRead();
       const controller = new AbortController();
       const cancel = () => controller.abort();
       signal.addEventListener('abort', cancel, { once: true });
       const timeout = window.setTimeout(cancel, 15000);
       try {
-        const cached = queryClient.getQueryData<GameRoom>(['gameRoom', joinState.inviteCode]);
-        const stateOnly = cached?.id === roomId && !!cached.game_case && !!cached.briefing_stamp;
-        const stateResult = await (stateOnly
-          ? fetchRoomState(roomId, controller.signal, true)
-          : fetchRoomState(roomId, controller.signal));
-        if (!stateResult.isSuccess) throw new RoomRecoveryError(stateResult.errorMessage, stateResult.status);
-        let incoming = stateResult.value;
-        if (stateOnly && cached.briefing_stamp !== incoming.briefing_stamp) {
-          const updated = await fetchRoomState(roomId, controller.signal);
-          if (!updated.isSuccess) throw new RoomRecoveryError(updated.errorMessage, updated.status);
-          incoming = updated.value;
-        } else if (stateOnly) {
-          incoming = { ...incoming, game_case: cached.game_case };
+        for (;;) {
+          visit.beginSnapshot();
+          const stateOnly = !!visit.content?.briefingStamp;
+          const result = await (stateOnly
+            ? fetchRoomState(roomId, controller.signal, true)
+            : fetchRoomState(roomId, controller.signal));
+          if (signal.aborted || !visit.isCurrent()) throw new DOMException('Room visit ended.', 'AbortError');
+          if (!result.isSuccess) throw new RoomRecoveryError(result.errorMessage, result.status);
+          let incoming = result.value;
+          if (stateOnly && visit.content?.briefingStamp !== incoming.briefing_stamp) {
+            const updated = await fetchRoomState(roomId, controller.signal);
+            if (signal.aborted || !visit.isCurrent()) throw new DOMException('Room visit ended.', 'AbortError');
+            if (!updated.isSuccess) throw new RoomRecoveryError(updated.errorMessage, updated.status);
+            incoming = updated.value;
+          }
+
+          // A patch received during this read is newer than its snapshot may be.
+          // Keep the patched state visible and share one trailing read.
+          if (visit.needsReconciliation() && !controller.signal.aborted) continue;
+          controller.signal.throwIfAborted();
+          const { game_case, briefing_stamp, content_stamps, ...state } = incoming;
+          delete state.accumulated_characters;
+          delete state.accumulated_evidences;
+          visit.syncContent(roomId, content_stamps ?? {}, game_case, briefing_stamp);
+
+          const cached = queryClient.getQueryData<RoomState>(queryKey);
+          if (state.inspections) state.inspections = mergeRoomInspections(
+            cached?.inspections?.filter(inspection => !state.released_points ||
+              state.released_points.some(point => point.id === inspection.choice_id)), state.inspections,
+          );
+          if (cached?.status && cached.status !== 'active' && state.status === 'active') {
+            state.status = cached.status;
+            state.final_stats = cached.final_stats;
+          }
+          if (cached?.management_trust != null && state.management_trust != null) {
+            state.management_trust = Math.min(cached.management_trust, state.management_trust);
+          }
+          return state;
         }
-        if (cached?.id === incoming.id && cached.status !== 'active' && incoming.status === 'active') {
-          return cached;
-        }
-        if (cached?.id === incoming.id && cached.management_trust != null && incoming.management_trust != null) {
-          return {
-            ...incoming,
-            management_trust: Math.min(cached.management_trust, incoming.management_trust),
-          };
-        }
-        return incoming;
       } finally {
+        visit.endRead();
         window.clearTimeout(timeout);
         signal.removeEventListener('abort', cancel);
       }
@@ -158,10 +228,11 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
       deniedRef.current = true;
       setDenied(message);
       removeSafeStorage('session', `active_room_id_for_${inviteCode}`);
-      void queryClient.cancelQueries({ queryKey: ['gameRoom', inviteCode] });
-      queryClient.removeQueries({ queryKey: ['gameRoom', inviteCode] });
+      visit.clear();
+      void queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.removeQueries({ queryKey, exact: true });
     }
-  }, [inviteCode, queryClient]);
+  }, [inviteCode, queryClient, queryKey, visit]);
 
   useEffect(() => {
     if (accessDenied !== null) denyAccess(accessDenied);
@@ -173,12 +244,16 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
       const detail = (event as CustomEvent<ForbiddenDetail>).detail;
       const path = `/rooms/${roomId}`;
       if (deniedRef.current || (detail.endpoint.split('?')[0] !== path && !detail.endpoint.startsWith(`${path}/`))) return;
-      if (detail.method !== 'GET') { void refetch({ cancelRefetch: false }); return; }
+      if (detail.method !== 'GET') {
+        visit.reconcileAfterRead();
+        void refetch({ cancelRefetch: false });
+        return;
+      }
       denyAccess(detail.message);
     };
     window.addEventListener(FORBIDDEN_EVENT, listener);
     return () => window.removeEventListener(FORBIDDEN_EVENT, listener);
-  }, [roomId, denyAccess, refetch]);
+  }, [roomId, denyAccess, refetch, visit]);
 
   useEffect(() => {
     const recover = () => {
@@ -196,19 +271,21 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
     };
   }, [room, error, refetch]);
 
-  const patchRoomData = useCallback((updater: (oldRoom: GameRoom) => GameRoom) => {
-    if (inviteCode) {
-      queryClient.setQueryData(['gameRoom', inviteCode], (oldData: GameRoom | undefined) => {
-        if (!oldData) return oldData;
-        return updater(oldData);
-      });
-    }
-  }, [queryClient, inviteCode]);
+  const patchRoomData = useCallback((updater: (oldRoom: RoomState) => RoomState) => {
+    if (!visit.isCurrent() || deniedRef.current) return;
+    const previous = queryClient.getQueryData<RoomState>(queryKey);
+    if (!previous) return;
+    const next = replaceEqualDeep(previous, updater(previous));
+    if (next === previous) return;
+    visit.reconcileAfterRead();
+    queryClient.setQueryData(queryKey, next);
+  }, [queryClient, queryKey, visit]);
 
   const refreshRoomData = useCallback(async (confirmAccess = false) => {
-    if (deniedRef.current || !roomId || !canRetryError(error)) return;
-    await refetch({ cancelRefetch: confirmAccess });
-  }, [refetch, roomId, error]);
+    if (!visit.isCurrent() || deniedRef.current || !roomId || !canRetryError(queryClient.getQueryState(queryKey)?.error)) return;
+    if (confirmAccess) visit.reconcileAfterRead();
+    await refetch({ cancelRefetch: false });
+  }, [queryClient, queryKey, refetch, roomId, visit]);
 
   const canRetry = !!inviteCode && !accessDenied && !!errorObject
     && canRetryError(errorObject);
@@ -231,8 +308,10 @@ export function useGameRoom(inviteCode: string | undefined, token: string | null
     syncError: room && error instanceof Error ? error.message : null,
     isLoading: isLoading || (!!inviteCode && !roomId && !joinState.error),
     error: !room && errorObject instanceof Error ? errorObject.message : null,
-    accumulatedEvidences: !accessDenied && room?.accumulated_evidences || [] as Evidence[],
-    accumulatedCharacters: !accessDenied && room?.accumulated_characters || [] as Character[],
+    content: accessDenied ? null : visit.content,
+    queryKey,
+    queryClient,
+    signal: visit.signal,
     refreshRoomData,
     patchRoomData
   };

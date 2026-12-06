@@ -1,6 +1,6 @@
 import { memo, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useRoomData } from '@/context/RoomContext.shared';
+import { useRoomSelection } from '@/context/RoomContext.shared';
 import type { Character } from '@/types';
 import { isVerdictReady, type CharacterPoolId } from '@/utils/characterVerdict';
 import RoomContentStatus from '../../components/RoomStatus/RoomContentStatus';
@@ -25,9 +25,9 @@ const CharactersTab = memo(function CharactersTab({
   isVisible = true, content, pools, canFile, viewedCharacters, isSubmitting, feedback, submitVerdict, clearFeedback,
 }: CharactersTabProps) {
   const { t } = useTranslation();
-  const { room } = useRoomData();
+  const isReady = useRoomSelection(isVerdictReady);
   const loadingRoster = content?.pending || content?.error;
-  const ready = isVerdictReady(room) && !loadingRoster;
+  const ready = isReady && !loadingRoster;
   const hasCards = pools.unassigned.length > 0 || pools.guilty.length > 0;
 
   return <div className={styles.tabContainer}>

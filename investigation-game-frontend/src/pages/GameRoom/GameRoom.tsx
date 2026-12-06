@@ -1,16 +1,15 @@
 import { useRoomNotifications } from '@/hooks/useRoomNotifications';
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
-import RoomContentProvider from '@/context/RoomContentProvider';
+import { RoomContentContext } from '@/context/RoomContentContext';
 import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
 import type { GlobalFeedback } from '@/context/RoomContext.shared';
 import { useGameRoom } from '@/hooks/useGameRoom';
 import { useRoomPageHide } from '@/hooks/useRoomPageHide';
 import { useViewedItems } from '@/hooks/useViewedItems';
 import { getToken, subscribeSession } from '@/services/request';
-import type { FinalStats } from '@/types';
+import type { Character, Evidence, FinalStats } from '@/types';
 import RoomEntryState from './components/RoomStatus/RoomEntryState';
 import RoomSyncStatus from './components/RoomStatus/RoomSyncStatus';
 import { useRoomRealtime } from './hooks/useRoomRealtime';
@@ -19,25 +18,15 @@ import DocumentSnapshotProvider from './tabs/EvidenceBoard/DocumentSnapshotProvi
 
 export default function GameRoom({ accountId, verifiedToken }: { accountId?: number; verifiedToken: string | null }) {
   const { inviteCode } = useParams<{ inviteCode: string }>();
-  const queryClient = useQueryClient();
-  const subscribe = useCallback((listener: () => void) => {
-    let previous = getToken();
-    return subscribeSession(() => {
-      const token = getToken();
-      if (previous === token) return;
-      previous = token;
-      const queryKey = ['gameRoom', inviteCode];
-      void queryClient.cancelQueries({ queryKey });
-      queryClient.removeQueries({ queryKey });
-      listener();
-    });
-  }, [inviteCode, queryClient]);
-  const token = useSyncExternalStore(subscribe, getToken);
+  const token = useSyncExternalStore(subscribeSession, getToken);
 
   const verifiedAccount = token && token === verifiedToken ? accountId : undefined;
   return <RoomSession key={`${inviteCode}:${token}:${verifiedAccount}`} inviteCode={inviteCode} token={verifiedAccount ? token : null}
     accountId={verifiedAccount} />;
 }
+
+const noEvidence: Evidence[] = [];
+const noCharacters: Character[] = [];
 
 function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | undefined; token: string | null; accountId?: number }) {
   const {
@@ -50,8 +39,10 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
     canRetry,
     retryRoom,
     isRecovering,
-    accumulatedEvidences,
-    accumulatedCharacters,
+    content,
+    queryKey,
+    queryClient,
+    signal,
     refreshRoomData,
     patchRoomData
   } = useGameRoom(inviteCode, token);
@@ -110,8 +101,12 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
   return (
     <RoomDataProvider
       room={room}
-      accumulatedEvidences={accumulatedEvidences}
-      accumulatedCharacters={accumulatedCharacters}
+      accumulatedEvidences={noEvidence}
+      accumulatedCharacters={noCharacters}
+      queryClient={queryClient}
+      queryKey={queryKey}
+      signal={signal}
+      patchRoomData={patchRoomData}
       refreshRoomData={refreshRoomData}
     >
       {syncError && <RoomSyncStatus canRetry={canRetry} />}
@@ -122,14 +117,14 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
         addGlobalToast={addGlobalToast}
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}
       >
-        <RoomContentProvider key={room.id} roomId={room.id} stamps={room.content_stamps} token={token}>
-          <RoomMediaCacheProvider roomId={room.id} token={token} room={room}>
+        <RoomContentContext value={content}>
+          <RoomMediaCacheProvider roomId={room.id} token={token}>
             <DocumentSnapshotProvider>
               <GameRoomLayout accountId={accountId} resolutionMessage={resolutionMessage}
                 finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
             </DocumentSnapshotProvider>
           </RoomMediaCacheProvider>
-        </RoomContentProvider>
+        </RoomContentContext>
       </RoomUIProvider>
     </RoomDataProvider>
   );

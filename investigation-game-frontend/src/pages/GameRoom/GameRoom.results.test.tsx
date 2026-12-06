@@ -15,13 +15,14 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), registerRoomPage: vi.fn() }));
 vi.mock('@/utils/userState', () => ({ getLocalUser: () => ({ id: 2 }) }));
 vi.mock('./GameRoomLayout', async () => {
-  const { useRoomData, useRoomUI } = await import('@/context/RoomContext.shared');
+  const { useRoomSelection, useRoomUI } = await import('@/context/RoomContext.shared');
+  const { useRoomBriefing } = await import('@/context/RoomContentContext');
   const { useCaseMedia } = await import('@/hooks/useCaseMedia');
   const { default: GameEndOverlay } = await import('./components/GameEffects/GameEndOverlay');
   return { default: function ResultLayout(props: { resolutionMessage: string | null; finalStats: FinalStats | null }) {
-    const { room } = useRoomData();
+    const room = useRoomSelection(state => state);
     const { setGameOverData } = useRoomUI();
-    const photo = useCaseMedia(room.game_case?.img_url);
+    const photo = useCaseMedia(useRoomBriefing()?.img_url);
     return <>
       <p>Room {room.id}: {room.status}</p>
       {photo && <img src={photo} alt="Room photo" />}
@@ -237,6 +238,6 @@ it.each([
   const event = { reason: 'verdict', trust_loss: 25, ...patch };
   await act(async () => { handlers.get('ManagementTrustChanged')!(event); handlers.get('ManagementTrustChanged')!(event); });
 
-  expect(view.client.getQueryData<Room>(['gameRoom', 'ABC123'])?.management_trust).toBe(expected);
+  expect(view.client.getQueriesData<Room>({ queryKey: ['gameRoom', 'ABC123'] })[0]?.[1]?.management_trust).toBe(expected);
   view.unmount();
 });

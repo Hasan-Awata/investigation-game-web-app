@@ -1,26 +1,28 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRoomRecords } from '@/context/RoomContentContext';
-import { useRoomData } from '@/context/RoomContext.shared';
+import { useRoomSelection } from '@/context/RoomContext.shared';
 import RoomContentStatus from '../../components/RoomStatus/RoomContentStatus';
 import { usePersonalBoardActions } from '@/context/PersonalBoardContext';
-import type { Character } from '@/types';
+import type { Character, GameRoom } from '@/types';
 import { CharacterPortrait, DeceasedStamp } from '../Characters/CharacterArtwork';
 import CampaignPreviewShell from './CampaignPreviewShell';
 import styles from './CampaignTab.module.css';
 
 type Reader = 'intel' | 'statement';
 
-export default function CampaignCharacterPreview({ character }: { character: Character }) {
+const selectReleased = (room: GameRoom) => room.released_characters !== undefined;
+
+export default function CampaignCharacterPreview({ character, isVisible }: { character: Character; isVisible: boolean }) {
   const { t } = useTranslation();
-  const { room } = useRoomData();
+  const isReleased = useRoomSelection(selectReleased);
   const { hasAdded, addSuspect, markIntelRead } = usePersonalBoardActions();
   const [reader, setReader] = useState<Reader | null>(null);
-  const content = useRoomRecords('dossier', room.content_stamps && reader ? [character.id] : []);
-  const dossier = room.content_stamps ? content.records[0] : character;
+  const content = useRoomRecords('dossier', isReleased && reader ? [character.id] : [], isVisible);
+  const dossier = isReleased ? content.records[0] : character;
   useEffect(() => {
-    if (room.content_stamps && reader === 'intel' && dossier) markIntelRead(character.id);
-  }, [character.id, dossier, markIntelRead, reader, room.content_stamps]);
+    if (isReleased && reader === 'intel' && dossier) markIntelRead(character.id);
+  }, [character.id, dossier, markIntelRead, reader, isReleased]);
   const contentId = useId();
   const headingId = useId();
   const added = hasAdded(character.id);
@@ -32,7 +34,7 @@ export default function CampaignCharacterPreview({ character }: { character: Cha
       setReader(null);
       return;
     }
-    if (!room.content_stamps && next === 'intel') markIntelRead(character.id);
+    if (!isReleased && next === 'intel') markIntelRead(character.id);
     setReader(next);
   };
 

@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient } from '@tanstack/react-query';
 import { useGameMutation } from '@/hooks/useGameMutation';
-import { useRoomData } from '@/context/RoomContext.shared';
+import { useRoomData, useRoomSelection } from '@/context/RoomContext.shared';
 import { getSafeStorage, setSafeStorage, getLocationStateKey, pruneStaleLocationState } from '@/utils/storage';
 import type { Level, Choice, RoomInspection, GameRoom } from '@/types';
 import * as api from '@/services/api';
+import { recordRoomInspection } from '@/services/roomState';
 import { InvalidPayload } from '@/services/decode';
 import { checkIsLockedByNarrative } from '@/utils/narrativeLocks';
 import locationPhase from './LocationPhase.module.css';
@@ -19,10 +19,15 @@ function SceneButton({ source, ...props }: React.ComponentProps<'button'> & { so
   return <button {...props} style={{ backgroundImage: `url(${image || '/placeholder-crime-scene.jpg'})` }} />;
 }
 
+const selectLocationState = ({ id, inspections, available_location_point_ids, released_evidence_ids }: GameRoom) =>
+  ({ id, inspections, available_location_point_ids, released_evidence_ids });
+
 export default function LocationPhase({ level, isVisible = true }: LocationPhaseProps) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const { room, accumulatedEvidences, refreshRoomData } = useRoomData();
+  const room = useRoomSelection(selectLocationState);
+  const { accumulatedEvidences, patchRoomData, refreshRoomData, signal } = useRoomData();
+  const evidenceIds = useMemo(() => new Set(room.released_evidence_ids ?? accumulatedEvidences.map(evidence => evidence.id)),
+    [accumulatedEvidences, room.released_evidence_ids]);
 
   const [inspectingQuestionId, setInspectingQuestionId] = useState<number | null>(null);
 
@@ -72,19 +77,16 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
   ]);
 
   const inspectMutation = useGameMutation({
-    mutationFn: (choiceId: number) => api.inspectLocation(room.id, choiceId),
+    mutationFn: (choiceId: number) => api.inspectLocation(room.id, choiceId, signal),
     onError: error => {
       if (error instanceof InvalidPayload) void refreshRoomData();
     },
     // Replace the optimistic guess (and any broadcast copy) with the
     // authoritative server record, keyed by choice_id so it never duplicates.
     onSuccess: (data, choiceId) => {
+      if (signal?.aborted) return;
       setActiveBubbles(prev => new Set(prev).add(choiceId));
-      queryClient.setQueryData(['gameRoom', room.invite_code], (old: GameRoom | undefined) => {
-        if (!old) return old;
-        const others = (old.inspections || []).filter((i: RoomInspection) => i.choice_id !== choiceId);
-        return { ...old, inspections: [...others, data.inspection] };
-      });
+      patchRoomData?.(previous => recordRoomInspection(previous, data.inspection));
       if (!data.inspection.is_dead_end) void refreshRoomData();
     }
   });
@@ -255,7 +257,7 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
             const isDeadEndClicked = clickedDeadEnds.has(choice.id);
 
             // STRICT FILTER CHECK
-            const isNarrativeLocked = checkIsLockedByNarrative(choice, accumulatedEvidences);
+            const isNarrativeLocked = checkIsLockedByNarrative(choice, evidenceIds);
             const isDiscovered = isSelected || isDeadEndClicked;
 
             let zoneClass = locationPhase['loc-hover-zone'];

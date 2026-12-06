@@ -1,6 +1,8 @@
 import type { NotificationIconName } from '@/components/notificationIcons';
-import { createContext, useContext } from 'react';
-import type { GameRoom, Evidence, Character, FinalStats } from '../types';
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import { notifyManager, replaceEqualDeep, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import type { RoomStateUpdater } from '@/services/roomState';
+import type { GameRoom, Evidence, Character, FinalStats, RoomState } from '../types';
 
 export interface ToastNotification {
   id: string;
@@ -20,7 +22,11 @@ export interface RoomDataState {
   room: GameRoom;
   accumulatedEvidences: Evidence[];
   accumulatedCharacters: Character[];
-  refreshRoomData: () => Promise<void>;
+  refreshRoomData: (confirmAccess?: boolean) => Promise<void>;
+  patchRoomData?: (update: RoomStateUpdater) => void;
+  queryClient?: QueryClient;
+  queryKey?: QueryKey;
+  signal?: AbortSignal;
 }
 
 export interface RoomUIState {
@@ -41,6 +47,30 @@ export function useRoomData() {
   const context = useContext(RoomDataContext);
   if (context === undefined) throw new Error('useRoomData must be used within a RoomDataProvider');
   return context;
+}
+
+export function useRoomSelection<T>(select: (room: GameRoom) => T): T {
+  const { queryClient, queryKey, room } = useRoomData();
+  const subscribe = useCallback((listener: () => void) => {
+    if (!queryClient || !queryKey) return () => {};
+    const notify = notifyManager.batchCalls(listener);
+    return queryClient.getQueryCache().subscribe(event => {
+      if (event.query.queryKey !== queryKey) return;
+      if (event.type === 'updated' && event.action.type === 'success') notify();
+    });
+  }, [queryClient, queryKey]);
+  const snapshot = useMemo(() => roomSelectionSnapshot(
+    () => (queryKey ? queryClient?.getQueryData<RoomState>(queryKey) : undefined) ?? room, select,
+  ), [queryClient, queryKey, room, select]);
+  return useSyncExternalStore(subscribe, snapshot);
+}
+
+function roomSelectionSnapshot<T>(read: () => GameRoom, select: (room: GameRoom) => T) {
+  let selected: T;
+  return () => {
+    selected = replaceEqualDeep(selected, select(read()));
+    return selected;
+  };
 }
 
 export function useRoomUI() {

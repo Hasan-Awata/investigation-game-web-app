@@ -2,7 +2,7 @@
 import { type Result, type ValidationErrors, success, failure } from '@/utils/Result';
 import { ENV } from '@/config/env';
 import { clearAdminGrant, getAdminGrant } from './adminGrant';
-import { dictionary, InvalidPayload, isRecord, list, string, type Decoder } from './decode';
+import { dictionary, InvalidPayload, isRecord, list, string } from './decode';
 
 const API_BASE_URL = ENV.API_URL;
 
@@ -79,7 +79,7 @@ export const handleUnauthorized = (token = getToken()) => {
   window.dispatchEvent(new CustomEvent('auth:unauthorized'));
 };
 
-export async function request<T>(endpoint: string, decode: Decoder<T>, options: RequestInit = {}, policy: RequestPolicy = {}): Promise<Result<T>> {
+export async function request<T>(endpoint: string, decode: (value: unknown, source: string) => T | Promise<T>, options: RequestInit = {}, policy: RequestPolicy = {}): Promise<Result<T>> {
   const token = getToken();
   const admin = endpoint.startsWith('/admin/') && endpoint !== '/admin/session';
   const grant = admin ? getAdminGrant(token)?.credential : undefined;
@@ -111,7 +111,10 @@ export async function request<T>(endpoint: string, decode: Decoder<T>, options: 
     if (token !== getToken()) return failure('Session changed.', undefined, { status: 401 });
     try {
       const data: unknown = text ? JSON.parse(text) : undefined;
-      return success(decode(data));
+      const decoded = await decode(data, text);
+      if (options.signal?.aborted) return transportFailure(options.signal.reason, options.signal);
+      if (token !== getToken()) return failure('Session changed.', undefined, { status: 401 });
+      return success(decoded);
     } catch (error) {
       if (error instanceof SyntaxError || error instanceof InvalidPayload) return invalidResponse();
       throw error;

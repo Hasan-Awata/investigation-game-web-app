@@ -9,7 +9,7 @@ let characters: Character[] = [];
 const submit = vi.fn();
 const acknowledge = vi.fn();
 vi.mock('@/context/RoomContext.shared', () => ({
-  useRoomData: () => ({ room }),
+  useRoomSelection: (select: (state: GameRoom) => unknown) => select(room),
 }));
 vi.mock('./CharacterCard', () => ({ default: ({ character }: { character: Character }) => <article>{character.name}</article> }));
 vi.mock('../../components/RoomDialogs/RoomFeedbackDialog', () => ({ default: ({ message, onAcknowledge }: { message: string; onAcknowledge: () => void }) => <button onClick={onAcknowledge}>{message}</button> }));

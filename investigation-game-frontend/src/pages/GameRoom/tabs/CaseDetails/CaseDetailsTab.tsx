@@ -1,15 +1,19 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useRoomData } from '@/context/RoomContext.shared';
+import { useRoomSelection } from '@/context/RoomContext.shared';
+import { useRoomBriefing } from '@/context/RoomContentContext';
 import { useRoomImageState } from '@/hooks/useCaseMedia';
-import type { GameCase } from '@/types';
+import type { GameCase, GameRoom } from '@/types';
 import caseDetailsTab from './CaseDetailsTab.module.css';
+
+const selectBriefing = ({ case_id, game_case }: GameRoom) => ({ case_id, game_case });
 
 const CaseDetailsTab = () => {
   const { t } = useTranslation();
-  const { room } = useRoomData();
+  const room = useRoomSelection(selectBriefing);
+  const briefing = useRoomBriefing();
 
-  const gameCase: GameCase = room.game_case || {
+  const gameCase: GameCase = briefing ?? room.game_case ?? {
     id: room.case_id,
     title: t('pages.gameRoom.caseDetails.missingData'),
     story: t('pages.gameRoom.caseDetails.missingDataDesc'),

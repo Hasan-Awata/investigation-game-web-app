@@ -1,23 +1,20 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@/i18n';
 import type { Character, DocEvidence, GameRoom as Room, MediaEvidence } from '@/types';
-import { setToken } from '@/services/request';
-import GameRoom from './GameRoom';
+import { useSyncExternalStore } from 'react';
+import { getToken, setToken, subscribeSession } from '@/services/request';
+import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
 
 const state = vi.hoisted(() => ({ room: undefined as Room | undefined, denied: false }));
-vi.mock('react-router-dom', () => ({ useParams: () => ({ inviteCode: 'MEDIA' }) }));
-vi.mock('./hooks/useRoomRealtime', () => ({ useRoomRealtime: () => {} }));
-vi.mock('./GameRoomLayout', () => ({ default: () => <h1>Investigation room</h1> }));
-vi.mock('@/hooks/useGameRoom', () => ({
-  useGameRoom: (_inviteCode: string, token: string | null) => ({
-    room: token && !state.denied ? state.room : undefined,
-    isLoading: !state.room, accessDenied: state.denied ? 'Access ended' : null,
-    accumulatedEvidences: state.room?.accumulated_evidences ?? [],
-    accumulatedCharacters: state.room?.accumulated_characters ?? [],
-  }),
-}));
+function TestRoomMedia() {
+  const token = useSyncExternalStore(subscribeSession, getToken);
+  const { room, denied } = state;
+  if (!room || denied || token !== 'media-token') return null;
+  return <RoomMediaCacheProvider key={room.id} roomId={room.id} token={token} room={room}>
+    <h1>Investigation room</h1>
+  </RoomMediaCacheProvider>;
+}
 
 const source = (asset: string) => `/api/case-media/1/${asset.repeat(64)}.png`;
 const photo = () => new Response('photo', { headers: { 'Content-Type': 'image/png' } });
@@ -70,8 +67,7 @@ afterEach(() => {
 });
 
 function mountRoom() {
-  const client = new QueryClient();
-  const element = () => <QueryClientProvider client={client}><GameRoom accountId={1} verifiedToken="media-token" /></QueryClientProvider>;
+  const element = () => <TestRoomMedia />;
   const view = render(element());
   return {
     ...view,

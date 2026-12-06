@@ -12,7 +12,7 @@ interface LoadedMediaRecords {
   characters: RoomRecordPayload<'character'>[];
 }
 
-export function roomMediaSnapshot(room: GameRoom, loaded?: LoadedMediaRecords) {
+export function roomMediaSnapshot(room: Pick<GameRoom, 'id' | 'game_case' | 'accumulated_evidences' | 'accumulated_characters'>, loaded?: LoadedMediaRecords) {
   const allowed = new Set<string>();
   const add = (source?: string | null, evidenceId?: number) => {
     const endpoint = roomMediaEndpoint(source, room.id, evidenceId);

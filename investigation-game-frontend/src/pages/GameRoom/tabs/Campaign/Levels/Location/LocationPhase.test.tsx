@@ -86,7 +86,7 @@ describe('LocationPhase', () => {
     fireEvent.click(screen.getByRole('button', { name: /inspect location/i }));
     fireEvent.click(screen.getByText('Evidence cache'));
 
-    await waitFor(() => expect(inspectLocationMock).toHaveBeenCalledWith(room.id, 501));
+    await waitFor(() => expect(inspectLocationMock).toHaveBeenCalledWith(room.id, 501, undefined));
     expect(inspectLocationMock).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(refreshRoomData).toHaveBeenCalledOnce());
   });

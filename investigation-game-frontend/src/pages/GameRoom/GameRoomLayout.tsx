@@ -1,14 +1,14 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DndContext } from '@dnd-kit/core';
-import { useRoomData, useRoomUI } from '@/context/RoomContext.shared';
-import { useRoomContentCache, useRoomRecords } from '@/context/RoomContentContext';
+import { useRoomData, useRoomSelection, useRoomUI } from '@/context/RoomContext.shared';
+import { useRoomRecords } from '@/context/RoomContentContext';
 import { PersonalBoardContext } from '@/context/PersonalBoardContext';
 import type { ToastNotification } from '@/context/RoomContext.shared';
 import { useLeaveRoom } from '@/hooks/useLeaveRoom';
 import { useSuspectVerdict } from '@/hooks/useSuspectVerdict';
 import { usePersonalBoard } from '@/hooks/usePersonalBoard';
-import type { FinalStats } from '@/types';
+import type { FinalStats, GameRoom } from '@/types';
 import GameEndOverlay from './components/GameEffects/GameEndOverlay';
 import RoomExitDialog from './components/RoomDialogs/RoomExitDialog';
 import RoomFeedbackDialog from './components/RoomDialogs/RoomFeedbackDialog';
@@ -30,9 +30,16 @@ interface GameRoomLayoutProps {
   onToastPauseChange?: (paused: boolean) => void;
 }
 
+const selectWorkspace = ({ id, invite_code, case_id, host_user_id, status, management_trust, released_evidence_ids,
+  released_characters, accumulated_characters }: GameRoom) => ({
+  id, invite_code, case_id, host_user_id, status, management_trust, released_evidence_ids,
+  released_characters, accumulated_characters,
+});
+
 export default function GameRoomLayout({ accountId, resolutionMessage, finalStats, toasts, onDismissToast, onToastPauseChange }: GameRoomLayoutProps) {
   const { t } = useTranslation();
-  const { room, accumulatedEvidences: initialEvidence, accumulatedCharacters, refreshRoomData } = useRoomData();
+  const room = useRoomSelection(selectWorkspace);
+  const { accumulatedEvidences: initialEvidence, accumulatedCharacters, refreshRoomData, patchRoomData, signal, queryKey } = useRoomData();
   const { viewedEvidences, viewedCharacters, markCharacterAsViewed, globalFeedback, setGlobalFeedback, setGameOverData } = useRoomUI();
 
   const [workspace, setWorkspace] = useState(() => initialWorkspace(room.id));
@@ -49,18 +56,21 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   const sidebarHandleLabel = t(isSidebarCollapsed ? 'gameRoom.expandPanel' : 'gameRoom.collapsePanel');
   const [showExitWarning, setShowExitWarning] = useState(false);
   const closeExitWarning = () => setShowExitWarning(false);
-  const departure = useLeaveRoom(room, closeExitWarning);
+  const departure = useLeaveRoom(room, closeExitWarning, signal, queryKey);
 
   const evidenceContent = useRoomRecords('evidence', room.released_evidence_ids ?? [], activeTab === 'evidences');
   const accumulatedEvidences = room.released_evidence_ids ? evidenceContent.records : initialEvidence;
-  const { cache, revision } = useRoomContentCache();
-  const characters = useMemo(() => room.released_characters ? room.released_characters.flatMap(reference => {
-    const record = revision ? cache?.read('character', reference.id) : undefined;
-    return record ? [{ ...record, current_status: reference.current_status, is_unlocked: true as const }] : [];
-  }) : accumulatedCharacters, [accumulatedCharacters, cache, revision, room.released_characters]);
+  const roster = useRoomRecords('character', room.released_characters?.map(character => character.id) ?? [], false);
+  const characters = useMemo(() => {
+    if (!room.released_characters) return accumulatedCharacters;
+    const statuses = new Map(room.released_characters.map(character => [character.id, character.current_status]));
+    return roster.records.map(record => ({
+      ...record, current_status: statuses.get(record.id) ?? record.default_status, is_unlocked: true as const,
+    }));
+  }, [accumulatedCharacters, room.released_characters, roster.records]);
   const board = usePersonalBoard(accountId, room, characters, room.released_characters ?? accumulatedCharacters);
   const characterContent = useRoomRecords('character', board.placedIds, activeTab === 'characters');
-  const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds);
+  const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds, patchRoomData, signal);
 
   useLayoutEffect(() => {
     const frame = sidebarFrameRef.current;
@@ -147,7 +157,6 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
           <div className={styles.sidebarClip}>
             <RoomSidebar
               sidebarRef={sidebarRef}
-              room={room}
               sidebarId={sidebarId}
               sidebarTab={sidebarTab}
               isSidebarCollapsed={isSidebarCollapsed}

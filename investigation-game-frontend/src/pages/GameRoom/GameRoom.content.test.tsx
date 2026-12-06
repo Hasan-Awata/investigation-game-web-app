@@ -1,9 +1,12 @@
+/// <reference types="node" />
+import { createHash, webcrypto } from 'node:crypto';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import fixture from '@/services/fixtures/player-contract.json';
+import { handleUnauthorized } from '@/services/request';
 import GameRoom from './GameRoom';
 
 vi.mock('./hooks/useRoomRealtime', () => ({ useRoomRealtime: () => {} }));
@@ -14,7 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload in %s', async language => {
+it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', async language => {
   const title = 'Harbor archive | \u0623\u0631\u0634\u064a\u0641 \u0627\u0644\u0645\u0631\u0641\u0623';
   const firstEvidence = 'Initial photo | \u0635\u0648\u0631\u0629 \u0623\u0648\u0644\u064a\u0629';
   const nextEvidence = 'Recovered receipt | \u0625\u064a\u0635\u0627\u0644 \u0645\u0633\u062a\u0631\u062f';
@@ -32,9 +35,26 @@ it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload
     'zone:1': { id: 1, case_id: 1, title: 'Harbor', order_index: 1, lead_slots: [1] },
     'lead:1': { id: 1, zone_id: 1, title: 'Dock', order_index: 1, is_initial: true, slot: 0 },
     'character:1': { id: 1, case_id: 1, zone_id: 1, name: 'Witness', default_status: 'available' },
+    'dossier:1': { id: 1, statement: 'The ledger was missing.' },
+    'level:1': { id: 1, zone_id: 1, title: 'Dock', details: 'Dock office', order_index: 1, is_initial: true },
   };
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  const stamp = (payload: object) => createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
+  const evidence = (id: number) => ({
+    id, case_id: 1, title: id === 1 ? (edited ? firstEvidence + ' (edited)' : firstEvidence) : nextEvidence,
+    img_url: asset, is_initial: id === 1, evidence_type: 'image',
+  });
+  const campaignStamps = Object.fromEntries(Object.entries(campaignRecords).map(([key, payload]) => [key, stamp(payload)]));
   let finishRefresh = false;
   let edited = false;
+  let statusChanged = false;
+  let releaseMap!: () => void;
+  const mapPending = new Promise<void>(resolve => { releaseMap = resolve; });
   const createUrl = vi.fn((blob: Blob) => blob.type === 'image/webp' ? 'blob:room-test-map' : 'blob:room-test-photo');
   const revokeUrl = vi.fn();
   vi.stubGlobal('URL', class extends URL {
@@ -49,11 +69,16 @@ it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload
     if (url.pathname === path) {
       const room = {
         ...snapshot,
+        management_trust: statusChanged ? 81 : 100,
+        released_characters: statusChanged ? [{ ...snapshot.released_characters[0], current_status: 'deceased' }] : snapshot.released_characters,
+        users: statusChanged ? [...snapshot.users, { id: 2, room_id: 1, user_id: 2, role: 'participant',
+          user: { id: 2, name: 'Backup agent', username: 'backup-agent' } }] : snapshot.users,
         released_evidence_ids: finishRefresh ? [1, 2] : [1],
         content_stamps: {
           ...snapshot.content_stamps,
-          ...(finishRefresh ? { 'evidence:2': 'new' } : {}),
-          ...(edited ? { 'evidence:1': 'edited' } : {}),
+          ...campaignStamps,
+          'evidence:1': stamp(evidence(1)),
+          ...(finishRefresh ? { 'evidence:2': stamp(evidence(2)) } : {}),
         },
       };
       return Response.json({ room: url.searchParams.has('state_only') ? { ...room, game_case: undefined } : room });
@@ -67,12 +92,12 @@ it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload
       throw new Error('Unexpected room request');
     }
     contentRequests.push(refs);
+    if (refs.includes('campaign:1')) await mapPending;
     return Response.json({ records: refs.map(ref => {
       const campaign = campaignRecords[ref as keyof typeof campaignRecords];
       if (campaign) return { kind: ref.split(':')[0], id: campaign.id, payload: campaign };
       const id = ref === 'evidence:1' ? 1 : 2;
-      return { kind: 'evidence', id, payload: { id, case_id: 1, title: id === 1 ? (edited ? firstEvidence + ' (edited)' : firstEvidence) : nextEvidence,
-        img_url: asset, is_initial: id === 1, evidence_type: 'image' } };
+      return { kind: 'evidence', id, payload: evidence(id) };
     }) });
   });
   vi.stubGlobal('fetch', fetch);
@@ -94,7 +119,10 @@ it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload
   const view = mount();
   await screen.findByRole('heading', { name: title });
   expect(document.documentElement).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
-  expect(contentRequests).toEqual([]);
+  await waitFor(() => expect(contentRequests).toEqual([['campaign:1']]));
+  expect(downloads).toEqual([]);
+  releaseMap();
+  await waitFor(() => expect(downloads).toEqual([mapAsset]));
 
   if (language === 'ar') await showMap();
   fireEvent.click(tab('evidences'));
@@ -117,6 +145,27 @@ it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload
     fireEvent.click(tab('evidences'));
   }
 
+  await showMap();
+  fireEvent.click(await screen.findByRole('button', { name: 'Harbor' }));
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('pages.gameRoom.campaign.map.travelToZone', 'Travel to Zone') }));
+  fireEvent.click(await screen.findByRole('button', { name: /Witness/ }));
+  const statement = screen.getByRole('button', { name: i18n.t('pages.gameRoom.campaign.dossier.statement') });
+  fireEvent.click(statement);
+  const dossier = await screen.findByText('The ledger was missing.');
+  const readsBeforePatch = contentRequests.length;
+  statusChanged = true;
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(await screen.findByText(i18n.t('pages.gameRoom.characters.deceased'))).toBeVisible();
+  expect(screen.getByText('backup-agent')).toBeVisible();
+  expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '81');
+  expect(screen.getByText('The ledger was missing.')).toBe(dossier);
+  expect(statement).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(tab('caseDetails'));
+  fireEvent.click(tab('campaign'));
+  expect(screen.getByText('The ledger was missing.')).toBeVisible();
+  expect(contentRequests).toHaveLength(readsBeforePatch);
+  fireEvent.click(tab('evidences'));
+
   finishRefresh = true;
   await act(async () => window.dispatchEvent(new Event('online')));
   expect(await screen.findByRole('button', { name: nextEvidence })).toBeVisible();
@@ -126,7 +175,8 @@ it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload
   await act(async () => window.dispatchEvent(new Event('online')));
   expect(await screen.findByRole('button', { name: firstEvidence + ' (edited)' })).toBeVisible();
   expect(evidenceRequests()).toEqual([['evidence:1'], ['evidence:2'], ['evidence:1']]);
-  expect(downloads).toEqual(language === 'ar' ? [mapAsset, asset] : [asset, mapAsset]);
+  expect(downloads).toEqual([mapAsset, asset]);
+  expect(contentRequests.flat().filter(ref => ref === 'campaign:1')).toHaveLength(1);
   view.unmount();
   await waitFor(() => {
     expect(revokeUrl).toHaveBeenCalledWith('blob:room-test-photo');
@@ -136,7 +186,70 @@ it.each(['en', 'ar'])('defers records across entry, viewers, unlocks, and reload
   mount();
   await screen.findByRole('heading', { name: title });
   expect(evidenceRequests()).toHaveLength(3);
-  expect(contentRequests.flat().filter(ref => ref === 'campaign:1')).toHaveLength(1);
-  expect(fetch.mock.calls.filter(([url]) => new URL(url).pathname === path).map(([url]) => new URL(url).search))
-    .toEqual(['', '?state_only=1', '?state_only=1', '']);
+  await waitFor(() => expect(contentRequests.flat().filter(ref => ref === 'campaign:1')).toHaveLength(2));
+  const stateReads = fetch.mock.calls.filter(([url]) => new URL(url).pathname === path).map(([url]) => new URL(url).search);
+  expect(stateReads[0]).toBe('');
+  expect(stateReads.at(-1)).toBe('');
+  expect(stateReads.slice(1, -1).every(query => query === '?state_only=1')).toBe(true);
+  expect(stateReads.length).toBeGreaterThanOrEqual(5);
+}, 15000);
+
+it.each(['logout', 'removal', 'room switch'])('aborts a late content response after %s', async departure => {
+  const snapshot = fixture.active.room;
+  let signal: AbortSignal | undefined;
+  let complete!: (response: Response) => void;
+  let removed = false;
+  const lateBody = vi.fn(async () => '{"records":[]}');
+  const fetch = vi.fn(async (input: string, options?: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname === '/api/rooms/join') {
+      const code = JSON.parse(String(options?.body)).invite_code;
+      return Response.json({ room: { id: code === 'OTHER' ? 2 : 1, invite_code: code },
+        departure_generation: 'a0fca9bb-8074-4187-8044-44d39310d451' });
+    }
+    if (url.pathname === '/api/rooms/1') return removed
+      ? Response.json({ message: 'Room access ended' }, { status: 403 })
+      : Response.json({ room: snapshot });
+    if (url.pathname === '/api/rooms/2') return Response.json({ room: {
+      ...snapshot, id: 2, invite_code: 'OTHER', users: [], content_stamps: {},
+      game_case: { ...snapshot.game_case, title: 'Second room' },
+    } });
+    if (url.pathname === '/api/rooms/1/content') {
+      signal = options?.signal ?? undefined;
+      return new Promise<Response>(resolve => { complete = resolve; });
+    }
+    throw new Error('Unexpected request');
+  });
+  vi.stubGlobal('fetch', fetch);
+  localStorage.setItem('auth_token', 'content-token');
+  const client = new QueryClient();
+  function SwitchRoom() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate('/room/OTHER')}>Switch test room</button>;
+  }
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/room/FIX123']}>
+    <SwitchRoom />
+    <Routes><Route path="/room/:inviteCode" element={<GameRoom accountId={1} verifiedToken="content-token" />} /></Routes>
+  </MemoryRouter></QueryClientProvider>);
+  await screen.findByRole('heading', { name: snapshot.game_case.title });
+  await waitFor(() => expect(signal).toBeDefined());
+  if (departure === 'logout') act(() => handleUnauthorized());
+  if (departure === 'removal') {
+    removed = true;
+    act(() => window.dispatchEvent(new Event('online')));
+    await screen.findByText('Room access ended');
+  }
+  if (departure === 'room switch') {
+    fireEvent.click(screen.getByRole('button', { name: 'Switch test room' }));
+    await screen.findByRole('heading', { name: 'Second room' });
+  }
+  await waitFor(() => expect(signal?.aborted).toBe(true));
+  await act(async () => {
+    const response = Response.json({ records: [] });
+    response.text = lateBody;
+    complete(response);
+  });
+  expect(lateBody).not.toHaveBeenCalled();
+  expect(screen.queryByRole('heading', { name: snapshot.game_case.title })).not.toBeInTheDocument();
+  expect(client.getQueriesData({ queryKey: ['gameRoom', 'FIX123'] }).every(([, data]) => data === undefined)).toBe(true);
 });
