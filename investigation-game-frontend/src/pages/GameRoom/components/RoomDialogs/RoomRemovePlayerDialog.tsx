@@ -18,17 +18,17 @@ const selectRoomId = (room: GameRoom) => room.id;
 export default function RoomRemovePlayerDialog({ member, onDismiss }: RoomRemovePlayerDialogProps) {
   const { t } = useTranslation();
   const roomId = useRoomSelection(selectRoomId);
-  const { refreshRoomData, patchRoomData, signal } = useRoomData();
+  const { refreshRoomData, applyRoomUpdate, signal } = useRoomData();
   const refresh = () => {
     void refreshRoomData(true).catch(() => console.warn('Could not refresh the room after removing a player.'));
   };
   const removal = useGameMutation({
     mutationFn: () => removeRoomParticipant(roomId, member.id, signal),
     dispatchErrorFeedback: false,
-    onSuccess: () => {
-      patchRoomData?.(room => ({ ...room, users: room.users?.filter(user => user.id !== member.id) }));
+    onSuccess: ({ update }) => {
+      if (update && applyRoomUpdate) applyRoomUpdate(update);
+      else refresh();
       onDismiss();
-      refresh();
     },
     onError: error => {
       if (error instanceof InvalidPayload) refresh();

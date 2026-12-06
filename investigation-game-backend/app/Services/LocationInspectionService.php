@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\LevelPresentationType;
 use App\Enums\RoomStatus;
-use Illuminate\Database\Eloquent\Collection;
 use App\Models\Choice;
 use App\Models\Evidence;
 use App\Models\GameCase;
@@ -13,15 +12,13 @@ use App\Models\Level;
 use App\Models\Question;
 use App\Models\RoomInspection;
 use App\Models\User;
-use App\Events\ItemsUnlocked;
-use App\Events\LocationInspected;
-use App\Support\Concerns\BroadcastsAfterCommit;
 use App\Support\Result;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 class LocationInspectionService
 {
-    use BroadcastsAfterCommit;
+    public function __construct(private readonly RoomUpdates $updates) {}
 
     public function inspect(GameRoom $room, int $choiceId, User $user): Result
     {
@@ -32,19 +29,21 @@ class LocationInspectionService
             if ($room->status !== RoomStatus::Active) {
                 return Result::failure('This investigation has already concluded.');
             }
-            if (!$room->isParticipant((int) $user->id)) {
+            if (! $room->isParticipant((int) $user->id)) {
                 return Result::failure('You are not a participant in this room.');
             }
             $choice = Choice::query()->with('question.level.zone')->find($choiceId);
             $level = $choice?->question?->level;
-            if (!$choice || !$level || $level->presentation_type !== LevelPresentationType::Location
+            if (! $choice || ! $level || $level->presentation_type !== LevelPresentationType::Location
                 || (int) $level->zone?->case_id !== (int) $room->case_id) {
                 return Result::failure('This coordinate is not in an accessible location.');
             }
-            if (!$room->isLevelUnlocked((int) $level->id)) return Result::failure('This location has not been discovered.');
+            if (! $room->isLevelUnlocked((int) $level->id)) {
+                return Result::failure('This location has not been discovered.');
+            }
             $level->load('questions.choices');
             $inspections = $room->inspections()->get(['choice_id', 'is_dead_end']);
-            if (!$this->openQuestions($level, $inspections)->contains($choice->question_id)) {
+            if (! $this->openQuestions($level, $inspections)->contains($choice->question_id)) {
                 return Result::failure('This area of the location has not been discovered.');
             }
             $requirements = $choice->requirements ?? [];
@@ -55,36 +54,35 @@ class LocationInspectionService
             $targetedPointIds = Choice::query()->whereHas('question.level.zone', fn ($query) => $query->where('case_id', $room->case_id))
                 ->get(['id', 'outcomes'])->flatMap(fn (Choice $authorChoice) => $authorChoice->outcomes['unlock_location_points'] ?? [])->map(fn ($id) => (int) $id)->unique();
             if ($targetedPointIds->contains((int) $choice->id)
-                && !DB::table('room_unlocked_location_points')->where('room_id', $room->id)->where('choice_id', $choice->id)->exists()) {
+                && ! DB::table('room_unlocked_location_points')->where('room_id', $room->id)->where('choice_id', $choice->id)->exists()) {
                 return Result::failure('This coordinate is still hidden.');
             }
             $outcomes = $choice->outcomes ?? [];
             $isDeadEnd = empty($outcomes['unlock_evidence']) && empty($outcomes['unlock_levels'])
                 && empty($outcomes['character_updates']) && empty($outcomes['unlock_location_points'])
                 && empty($outcomes['next_question_id']);
-            $inspection = RoomInspection::query()->firstOrCreate(
-                ['room_id' => $room->id, 'choice_id' => $choice->id],
-                ['is_dead_end' => $isDeadEnd]
-            );
-            if (!$inspection->wasRecentlyCreated) return Result::success(['inspection' => $inspection, 'duplicate' => true]);
+            $key = ['room_id' => $room->id, 'choice_id' => $choice->id];
+            $inspection = RoomInspection::query()->where($key)->first();
+            if ($inspection) {
+                return Result::success(['inspection' => $inspection, 'duplicate' => true]);
+            }
 
-            $evidence = new Collection();
-            $levels = new Collection();
-            if (!empty($outcomes['unlock_evidence'])) {
+            $before = RoomUpdates::release($room);
+            $inspection = RoomInspection::query()->create($key + ['is_dead_end' => $isDeadEnd]);
+            if (! empty($outcomes['unlock_evidence'])) {
                 $evidence = Evidence::query()->where('case_id', $room->case_id)->whereIn('id', $outcomes['unlock_evidence'])->get();
                 $room->unlockedEvidences()->syncWithoutDetaching($evidence->modelKeys());
             }
-            if (!empty($outcomes['unlock_levels'])) {
+            if (! empty($outcomes['unlock_levels'])) {
                 $levels = Level::query()->whereHas('zone', fn ($query) => $query->where('case_id', $room->case_id))->whereIn('id', $outcomes['unlock_levels'])->get();
                 $room->unlockedLevels()->syncWithoutDetaching($levels->modelKeys());
             }
-            $unlockedLocationPointIds = $this->unlockPoints($room, $outcomes['unlock_location_points'] ?? []);
-            $characterUpdates = app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
-            $this->broadcastAfterCommit(new LocationInspected($room, $inspection));
-            if ($evidence->isNotEmpty() || $levels->isNotEmpty() || $characterUpdates || $unlockedLocationPointIds) {
-                $this->broadcastAfterCommit(new ItemsUnlocked($room, $evidence, $levels, $characterUpdates, $unlockedLocationPointIds));
-            }
-            return Result::success(['inspection' => $inspection, 'duplicate' => false]);
+            $this->unlockPoints($room, $outcomes['unlock_location_points'] ?? []);
+            app(RoomCharacterOutcomes::class)->apply($room, $outcomes['character_updates'] ?? []);
+
+            return Result::success([
+                'inspection' => $inspection, 'duplicate' => false, 'update' => $this->updates->inspection($room, $before),
+            ]);
         }, 3);
     }
 
@@ -101,7 +99,7 @@ class LocationInspectionService
         foreach ($level->questions as $question) {
             foreach ($question->choices as $choice) {
                 $nextId = (int) ($choice->outcomes['next_question_id'] ?? 0);
-                if (!$nextId) {
+                if (! $nextId) {
                     continue;
                 }
                 $linked[$nextId] = true;
@@ -111,13 +109,13 @@ class LocationInspectionService
             }
         }
 
-        return $level->questions->filter(fn (Question $question) => !isset($linked[$question->id]) || isset($opened[$question->id]))->values();
+        return $level->questions->filter(fn (Question $question) => ! isset($linked[$question->id]) || isset($opened[$question->id]))->values();
     }
 
     /** @return list<int> */
     public function unlockPoints(GameRoom $room, array $choiceIds): array
     {
-        if (!$choiceIds) {
+        if (! $choiceIds) {
             return [];
         }
 

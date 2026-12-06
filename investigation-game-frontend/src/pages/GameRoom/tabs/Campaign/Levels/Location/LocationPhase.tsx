@@ -25,7 +25,7 @@ const selectLocationState = ({ id, inspections, available_location_point_ids, re
 export default function LocationPhase({ level, isVisible = true }: LocationPhaseProps) {
   const { t } = useTranslation();
   const room = useRoomSelection(selectLocationState);
-  const { accumulatedEvidences, patchRoomData, refreshRoomData, signal } = useRoomData();
+  const { accumulatedEvidences, patchRoomData, applyRoomUpdate, refreshRoomData, signal } = useRoomData();
   const evidenceIds = useMemo(() => new Set(room.released_evidence_ids ?? accumulatedEvidences.map(evidence => evidence.id)),
     [accumulatedEvidences, room.released_evidence_ids]);
 
@@ -86,8 +86,12 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
     onSuccess: (data, choiceId) => {
       if (signal?.aborted) return;
       setActiveBubbles(prev => new Set(prev).add(choiceId));
-      patchRoomData?.(previous => recordRoomInspection(previous, data.inspection));
-      if (!data.inspection.is_dead_end) void refreshRoomData();
+      if (data.update && applyRoomUpdate) {
+        applyRoomUpdate(data.update);
+      } else {
+        patchRoomData?.(previous => recordRoomInspection(previous, data.inspection));
+        if (!data.duplicate && !data.inspection.is_dead_end) void refreshRoomData();
+      }
     }
   });
 

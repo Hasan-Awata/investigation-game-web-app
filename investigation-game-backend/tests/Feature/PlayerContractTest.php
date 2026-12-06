@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Events\ItemsUnlocked;
-use App\Events\LevelTransitioned;
-use App\Events\LocationInspected;
-use App\Events\ManagementTrustChanged;
+use App\Events\RoomUpdated;
 use App\Models\GameCase;
 use App\Models\User;
 use App\Services\GameRoomService;
@@ -49,7 +46,7 @@ final class PlayerContractTest extends TestCase
 
     public function test_inspections_broadcast_only_final_visible_character_changes(): void
     {
-        Event::fake([ItemsUnlocked::class]);
+        Event::fake([RoomUpdated::class]);
         Queue::fake();
         $player = User::factory()->create();
         $case = GameCase::create(['title' => 'Character visibility', 'story' => 'Fixture', 'XP_on_solve' => 10]);
@@ -75,26 +72,24 @@ final class PlayerContractTest extends TestCase
         $room = app(GameRoomService::class)->createRoom($case, $player)->value;
         $this->withToken($player->createToken('fixture')->plainTextToken);
         $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $mark->id])->assertOk();
-        Event::assertDispatched(ItemsUnlocked::class, function (ItemsUnlocked $event) use ($evidence) {
-            $payload = $event->broadcastWith();
-
-            return $payload['character_updates'] === [] && ! isset($payload['refresh_characters'])
-                && $payload['released_evidence_ids'] === [$evidence->id];
-        });
+        $markUpdate = Event::dispatched(RoomUpdated::class)->sole()[0]->broadcastWith();
+        $this->assertObjectNotHasProperty('released_characters', $markUpdate['patch']);
+        $this->assertSame([$evidence->id], $markUpdate['patch']->released_evidence_ids);
         $this->assertDatabaseHas('room_characters', ['room_id' => $room->id, 'character_id' => $hidden->id, 'is_unlocked' => false, 'status' => 'deceased']);
         $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonPath('room.released_characters', []);
 
         $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $answer->id])->assertOk();
-        $reveal = Event::dispatched(ItemsUnlocked::class)->last()[0];
-        $this->assertSame([['id' => $hidden->id, 'status' => 'deceased', 'is_unlocked' => true]], $reveal->broadcastWith()['character_updates']);
-        $this->assertSame([['id' => $annexLevel->id]], $reveal->broadcastWith()['unlocked_levels']);
+        $reveal = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertSame([$hidden->id, $ordinary->id], array_column($reveal['patch']->released_characters, 'id'));
+        $this->assertObjectHasProperty("dossier:{$ordinary->id}", $reveal['content']['changed']);
+        $this->assertContains($annexLevel->id, array_column($reveal['patch']->unlocked_levels, 'id'));
         $this->getJson("/api/rooms/{$room->id}")->assertOk()
             ->assertJsonPath('room.released_characters.0.current_status', 'deceased')
             ->assertJsonPath('room.released_characters.1.id', $ordinary->id);
 
         $this->postJson("/api/rooms/{$room->id}/inspect", ['choice_id' => $change->id])->assertOk();
-        $visibleEvent = Event::dispatched(ItemsUnlocked::class)->last()[0]->broadcastWith();
-        $this->assertSame([['id' => $hidden->id, 'status' => 'fled']], $visibleEvent['character_updates']);
+        $visibleEvent = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertSame('fled', $visibleEvent['patch']->released_characters[0]['current_status']);
         $this->getJson("/api/rooms/{$room->id}")->assertOk()->assertJsonPath('room.released_characters.0.current_status', 'fled');
 
         $this->assertDatabaseHas('room_characters', ['room_id' => $room->id, 'character_id' => $hidden->id, 'is_unlocked' => true]);
@@ -102,7 +97,7 @@ final class PlayerContractTest extends TestCase
 
     public function test_player_http_and_event_payloads_match_the_frontend_fixture(): void
     {
-        Event::fake([LocationInspected::class, ItemsUnlocked::class, ManagementTrustChanged::class, LevelTransitioned::class]);
+        Event::fake([RoomUpdated::class]);
         $this->travelTo(now()->setDate(2026, 1, 2)->setTime(12, 0));
         $host = User::factory()->create(['username' => 'fixture-host', 'name' => 'Fixture Host', 'email' => 'host@example.test', 'XP' => 0]);
         $outsider = User::factory()->create();
@@ -120,6 +115,10 @@ final class PlayerContractTest extends TestCase
             'text' => '35,40 | Check the cabinet',
             'requirements' => ['required_evidence' => [$evidence->id]],
             'outcomes' => ['unlock_evidence' => [$proof->id]],
+        ]);
+        $evidenceGate = $nextQuestion->choices()->create([
+            'text' => '60,60 | Use the proof',
+            'requirements' => ['required_evidence' => [$proof->id]],
         ]);
         $choice->update(['outcomes' => [
             'next_question_id' => $nextQuestion->id,
@@ -152,31 +151,33 @@ final class PlayerContractTest extends TestCase
         $this->postJson("{$url}/inspect", ['choice_id' => $hidden->id])->assertForbidden();
         $inspection = $this->postJson("{$url}/inspect", ['choice_id' => $choice->id])
             ->assertOk()->assertJsonPath('duplicate', false)->json();
-        $inspectionEvent = Event::dispatched(LocationInspected::class)->sole()[0]->broadcastWith();
-        $pointUnlock = Event::dispatched(ItemsUnlocked::class)->sole()[0]->broadcastWith();
+        $inspectionEvent = Event::dispatched(RoomUpdated::class)->sole()[0]->broadcastWith();
+        $this->assertEquals($inspection['update'], json_decode(json_encode($inspectionEvent), true));
+        $this->assertObjectNotHasProperty("point:{$evidenceGate->id}", $inspectionEvent['content']['changed']);
         $this->getJson("{$url}?state_only=1")->assertOk()
             ->assertJsonFragment(['id' => $nextQuestion->id, 'level_id' => $level->id])
             ->assertJsonFragment(['id' => $hidden->id, 'question_id' => $nextQuestion->id]);
 
         $this->postJson("{$url}/inspect", ['choice_id' => $hidden->id])
             ->assertOk()->assertJsonPath('duplicate', false);
-        $unlock = Event::dispatched(ItemsUnlocked::class)->last()[0]->broadcastWith();
-        $this->assertSame([$proof->id], $unlock['released_evidence_ids']);
+        $unlock = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertSame([$evidence->id, $proof->id], $unlock['patch']->released_evidence_ids);
+        $this->assertContains($evidenceGate->id, $unlock['patch']->available_location_point_ids);
+        $this->assertObjectHasProperty("point:{$evidenceGate->id}", $unlock['content']['changed']);
 
         $this->travel(1)->minutes();
         $verdict = $this->postJson("{$url}/suspects/submit", ['guilty_character_ids' => []])
             ->assertOk()->assertJsonPath('status', 'failed')->json();
-        $trust = Event::dispatched(ManagementTrustChanged::class)->sole()[0]->broadcastWith();
-        $this->assertSame($verdict['management_trust'], $trust['management_trust']);
+        $trust = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertSame($verdict['management_trust'], $trust['patch']->management_trust);
         for ($attempt = 0; $attempt < 3; $attempt++) {
             $this->postJson("{$url}/suspects/submit", ['guilty_character_ids' => []])->assertOk()
                 ->assertJsonPath('status', $attempt === 2 ? 'failed_final' : 'failed');
         }
         $terminal = $this->getJson($url)->assertOk()->assertJsonPath('room.status', 'failed')->json();
-        $transition = Event::dispatched(LevelTransitioned::class)->sole()[0]->broadcastWith();
-        $this->assertSame($terminal['room']['final_stats'], $transition['stats']);
-        $this->assertNull($transition['message']);
-        $this->assertSame(['status' => 'failed'], $transition['room_patch']);
+        $transition = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertSame($terminal['room']['final_stats'], $transition['patch']->final_stats);
+        $this->assertSame('failed', $transition['patch']->status);
         $this->assertNotContains($withheld->id, $terminal['room']['released_evidence_ids']);
 
         $this->app['auth']->forgetGuards();
@@ -186,7 +187,7 @@ final class PlayerContractTest extends TestCase
         $payloads = [
             'discovery' => $discovery, 'acknowledgement' => $acknowledgement, 'active' => $active,
             'stateOnly' => $stateOnly, 'content' => $content,
-            'inspection' => $inspection, 'inspectionEvent' => $inspectionEvent, 'pointUnlock' => $pointUnlock,
+            'inspection' => $inspection, 'inspectionEvent' => $inspectionEvent,
             'unlock' => $unlock,
             'verdict' => $verdict, 'trust' => $trust, 'terminal' => $terminal, 'transition' => $transition,
         ];

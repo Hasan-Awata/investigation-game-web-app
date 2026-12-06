@@ -1,6 +1,7 @@
 import { useRoomNotifications } from '@/hooks/useRoomNotifications';
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
 import { RoomContentContext } from '@/context/RoomContentContext';
 import RoomMediaCacheProvider from '@/context/RoomMediaCacheProvider';
@@ -10,6 +11,7 @@ import { useRoomPageHide } from '@/hooks/useRoomPageHide';
 import { useViewedItems } from '@/hooks/useViewedItems';
 import { getToken, subscribeSession } from '@/services/request';
 import type { Character, Evidence, FinalStats } from '@/types';
+import type { RoomUpdate } from '@/services/roomContract';
 import RoomEntryState from './components/RoomStatus/RoomEntryState';
 import RoomSyncStatus from './components/RoomStatus/RoomSyncStatus';
 import { useRoomRealtime } from './hooks/useRoomRealtime';
@@ -29,6 +31,7 @@ const noEvidence: Evidence[] = [];
 const noCharacters: Character[] = [];
 
 function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | undefined; token: string | null; accountId?: number }) {
+  const { t } = useTranslation();
   const {
     room,
     pageRegistration,
@@ -44,7 +47,12 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
     queryClient,
     signal,
     refreshRoomData,
-    patchRoomData
+    patchRoomData,
+    applyRoomUpdate,
+    checkRoomAccess,
+    recoverRevision,
+    denyAccess,
+    closeVisit,
   } = useGameRoom(inviteCode, token);
   useRoomPageHide(pageRegistration?.room.id, inviteCode, pageRegistration?.departure_generation, token);
 
@@ -81,15 +89,50 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
     };
   }, []);
 
-  useRoomRealtime({
+  const applyUpdate = useCallback((update: RoomUpdate) => {
+    const before = applyRoomUpdate(update);
+    if (!before) return;
+    const { notice, patch } = update;
+    if (notice?.type === 'verdict') setGameOverData(notice.message);
+    if (notice?.type === 'host') {
+      setGlobalFeedback({ type: 'success', title: t('pages.gameRoom.departmentUpdate'), message: notice.message });
+      scheduleTimeout(() => setGlobalFeedback(null), 5000);
+    }
+    if (notice?.type === 'trust' && accountId !== before.host_user_id) {
+      addGlobalToast({
+        type: 'system', title: t('gameRoom.managementTrust'), icon: 'error',
+        message: t('gameRoom.trustLoss.' + notice.reason, { loss: notice.loss, remaining: patch.management_trust }),
+      });
+    }
+    const evidenceCount = patch.released_evidence_ids?.filter(id => !before.released_evidence_ids?.includes(id)).length ?? 0;
+    if (evidenceCount) addGlobalToast({
+      type: 'evidence', title: t('pages.gameRoom.hooks.phase.evidenceRecovered'), icon: 'evidenceRecovered',
+      message: t('pages.gameRoom.hooks.phase.evidenceRecoveredMsg', { count: evidenceCount }),
+    });
+    if (patch.unlocked_levels?.some(level => !before.unlocked_levels?.some(old => old.id === level.id))) addGlobalToast({
+      type: 'level', title: t('pages.gameRoom.hooks.phase.phaseUnlocked'), icon: 'phaseUnlocked',
+      message: t('pages.gameRoom.hooks.phase.phaseUnlockedMsg'),
+    });
+    const known = new Map(before.released_characters?.map(character => [character.id, character.current_status]));
+    for (const character of patch.released_characters ?? []) {
+      if (!known.has(character.id)) addGlobalToast({
+        type: 'character', title: t('pages.gameRoom.hooks.phase.personOfInterest'), icon: 'personOfInterest',
+        message: t('pages.gameRoom.hooks.phase.personOfInterestMsg'),
+      });
+      if (character.current_status === 'deceased' && known.get(character.id) !== 'deceased') addGlobalToast({
+        type: 'system', title: t('pages.gameRoom.hooks.phase.casualtyIdentified'), icon: 'casualtyIdentified',
+        message: t('pages.gameRoom.hooks.phase.casualtyIdentifiedMsg'),
+      });
+    }
+  }, [accountId, addGlobalToast, applyRoomUpdate, scheduleTimeout, setGameOverData, t]);
+
+  const accessExpired = useRoomRealtime({
     roomId: room?.id,
     channelName: room?.realtime_channel,
-    patchRoomData,
-    refreshRoomData,
-    setGlobalFeedback,
-    setGameOverData,
-    addGlobalToast,
-    scheduleTimeout,
+    applyRoomUpdate: applyUpdate,
+    checkRoomAccess,
+    recoverRevision,
+    denyAccess,
   });
 
   if (accessDenied) return <RoomEntryState status="denied" message={accessDenied} />;
@@ -107,6 +150,8 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
       queryKey={queryKey}
       signal={signal}
       patchRoomData={patchRoomData}
+      applyRoomUpdate={applyUpdate}
+      closeVisit={closeVisit}
       refreshRoomData={refreshRoomData}
     >
       {syncError && <RoomSyncStatus canRetry={canRetry} />}
@@ -120,8 +165,9 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
         <RoomContentContext value={content}>
           <RoomMediaCacheProvider roomId={room.id} token={token}>
             <DocumentSnapshotProvider>
-              <GameRoomLayout accountId={accountId} resolutionMessage={resolutionMessage}
-                finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />
+              {accessExpired ? <RoomEntryState status="loading" /> :
+                <GameRoomLayout accountId={accountId} resolutionMessage={resolutionMessage}
+                  finalStats={room.final_stats ?? null} toasts={toasts} onDismissToast={dismiss} onToastPauseChange={onPauseChange} />}
             </DocumentSnapshotProvider>
           </RoomMediaCacheProvider>
         </RoomContentContext>

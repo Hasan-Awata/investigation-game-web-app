@@ -11,9 +11,11 @@ use App\Models\Zone;
 use App\Services\AssessmentService;
 use App\Services\GameRoomService;
 use App\Services\LocationInspectionService;
+use App\Services\RoomUpdates;
 use App\Support\Result;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class RoomRestartTest extends TestCase
@@ -66,7 +68,7 @@ class RoomRestartTest extends TestCase
         return User::factory()->create(['username' => fake()->unique()->userName()]);
     }
 
-    private function restart(GameRoom $source): \Illuminate\Testing\TestResponse
+    private function restart(GameRoom $source): TestResponse
     {
         return $this->postJson('/api/rooms/restart', ['case_id' => $source->case_id, 'invite_code' => $source->invite_code]);
     }
@@ -156,9 +158,10 @@ class RoomRestartTest extends TestCase
     public function test_initialization_failure_rolls_back_departure_and_preserves_location_progress(): void
     {
         [$host, $source, $choice] = $this->investigation();
-        $service = \Mockery::mock(GameRoomService::class)->makePartial();
+        $service = \Mockery::mock(GameRoomService::class, [app(RoomUpdates::class)])->makePartial();
         $service->shouldReceive('createRoom')->once()->andReturnUsing(function (GameCase $case, User $player): Result {
             GameRoom::create(['case_id' => $case->id, 'host_user_id' => $player->id, 'invite_code' => 'FAILED', 'status' => 'active']);
+
             return Result::failure('Initialization failed');
         });
         try {

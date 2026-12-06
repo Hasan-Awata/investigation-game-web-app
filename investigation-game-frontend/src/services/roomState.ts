@@ -1,6 +1,9 @@
 import type { RoomInspection, RoomState } from '@/types';
 
 export type RoomStateUpdater = (previous: RoomState) => RoomState;
+export const ROOM_ACCESS_LOST = Symbol('room access lost');
+export const roomRetryInterval = 15_000;
+export const maxRoomRetryInterval = 120_000;
 
 export function mergeRoomInspections(previous: RoomInspection[] | undefined, incoming: RoomInspection[]) {
   const inspections = new Map(previous?.map(inspection => [inspection.choice_id, inspection]));

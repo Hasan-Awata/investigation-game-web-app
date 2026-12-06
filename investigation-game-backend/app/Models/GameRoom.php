@@ -2,18 +2,18 @@
 
 namespace App\Models;
 
+use App\Enums\RoomStatus;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use App\Enums\RoomStatus;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GameRoom extends Model
 {
     use MassPrunable;
 
-    protected $attributes = ['management_trust' => 100];
+    protected $attributes = ['management_trust' => 100, 'room_revision' => 0];
 
     protected $fillable = [
         'case_id',
@@ -29,22 +29,43 @@ class GameRoom extends Model
         return [
             'status' => RoomStatus::class,
             'management_trust' => 'integer',
+            'room_revision' => 'integer',
             'final_stats' => 'array',
         ];
     }
 
-    public function gameCase(): BelongsTo { return $this->belongsTo(GameCase::class, 'case_id'); }
-    public function host(): BelongsTo { return $this->belongsTo(User::class, 'host_user_id'); }
-    public function users(): HasMany { return $this->hasMany(RoomUser::class, 'room_id'); }
+    public function gameCase(): BelongsTo
+    {
+        return $this->belongsTo(GameCase::class, 'case_id');
+    }
 
-    public function inspections(): HasMany {
+    public function host(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'host_user_id');
+    }
+
+    public function users(): HasMany
+    {
+        return $this->hasMany(RoomUser::class, 'room_id');
+    }
+
+    public function inspections(): HasMany
+    {
         return $this->hasMany(RoomInspection::class, 'room_id');
     }
 
-    public function unlockedEvidences() { return $this->belongsToMany(Evidence::class, 'room_evidences', 'room_id', 'evidence_id')->withTimestamps(); }
-    public function unlockedLevels() { return $this->belongsToMany(Level::class, 'room_unlocked_levels', 'room_id', 'level_id')->withTimestamps(); }
+    public function unlockedEvidences()
+    {
+        return $this->belongsToMany(Evidence::class, 'room_evidences', 'room_id', 'evidence_id')->withTimestamps();
+    }
 
-    public function characters(): BelongsToMany {
+    public function unlockedLevels()
+    {
+        return $this->belongsToMany(Level::class, 'room_unlocked_levels', 'room_id', 'level_id')->withTimestamps();
+    }
+
+    public function characters(): BelongsToMany
+    {
         return $this->belongsToMany(Character::class, 'room_characters', 'room_id', 'character_id')
             ->withPivot('status', 'is_unlocked')
             ->withTimestamps();

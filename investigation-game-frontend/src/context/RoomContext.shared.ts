@@ -2,6 +2,7 @@ import type { NotificationIconName } from '@/components/notificationIcons';
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { notifyManager, replaceEqualDeep, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import type { RoomStateUpdater } from '@/services/roomState';
+import type { RoomUpdate } from '@/services/roomContract';
 import type { GameRoom, Evidence, Character, FinalStats, RoomState } from '../types';
 
 export interface ToastNotification {
@@ -24,6 +25,8 @@ export interface RoomDataState {
   accumulatedCharacters: Character[];
   refreshRoomData: (confirmAccess?: boolean) => Promise<void>;
   patchRoomData?: (update: RoomStateUpdater) => void;
+  applyRoomUpdate?: (update: RoomUpdate) => void;
+  closeVisit?: () => void;
   queryClient?: QueryClient;
   queryKey?: QueryKey;
   signal?: AbortSignal;

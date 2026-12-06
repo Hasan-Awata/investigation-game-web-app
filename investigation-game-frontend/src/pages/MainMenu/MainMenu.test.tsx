@@ -23,7 +23,8 @@ function renderMenu(resumeResponse: (url: URL) => Response, catalogResponse: (ur
     if (url.pathname === '/api/rooms/resumable') return resumeResponse(url);
     if (url.pathname === '/api/rooms/join' || url.pathname === '/api/rooms/30') {
       return Response.json({
-        room: { ...fixture.active.room, id: 30, invite_code: 'FIXTURE' },
+        room: { ...fixture.active.room, id: 30, invite_code: 'FIXTURE',
+          users: fixture.active.room.users.map(member => ({ ...member, room_id: 30 })) },
         ...(url.pathname.endsWith('/join') && { departure_generation: 'fae11a71-38d9-4910-860f-454f237c4416' }),
       });
     }

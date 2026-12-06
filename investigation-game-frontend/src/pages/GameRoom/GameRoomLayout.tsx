@@ -39,7 +39,7 @@ const selectWorkspace = ({ id, invite_code, case_id, host_user_id, status, manag
 export default function GameRoomLayout({ accountId, resolutionMessage, finalStats, toasts, onDismissToast, onToastPauseChange }: GameRoomLayoutProps) {
   const { t } = useTranslation();
   const room = useRoomSelection(selectWorkspace);
-  const { accumulatedEvidences: initialEvidence, accumulatedCharacters, refreshRoomData, patchRoomData, signal, queryKey } = useRoomData();
+  const { accumulatedEvidences: initialEvidence, accumulatedCharacters, refreshRoomData, patchRoomData, applyRoomUpdate, closeVisit, signal, queryKey } = useRoomData();
   const { viewedEvidences, viewedCharacters, markCharacterAsViewed, globalFeedback, setGlobalFeedback, setGameOverData } = useRoomUI();
 
   const [workspace, setWorkspace] = useState(() => initialWorkspace(room.id));
@@ -56,7 +56,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   const sidebarHandleLabel = t(isSidebarCollapsed ? 'gameRoom.expandPanel' : 'gameRoom.collapsePanel');
   const [showExitWarning, setShowExitWarning] = useState(false);
   const closeExitWarning = () => setShowExitWarning(false);
-  const departure = useLeaveRoom(room, closeExitWarning, signal, queryKey);
+  const departure = useLeaveRoom(room, closeExitWarning, signal, queryKey, closeVisit);
 
   const evidenceContent = useRoomRecords('evidence', room.released_evidence_ids ?? [], activeTab === 'evidences');
   const accumulatedEvidences = room.released_evidence_ids ? evidenceContent.records : initialEvidence;
@@ -70,7 +70,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   }, [accumulatedCharacters, room.released_characters, roster.records]);
   const board = usePersonalBoard(accountId, room, characters, room.released_characters ?? accumulatedCharacters);
   const characterContent = useRoomRecords('character', board.placedIds, activeTab === 'characters');
-  const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds, patchRoomData, signal);
+  const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds, patchRoomData, signal, applyRoomUpdate);
 
   useLayoutEffect(() => {
     const frame = sidebarFrameRef.current;

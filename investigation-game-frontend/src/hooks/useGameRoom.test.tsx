@@ -3,21 +3,23 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGameRoom } from './useGameRoom';
-import { fetchRoomState, registerRoomPage } from '@/services/api';
+import { fetchRoomChanges, fetchRoomState, fetchRoomSync, registerRoomPage } from '@/services/api';
 import { success, failure } from '@/utils/Result';
 import { recordRoomInspection } from '@/services/roomState';
 import { setToken } from '@/services/request';
 import type { GameRoom } from '@/types';
 
-vi.mock('@/services/api', () => ({ fetchRoomState: vi.fn(), registerRoomPage: vi.fn() }));
+vi.mock('@/services/api', () => ({ fetchRoomChanges: vi.fn(), fetchRoomState: vi.fn(), fetchRoomSync: vi.fn(), registerRoomPage: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-const room: GameRoom = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
+const room: GameRoom = { id: 1, membership_id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
 const registration = (value: GameRoom) => success({ room: value, departure_generation: 'generation' });
 beforeEach(() => {
   setToken('verified-token');
   sessionStorage.clear();
   vi.mocked(registerRoomPage).mockReset();
   vi.mocked(fetchRoomState).mockReset();
+  vi.mocked(fetchRoomSync).mockReset();
+  vi.mocked(fetchRoomChanges).mockReset();
   vi.mocked(registerRoomPage).mockImplementation(async code => registration(code === 'SECOND' ? { ...room, id: 2, invite_code: code } : room));
   vi.mocked(fetchRoomState).mockResolvedValue(success(room));
 });
@@ -46,7 +48,7 @@ it('joins and restores authoritative progress without session storage or Echo', 
   await waitFor(() => expect(hook.result.current.room?.management_trust).toBe(90));
   expect(registerRoomPage).toHaveBeenCalledWith('ABC123', expect.any(AbortSignal));
 });
-it('retains cached progress after failure and resynchronizes on visible-tab reconnection', async () => {
+it('retains cached progress after a failed read and recovers when sync reports a newer revision', async () => {
   const hook = setup();
   await waitFor(() => expect(hook.result.current.room?.id).toBe(1));
   vi.mocked(fetchRoomState).mockResolvedValueOnce(failure('offline'));
@@ -54,8 +56,10 @@ it('retains cached progress after failure and resynchronizes on visible-tab reco
   expect(hook.result.current.error).toBeNull();
   await waitFor(() => expect(hook.result.current.syncError).toBe('offline'));
   expect(hook.result.current.room?.id).toBe(1);
-  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...room, management_trust: 95 }));
-  act(() => window.dispatchEvent(new Event('online')));
+  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...room, room_revision: 1, management_trust: 95 }));
+  vi.mocked(fetchRoomSync).mockResolvedValue(success({ membership_id: 1, room_revision: 1 }));
+  vi.mocked(fetchRoomChanges).mockResolvedValueOnce(failure('Snapshot required', undefined, { status: 409 }));
+  await act(async () => { await hook.result.current.checkRoomAccess(); });
   await waitFor(() => expect(hook.result.current.room?.management_trust).toBe(95));
   expect(hook.result.current.syncError).toBeNull();
 });
@@ -176,12 +180,19 @@ it('waits for registration despite a stored ID and ignores an acknowledgement fr
   expect(registerRoomPage).toHaveBeenCalledTimes(2);
   expect(fetchRoomState).toHaveBeenCalledExactlyOnceWith(2, expect.any(AbortSignal));
 });
-it('converges after a missed completion event without a socket or browser event', async () => {
+it('confirms an action rejection without clearing membership or refreshing unchanged state', async () => {
   const hook = setup();
   await waitFor(() => expect(hook.result.current.room?.id).toBe(1));
-  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...room, status: 'solved', management_trust: 95 }));
-  await waitFor(() => expect(hook.result.current.room?.status).toBe('solved'), { timeout: 6500 });
-}, 10000);
+  vi.mocked(fetchRoomSync).mockResolvedValue(success({ membership_id: 1, room_revision: 0 }));
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent('api:forbidden', {
+      detail: { endpoint: '/rooms/1/inspect', method: 'POST', message: 'Point is locked.' },
+    }));
+  });
+  expect(fetchRoomSync).toHaveBeenCalledOnce();
+  expect(fetchRoomState).toHaveBeenCalledOnce();
+  expect(hook.result.current.room?.id).toBe(1);
+});
 
 it('shares overlapping refreshes and aborts the request when leaving', async () => {
   const hook = setup();
@@ -224,7 +235,7 @@ it('times out a hung refresh and remains recoverable without losing cached progr
   }
 });
 
-it('keeps the briefing while polling and recovering with state-only reads', async () => {
+it('keeps the briefing while recovering with state-only reads', async () => {
   const pinned = {
     ...room, briefing_stamp: 'abcd',
     game_case: { id: room.case_id, title: 'Pinned briefing', story: 'Story', XP_on_solve: 10 },

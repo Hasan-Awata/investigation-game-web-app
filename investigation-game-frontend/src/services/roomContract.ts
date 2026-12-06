@@ -72,7 +72,6 @@ const characterFields = {
   id, case_id: id, zone_id: id, name: string, background: optionalText, img_url: optionalText,
   statement: nonempty, default_status: characterStatus,
 };
-const revealed: Decoder<true> = value => value === true ? value : invalid();
 export const authorCharacter = object({
   ...characterFields, is_guilty: boolean,
   charge: optional(nullable(oneOf(...Object.values(CharacterCharge)))),
@@ -125,31 +124,38 @@ export const authorEvidence = (value: unknown) => ({
 });
 
 const inspection = object({ id: optional(id), room_id: id, choice_id: id, is_dead_end: boolean });
+const revision = (value: unknown) => integer(value) >= 0 ? integer(value) : invalid();
 const finalStats = object({
   failure_reason: optional(oneOf('failed_trust')), time_taken: string, xp_gained: integer, xp_awards: optional(idCounts),
   max_xp: integer, suspects_caught: integer, total_guilty: integer, innocents_accused: integer,
 });
-const roomStateFields = {
-  id, invite_code: nonempty, case_id: id, host_user_id: id, status: roomStatus, management_trust: nullable(trust),
-  realtime_channel: optional(nonempty), final_stats: nullable(finalStats),
-  users: list(roomUser), unlocked_levels: list(reference),
+const patchFields = {
+  host_user_id: id, status: roomStatus, management_trust: nullable(trust), final_stats: nullable(finalStats),
+  users: list(roomUser), unlocked_levels: list(object({ id, zone_id: id })),
   available_location_point_ids: ids, inspections: list(inspection),
-};
-const snapshot = object({ room: object({
-  ...roomStateFields,
-  briefing_stamp: nonempty,
-  content_stamps: dictionary(nonempty),
-  game_case: optional(object(caseFields)),
-  unlocked_levels: list(object({ id, zone_id: id })),
   released_zones: list(reference),
   released_questions: list(object({ id, level_id: id })),
   released_points: list(object({ id, question_id: id })),
   released_characters: list(object({ id, zone_id: id, current_status: characterStatus })),
   released_evidence_ids: ids,
+};
+const snapshot = object({ room: object({
+  ...patchFields,
+  id, invite_code: nonempty, case_id: id,
+  realtime_channel: optional(nonempty),
+  room_revision: optional(revision), membership_id: optional(id),
+  briefing_stamp: nonempty,
+  content_stamps: dictionary(nonempty),
+  game_case: optional(object(caseFields)),
 }) });
 
 export const roomSnapshot = (value: unknown) => {
   const { room } = snapshot(value);
+  validateRoomReferences(room);
+  return { room };
+};
+
+function validateRoomReferences(room: ReturnType<typeof snapshot>['room']) {
   const zoneIds = new Set(room.released_zones.map(zone => zone.id));
   const levels = new Set(room.unlocked_levels.map(level => level.id));
   const questions = new Set(room.released_questions.map(question => question.id));
@@ -161,11 +167,43 @@ export const roomSnapshot = (value: unknown) => {
     || room.released_points.some(point => !questions.has(point.question_id))
     || room.released_characters.some(character => !zoneIds.has(character.zone_id))
     || characters.size !== room.released_characters.length
-    || room.inspections.some(inspection => inspection.room_id !== room.id || !points.has(inspection.choice_id))) {
+    || room.inspections.some(inspection => inspection.room_id !== room.id || !points.has(inspection.choice_id))
+    || room.available_location_point_ids.some(point => !points.has(point))
+    || room.users.some(user => user.room_id !== room.id || user.user_id !== user.user.id)
+    || (room.membership_id !== undefined &&
+      (!room.users.some(user => user.id === room.membership_id) ||
+       !room.users.some(user => user.user_id === room.host_user_id && user.role === 'host')))) {
     return invalid();
   }
-  return { room };
+}
+
+const updateNotice = (value: unknown) => {
+  const { type } = object({ type: oneOf('host', 'verdict', 'trust') })(value);
+  return type === 'trust'
+    ? { type, ...object({ loss: trust, reason: nonempty })(value) }
+    : { type, ...object({ message: nonempty })(value) };
 };
+const patch = object({
+  host_user_id: optional(patchFields.host_user_id), status: optional(patchFields.status),
+  management_trust: optional(patchFields.management_trust), final_stats: optional(patchFields.final_stats),
+  users: optional(patchFields.users), unlocked_levels: optional(patchFields.unlocked_levels),
+  available_location_point_ids: optional(patchFields.available_location_point_ids), inspections: optional(patchFields.inspections),
+  released_zones: optional(patchFields.released_zones), released_questions: optional(patchFields.released_questions),
+  released_points: optional(patchFields.released_points), released_characters: optional(patchFields.released_characters),
+  released_evidence_ids: optional(patchFields.released_evidence_ids),
+});
+export const roomUpdate = object({
+  room_id: id, case_id: id, room_revision: id, patch, notice: optional(updateNotice),
+  content: optional(object({ changed: dictionary(nonempty), removed: list(nonempty) })),
+});
+export type RoomUpdate = ReturnType<typeof roomUpdate>;
+export const roomChanges = object({
+  membership_id: id, room_revision: revision, next_cursor: revision, changes: list(roomUpdate),
+});
+export const roomSync = object({ membership_id: id, room_revision: revision });
+export const roomRenewal = object({ room_id: id, room_revision: revision });
+export const roomAccessLost = object({ room_id: id });
+export const roomRemoval = object({ message: string, update: optional(roomUpdate) });
 const { background, statement, ...characterSummary } = characterFields;
 const contentDecoders = {
   campaign: object({ id, map_url: optionalText }),
@@ -192,29 +230,10 @@ const decodeRoomRecord = (value: unknown): RoomRecord => {
 };
 export const roomContentResponse = object({ records: list(decodeRoomRecord) });
 
-export const inspectionResponse = object({ message: string, inspection, duplicate: boolean });
-
-const characterDelta = (value: unknown) => {
-  const delta = object({ id, status: optional(characterStatus), is_unlocked: optional(revealed) })(value);
-  return delta.status !== undefined || delta.is_unlocked !== undefined ? delta : invalid();
-};
-export const roomEvents = {
-  ManagementTrustChanged: object({ management_trust: trust, trust_loss: trust, reason: oneOf('verdict') }),
-  LevelTransitioned: object({
-    room_id: id, status: roomStatus, message: nullable(string), stats: nullable(finalStats),
-    room_patch: object({ status: roomStatus }),
-  }),
-  ItemsUnlocked: object({
-    released_evidence_ids: ids, unlocked_levels: list(reference),
-    character_updates: list(characterDelta), unlocked_location_point_ids: ids,
-  }),
-  LocationInspected: object({ inspection }),
-  RoomParticipantRemoved: object({ room_id: id }),
-  HostMigrated: object({ room_id: id, new_host_id: id, message: string }),
-};
+export const inspectionResponse = object({ message: string, inspection, duplicate: boolean, update: optional(roomUpdate) });
 
 export function verdictResponse(value: unknown) {
-  const base = object({ message: string })(value);
+  const base = object({ message: string, update: optional(roomUpdate) })(value);
   const { status } = object({ status: oneOf('success', 'failed', 'failed_final') })(value);
   const trustFields = { management_trust: trust, trust_loss: trust };
   if (status === 'failed') return { ...base, status, ...object(trustFields)(value) };

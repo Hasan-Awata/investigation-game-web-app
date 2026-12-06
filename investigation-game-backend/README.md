@@ -84,6 +84,12 @@ Repeatable local checks: `php vendor/phpunit/phpunit/phpunit tests/Operations --
 
 Before checking TASK-08 complete, record host/revision, safe effective configuration, owner, commands, timestamps and outcomes. In a disposable host-matched staging instance, demonstrate real delayed delivery; process-manager restart; stopped-worker/failed-job notification; participant private-channel auth and event receipt; nonparticipant/unauthenticated rejection; browser convergence with sockets blocked but HTTP working; scheduled maintenance; persistent/shared authentication limits across restarts/replicas; generic production errors; deployment/media persistence; and a playable database plus local/external-media restore. Interruption, deployment, settings changes and restores on shared services need explicit authorization. No intended-host result is claimed here.
 
+#### Room revision recovery
+
+Apply the room changes migration before serving the new API and frontend. The journal starts with the first room update after rollout. Existing revisions are not backfilled, and a gap that predates the journal returns `409 snapshot_required`.
+
+In disposable staging rooms, record request counts and response body bytes for `/sync`, `/changes`, `?state_only=1`, content, and media. Compare a single missed update, a gap of more than 50 retained updates, and a cursor more than 512 revisions behind. Retained gaps should converge through replay with zero snapshots. An expired cursor should trigger one state-only snapshot and no downloads for cached records or media whose references still match.
+
 ### Run the local app
 
 From `investigation-game-backend`, run `composer run dev` to start the API, database queue listener, Reverb, and the sibling frontend together. Stop separately started copies first to avoid port conflicts. To add a worker to an already running app, use `php artisan queue:work --sleep=1 --tries=3 --timeout=60` in a separate terminal.

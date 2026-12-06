@@ -108,6 +108,8 @@ export interface RoomState {
   case_id: number;
   host_user_id: number;
   realtime_channel?: string;
+  room_revision?: number;
+  membership_id?: number;
   status: 'active' | 'solved' | 'failed';
   management_trust: number | null;
   final_stats?: FinalStats | null; 

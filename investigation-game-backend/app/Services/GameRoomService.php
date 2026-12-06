@@ -2,26 +2,27 @@
 
 namespace App\Services;
 
-use App\Models\GameCase;
-use App\Models\GameRoom;
+use App\Enums\RoomLeaveReason;
+use App\Enums\RoomStatus;
+use App\Events\RoomParticipantRemoved;
+use App\Exceptions\PurchaseRequired;
 use App\Models\Character;
 use App\Models\Evidence;
+use App\Models\GameCase;
+use App\Models\GameRoom;
 use App\Models\Level;
 use App\Models\RoomUser;
 use App\Models\User;
+use App\Support\Concerns\BroadcastsAfterCommit;
+use App\Support\Result;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use App\Enums\RoomStatus;
-use App\Enums\RoomLeaveReason;
-use App\Support\Result;
-use App\Support\Concerns\BroadcastsAfterCommit;
-use App\Events\HostMigrated;
-use App\Events\RoomParticipantRemoved;
-use App\Exceptions\PurchaseRequired;
 
 class GameRoomService
 {
     use BroadcastsAfterCommit;
+
+    public function __construct(private readonly RoomUpdates $updates) {}
 
     public function createPublishedRoom(GameCase $gameCase, User $host): Result
     {
@@ -44,6 +45,7 @@ class GameRoomService
             throw new PurchaseRequired((int) $case->id);
         }
     }
+
     /**
      * Initialize a new game room and assign the creator as the Host.
      */
@@ -95,7 +97,7 @@ class GameRoomService
         return DB::transaction(function () use ($gameCase, $inviteCode, $player): Result {
             $source = GameRoom::query()->where('invite_code', $inviteCode)
                 ->where('case_id', $gameCase->id)->lockForUpdate()->first();
-            if (!$source) {
+            if (! $source) {
                 return Result::failure('This investigation is unavailable. Refresh the case list.');
             }
 
@@ -103,13 +105,14 @@ class GameRoomService
                 ->where('user_id', $player->id)->first();
             if ($restart) {
                 $replacement = GameRoom::query()->find($restart->replacement_room_id);
-                if (!$replacement || !$replacement->isParticipant((int) $player->id)) {
+                if (! $replacement || ! $replacement->isParticipant((int) $player->id)) {
                     return Result::failure('The replacement investigation is unavailable. Refresh the case list.');
                 }
+
                 return Result::success($replacement);
             }
 
-            if ($source->status !== RoomStatus::Active || !$source->users()->where('user_id', $player->id)->exists()) {
+            if ($source->status !== RoomStatus::Active || ! $source->users()->where('user_id', $player->id)->exists()) {
                 return Result::failure('You can only restart an active investigation you participate in. Refresh the case list.');
             }
             $gameCase = GameCase::query()->whereKey($gameCase->id)->lockForUpdate()->firstOrFail();
@@ -137,6 +140,7 @@ class GameRoomService
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
             return $created;
         }, 3);
     }
@@ -151,20 +155,15 @@ class GameRoomService
         return $result->isFailure() ? $result : Result::success($result->value['room']);
     }
 
-    public function registerRoomPage(string $inviteCode, User $player): Result
-    {
-        return $this->join($inviteCode, $player, true);
-    }
-
-    private function join(string $inviteCode, User $player, bool $registerPage): Result
+    public function join(string $inviteCode, User $player, bool $registerPage): Result
     {
         return DB::transaction(function () use ($inviteCode, $player, $registerPage) {
             $room = GameRoom::where('invite_code', $inviteCode)
                 ->lockForUpdate()
                 ->first();
 
-            if (!$room) {
-                return Result::failure("Invalid or expired invite code.");
+            if (! $room) {
+                return Result::failure('Invalid or expired invite code.');
             }
 
             // Check if the user is already in the room
@@ -175,11 +174,12 @@ class GameRoomService
 
             // Existing participants can resolve a concluded room after losing tab
             // storage. This lookup must never add membership to a terminal room.
-            if ($room->status !== RoomStatus::Active && !$membership) {
-                return Result::failure("Invalid or expired invite code.");
+            if ($room->status !== RoomStatus::Active && ! $membership) {
+                return Result::failure('Invalid or expired invite code.');
             }
 
-            if (!$membership) {
+            $acknowledgement = ['room' => $room];
+            if (! $membership) {
                 $case = GameCase::query()->whereKey($room->case_id)->lockForUpdate()->firstOrFail();
                 if (! $case->is_published || DB::table('room_removals')->where('room_id', $room->id)
                     ->where('user_id', $player->id)->exists()) {
@@ -190,10 +190,11 @@ class GameRoomService
                     'user_id' => $player->id,
                     'role' => 'participant',
                     'joined_at' => now(),
+                    'joined_revision' => $room->room_revision + 1,
                 ]);
+                $acknowledgement['update'] = $this->updates->publish($room, ['users' => RoomUpdates::members($room)]);
             }
 
-            $acknowledgement = ['room' => $room];
             if ($registerPage) {
                 $generation = (string) Str::uuid();
                 $membership->forceFill(['departure_generation' => $generation])->save();
@@ -216,8 +217,8 @@ class GameRoomService
                 ->lockForUpdate()
                 ->first();
 
-            if (!$roomUser) {
-                return Result::failure("You are not a participant in this room.");
+            if (! $roomUser) {
+                return Result::failure('You are not a participant in this room.');
             }
 
             if ($reason === RoomLeaveReason::PageHide && $roomUser->departure_generation !== $departureGeneration) {
@@ -234,7 +235,7 @@ class GameRoomService
             if ($reason === RoomLeaveReason::PageHide && (
                 $room->status !== RoomStatus::Active ||
                 ! $case?->is_published ||
-                ($wasHost && !$room->users()->where('user_id', '!=', $player->id)->exists())
+                ($wasHost && ! $room->users()->where('user_id', '!=', $player->id)->exists())
             )) {
                 return Result::success(['message' => 'Session preserved for resumption.']);
             }
@@ -242,6 +243,8 @@ class GameRoomService
             $roomUser->delete();
             $this->broadcastAfterCommit(new RoomParticipantRemoved($room->id, $roomUser->id, $roomUser->user_id));
 
+            $patch = [];
+            $notice = null;
             // 2. Handle Host Migration
             if ($wasHost) {
                 // Identify the most senior remaining agent (oldest join date)
@@ -254,28 +257,32 @@ class GameRoomService
                     $room->update(['host_user_id' => $nextPlayer->user_id]);
                     $nextPlayer->update(['role' => 'host']);
 
-                    $this->broadcastAfterCommit(new HostMigrated($room, $nextPlayer->user));
+                    $patch['host_user_id'] = $nextPlayer->user_id;
+                    $notice = ['type' => 'host', 'message' => "Host disconnected. Operational command transferred to Agent {$nextPlayer->user->username}."];
                 } elseif ($room->status === RoomStatus::Active) {
                     // Mark the session as abandoned if completely empty
                     $room->update(['status' => RoomStatus::Failed]);
+                    $patch['status'] = $room->status->value;
                 }
             }
+
+            $this->updates->publish($room, $patch + ['users' => RoomUpdates::members($room)], $notice);
 
             return Result::success(['message' => 'Successfully disconnected from the session.']);
         }, 3);
     }
 
-    public function removeParticipant(GameRoom $room, User $host, int $membershipId): bool
+    public function removeParticipant(GameRoom $room, User $host, int $membershipId): ?array
     {
-        return DB::transaction(function () use ($room, $host, $membershipId): bool {
+        return DB::transaction(function () use ($room, $host, $membershipId): ?array {
             $room = GameRoom::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
-            if ($room->status !== RoomStatus::Active || (int) $room->host_user_id !== $host->id || !$room->isParticipant($host->id)) {
-                return false;
+            if ($room->status !== RoomStatus::Active || (int) $room->host_user_id !== $host->id || ! $room->isParticipant($host->id)) {
+                return null;
             }
 
             $member = $room->users()->whereKey($membershipId)->lockForUpdate()->first();
-            if (!$member || (int) $member->user_id === (int) $host->id) {
-                return false;
+            if (! $member || (int) $member->user_id === (int) $host->id) {
+                return null;
             }
 
             User::query()->whereKey($member->user_id)->lockForUpdate()->firstOrFail();
@@ -286,7 +293,7 @@ class GameRoomService
             $member->delete();
             $this->broadcastAfterCommit(new RoomParticipantRemoved($room->id, $member->id, $member->user_id));
 
-            return true;
+            return $this->updates->publish($room, ['users' => RoomUpdates::members($room)]);
         }, 3);
     }
 
@@ -301,5 +308,4 @@ class GameRoomService
 
         return $code;
     }
-
 }

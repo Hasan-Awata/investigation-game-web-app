@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoom, fetchRoomState, submitSuspectVerdict } from './api';
 import { login } from './auth';
 import { createAdminQuestion, exportAdminCase, fetchAdminCases, fetchAdminEvidences, fetchAdminCharacters, fetchAdminChoices, fetchAdminQuestions } from './adminApi';
-import { caseDiscovery, evidence, inspectionResponse, roomContentResponse, roomEvents, roomSnapshot, verdictResponse } from './roomContract';
+import { caseDiscovery, evidence, inspectionResponse, roomContentResponse, roomUpdate, roomSnapshot, verdictResponse } from './roomContract';
 import { authorCharacter, authorEvidence } from './roomContract';
 import fixture from './fixtures/player-contract.json';
 import adminFixture from './fixtures/admin-contract.json';
@@ -70,26 +70,30 @@ describe('Laravel-produced player payloads', () => {
 
   it('agrees on inspections and unlocks across HTTP and realtime', () => {
     const { inspection } = inspectionResponse(fixture.inspection);
-    expect(roomEvents.LocationInspected(fixture.inspectionEvent).inspection).toEqual(inspection);
-    expect(roomEvents.ItemsUnlocked(fixture.pointUnlock).unlocked_location_point_ids).toEqual([2]);
+    const update = roomUpdate(fixture.inspectionEvent);
+    expect(update).toEqual(inspectionResponse(fixture.inspection).update);
+    expect(update.patch.inspections).toEqual([inspection]);
+    expect(update.patch.available_location_point_ids).toEqual([1, 2]);
+    expect(update.content?.changed).toHaveProperty('point:2');
 
-    const unlock = roomEvents.ItemsUnlocked(fixture.unlock);
-    expect(unlock.released_evidence_ids).toEqual([2]);
-    expect(unlock).not.toHaveProperty('unlocked_evidences');
+    const unlock = roomUpdate(fixture.unlock);
+    expect(unlock.patch.released_evidence_ids).toEqual([1, 2]);
+    expect(unlock.content?.changed).toHaveProperty('evidence:2');
+    expect(unlock.patch).not.toHaveProperty('unlocked_evidences');
   });
 
   it('agrees on Management Trust and terminal state across HTTP and realtime', () => {
     const verdict = verdictResponse(fixture.verdict);
     expect(verdict).toMatchObject({ status: 'failed', management_trust: 75, trust_loss: 25 });
-    expect(roomEvents.ManagementTrustChanged(fixture.trust)).toEqual({
-      management_trust: 75, trust_loss: 25, reason: 'verdict',
-    });
+    const trust = roomUpdate(fixture.trust);
+    expect(trust).toEqual(verdict.update);
+    expect(trust.patch.management_trust).toBe(75);
+    expect(trust.notice).toEqual({ type: 'trust', loss: 25, reason: 'verdict' });
     const { room: terminal } = roomSnapshot(fixture.terminal);
-    const transition = roomEvents.LevelTransitioned(fixture.transition);
-    expect(transition.message).toBeNull();
-    expect(transition.stats).toEqual(terminal.final_stats);
-    expect(transition.status).toBe(terminal.status);
-    expect(transition.room_patch).toEqual({ status: 'failed' });
+    const transition = roomUpdate(fixture.transition);
+    expect(transition.patch.final_stats).toEqual(terminal.final_stats);
+    expect(transition.patch.status).toBe(terminal.status);
+    expect(transition.room_revision).toBe(terminal.room_revision);
   });
 });
 
@@ -110,9 +114,8 @@ it('rejects duplicate characters and checks release relationships', () => {
   expect(() => roomSnapshot({ room: { ...room, unlocked_levels: [] } })).toThrow('invalid response');
 });
 
-it.each([false, '1', 1])('rejects a player event reveal flag of %s', is_unlocked => {
-  expect(() => roomEvents.ItemsUnlocked({ ...fixture.unlock, character_updates: [{ id: 1, is_unlocked }] }))
-    .toThrow('invalid response');
+it.each([0, '1', -1])('rejects a player update revision of %s', room_revision => {
+  expect(() => roomUpdate({ ...fixture.unlock, room_revision })).toThrow('invalid response');
 });
 
 it('rejects a malformed nested snapshot as a single response', async () => {

@@ -59,12 +59,15 @@ class VerdictReplayTest extends TestCase
 
         $this->actingAs($host);
         $path = "/api/rooms/{$room->id}/suspects/submit";
-        $this->postJson($path, $payload)->assertOk()->assertJsonPath('management_trust', 75);
-        $this->postJson($path, $payload)->assertOk()->assertJsonPath('management_trust', 75);
+        $first = $this->postJson($path, $payload)->assertOk()
+            ->assertJsonPath('management_trust', 75)->assertJsonPath('update.room_revision', 1);
+        $this->postJson($path, $payload)->assertOk()->assertExactJson($first->json());
         $this->assertSame(75, $room->fresh()->management_trust);
+        $this->assertSame(1, $room->fresh()->room_revision);
 
         $payload['attempt_id'] = '64dd00a1-5198-49c3-acba-ec04fac45276';
-        $this->postJson($path, $payload)->assertOk()->assertJsonPath('management_trust', 50);
+        $this->postJson($path, $payload)->assertOk()
+            ->assertJsonPath('management_trust', 50)->assertJsonPath('update.room_revision', 2);
     }
 
     public static function outcomes(): array
@@ -83,7 +86,9 @@ class VerdictReplayTest extends TestCase
         $guilty = $this->character($outcome === 'incomplete' ? $closedZone : $zone, 'Guilty', ! in_array($outcome, ['no_crime', 'no_crime_trust_depleted'], true));
         $innocent = $this->character($zone, 'Innocent');
         $this->character($closedZone, 'Second innocent');
-        if ($outcome === 'no_proof') Evidence::create(['case_id' => $case->id, 'title' => 'Missing proof', 'evidence_type' => 'document', 'is_vital_for_conviction' => true]);
+        if ($outcome === 'no_proof') {
+            Evidence::create(['case_id' => $case->id, 'title' => 'Missing proof', 'evidence_type' => 'document', 'is_vital_for_conviction' => true]);
+        }
         $level = $zone->levels()->create(['title' => 'Station', 'details' => 'Details', 'order_index' => 1, 'is_initial' => true]);
         $point = $level->questions()->create(['text' => 'Station entrance'])->choices()->create(['text' => '30,40 | Steps']);
         $rooms = app(GameRoomService::class);
@@ -102,9 +107,13 @@ class VerdictReplayTest extends TestCase
             default => [],
         };
         $this->actingAs($host)->postJson("/api/rooms/{$room->id}/suspects/submit", ['guilty_character_ids' => $submitted])->assertOk();
-        $expectedXp = match ($outcome) { 'perfect', 'no_crime' => 100, 'partial' => 50, default => 0 };
+        $expectedXp = match ($outcome) {
+            'perfect', 'no_crime' => 100, 'partial' => 50, default => 0
+        };
         $this->assertSame($expectedXp, $room->fresh()->final_stats['xp_gained']);
-        foreach ([$host, $other] as $player) $this->assertSame($expectedXp, $player->fresh()->XP);
+        foreach ([$host, $other] as $player) {
+            $this->assertSame($expectedXp, $player->fresh()->XP);
+        }
         $snapshot = $room->fresh()->getAttributes();
         $history = DB::table('case_user')->orderBy('id')->get()->toJson();
         $this->assertTrue(app(AssessmentService::class)->evaluateFinalVerdict($room, [])->isFailure());

@@ -2,9 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Events\ItemsUnlocked;
-use App\Events\LevelTransitioned;
-use App\Events\LocationInspected;
+use App\Events\RoomUpdated;
 use App\Models\Character;
 use App\Models\Evidence;
 use App\Models\GameCase;
@@ -24,7 +22,7 @@ class ConcludedRoomIntegrityTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const EVENTS = [LocationInspected::class, ItemsUnlocked::class, LevelTransitioned::class];
+    private const EVENTS = [RoomUpdated::class];
 
     public static function terminalStatuses(): array
     {
@@ -138,17 +136,15 @@ class ConcludedRoomIntegrityTest extends TestCase
         $before = $this->snapshot();
         $this->assertTrue($service->inspect($room, $choice->id, $user)->value['duplicate']);
         $this->assertSame($before, $this->snapshot());
-        Event::assertDispatchedTimes(LocationInspected::class, 1);
-        Event::assertDispatchedTimes(ItemsUnlocked::class, $keys ? 1 : 0);
-        if ($keys) {
-            Event::assertDispatched(ItemsUnlocked::class, function (ItemsUnlocked $event): bool {
-                $this->assertSame([
-                    'released_evidence_ids', 'unlocked_levels', 'character_updates', 'unlocked_location_point_ids',
-                ], array_keys($event->broadcastWith()));
-                $this->assertSame(90, $event->room->management_trust);
+        Event::assertDispatchedTimes(RoomUpdated::class, 1);
+        Event::assertDispatched(RoomUpdated::class, function (RoomUpdated $event) use ($choice, $room, $result): bool {
+            $update = $event->broadcastWith();
+            $this->assertSame($result->value['update'], $update);
+            $this->assertSame($choice->id, $update['patch']->inspections[0]['choice_id']);
+            $this->assertObjectNotHasProperty('management_trust', $update['patch']);
+            $this->assertSame($room->fresh()->room_revision, $update['room_revision']);
 
-                return true;
-            });
-        }
+            return true;
+        });
     }
 }

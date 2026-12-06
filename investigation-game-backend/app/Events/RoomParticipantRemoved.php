@@ -15,10 +15,7 @@ class RoomParticipantRemoved implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [
-            ...RoomBroadcastChannels::forRoom($this->roomId),
-            ...RoomBroadcastChannels::forDepartedMember($this->roomId, $this->membershipId, $this->userId),
-        ];
+        return RoomBroadcastChannels::forDepartedMember($this->roomId, $this->membershipId, $this->userId);
     }
 
     public function broadcastWith(): array

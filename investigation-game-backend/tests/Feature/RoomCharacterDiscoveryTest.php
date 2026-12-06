@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Events\ItemsUnlocked;
+use App\Events\RoomUpdated;
 use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\User;
@@ -35,7 +35,7 @@ final class RoomCharacterDiscoveryTest extends TestCase
         $zone = $case->zones()->findOrFail($culprit->zone_id);
         $vaultLevelIds = $zone->levels()->orderBy('id')->pluck('id')->all();
         $choices = $case->levels()->where('levels.is_initial', true)->sole()->questions()->sole()->choices()->pluck('id', 'text');
-        Event::fake([ItemsUnlocked::class]);
+        Event::fake([RoomUpdated::class]);
 
         $this->asPlayer($hostToken);
         $created = $this->postJson('/api/rooms', ['case_id' => $case->id])->assertCreated()
@@ -58,22 +58,21 @@ final class RoomCharacterDiscoveryTest extends TestCase
         $this->assertDatabaseHas('room_characters', [
             'room_id' => $room->id, 'character_id' => $culprit->id, 'is_unlocked' => false, 'status' => 'deceased',
         ]);
-        Event::assertDispatched(ItemsUnlocked::class, fn (ItemsUnlocked $event) => $event->broadcastWith()['character_updates'] === [
-            ['id' => $witness->id, 'status' => 'fled'],
-        ]);
+        $status = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertSame([['id' => $witness->id, 'zone_id' => $witness->zone_id, 'current_status' => 'fled']], $status['patch']->released_characters);
 
         $locateVault = $choices['40,40|Locate the vault'];
         if ($choiceFirst) {
             $reveal = $choices['20,20|Read the ledger'];
             $this->postJson("{$url}/inspect", ['choice_id' => $reveal])->assertOk()->assertJsonPath('duplicate', false);
             $this->postJson("{$url}/inspect", ['choice_id' => $reveal])->assertOk()->assertJsonPath('duplicate', true);
-            Event::assertDispatchedTimes(ItemsUnlocked::class, 1);
+            Event::assertDispatchedTimes(RoomUpdated::class, 3);
+            $hidden = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+            $this->assertObjectNotHasProperty('released_characters', $hidden['patch']);
+            $this->assertObjectNotHasProperty("dossier:{$culprit->id}", $hidden['content']['changed']);
             $this->assertDatabaseHas('room_characters', [
                 'room_id' => $room->id, 'character_id' => $culprit->id, 'is_unlocked' => true, 'status' => 'deceased',
             ]);
-            // Even a delta sent to the broadcaster must pass effective discovery.
-            $event = new ItemsUnlocked($room, characterUpdates: [['id' => $culprit->id, 'is_unlocked' => true, 'status' => 'deceased']]);
-            $this->assertSame([], $event->broadcastWith()['character_updates']);
             $this->assertRoster($url, [$witness->id], $culprit->name);
         } else {
             $this->postJson("{$url}/inspect", ['choice_id' => $locateVault])->assertOk();
@@ -93,23 +92,20 @@ final class RoomCharacterDiscoveryTest extends TestCase
             $this->postJson("{$url}/inspect", ['choice_id' => $locateVault])->assertOk();
         } else {
             $this->postJson("{$url}/inspect", ['choice_id' => $choices['30,30|Check the list']])->assertOk();
-            Event::assertDispatched(ItemsUnlocked::class, fn (ItemsUnlocked $event) => $event->broadcastWith()['character_updates'] === [
-                ['id' => $culprit->id, 'status' => 'deceased', 'is_unlocked' => true],
-            ]);
         }
 
-        Event::assertDispatched(ItemsUnlocked::class, function (ItemsUnlocked $event) use ($vaultLevelIds): bool {
-            $payload = $event->broadcastWith();
-            $unlockedLevelIds = array_column($payload['unlocked_levels'], 'id');
-            sort($unlockedLevelIds);
+        $release = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertObjectHasProperty("dossier:{$culprit->id}", $release['content']['changed']);
+        $this->assertSame([$witness->id, $culprit->id, $guard->id], array_column($release['patch']->released_characters, 'id'));
+        Event::assertDispatched(RoomUpdated::class, fn (RoomUpdated $event) => array_diff($vaultLevelIds, array_column($event->broadcastWith()['patch']->unlocked_levels ?? [], 'id')) === []
+        );
 
-            return $unlockedLevelIds === $vaultLevelIds && $payload['character_updates'] === [];
-        });
-
-        $eventCount = Event::dispatched(ItemsUnlocked::class)->count();
+        $eventCount = Event::dispatched(RoomUpdated::class)->count();
         $otherReveal = $choices[$choiceFirst ? '30,30|Check the list' : '20,20|Read the ledger'];
         $this->postJson("{$url}/inspect", ['choice_id' => $otherReveal])->assertOk();
-        Event::assertDispatchedTimes(ItemsUnlocked::class, $eventCount);
+        Event::assertDispatchedTimes(RoomUpdated::class, $eventCount + 1);
+        $redundant = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertObjectNotHasProperty('released_characters', $redundant['patch']);
 
         $this->asPlayer($guestToken);
         $snapshot = $this->getJson($url)->assertOk()->assertJsonMissingPath('room.characters')

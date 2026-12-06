@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import GameRoom from './GameRoom';
+import fixture from '@/services/fixtures/player-contract.json';
+import { roomSnapshot } from '@/services/roomContract';
 import { fetchRoomState, registerRoomPage } from '@/services/api';
 import { handleUnauthorized, setToken } from '@/services/request';
 import { success, failure } from '@/utils/Result';
@@ -82,35 +84,27 @@ function stubMedia() {
   return { fetchPhoto, revoke };
 }
 
-it('retains room photos through outages and other removals, then clears them on confirmed denial', async () => {
+it('keeps room photos on an unrelated notice and clears them on access loss', async () => {
   const { fetchPhoto, revoke } = stubMedia();
   const events = new Map<string, (event: unknown) => void>();
   createRoomEcho.mockReturnValue({
     connectionStatus: () => 'connected', connector: { onConnectionChange: () => vi.fn() },
     private: () => ({
       listen: (event: string, listener: (payload: unknown) => void) => { events.set(event, listener); },
-      stopListening: vi.fn(),
+      subscribed: vi.fn(), error: vi.fn(),
     }),
     leave: vi.fn(), disconnect: vi.fn(),
   });
   const view = setup();
   const photo = await screen.findByRole('img', { name: 'Room photo' });
-  const notice = { room_id: 1 };
-  const notifyRemoval = () => act(() => events.get('RoomParticipantRemoved')?.(notice));
-  notifyRemoval();
-  await waitFor(() => expect(fetchRoomState).toHaveBeenCalledTimes(2));
-  expect(revoke).not.toHaveBeenCalled();
-
-  vi.mocked(fetchRoomState).mockResolvedValue(failure('Offline', undefined, { status: 503 }));
-  act(() => window.dispatchEvent(new Event('online')));
-  await screen.findByRole('status');
+  act(() => events.get('RoomParticipantRemoved')?.({ room_id: 2 }));
   expect(photo).toBeVisible();
   expect(fetchPhoto).toHaveBeenCalledOnce();
   expect(revoke).not.toHaveBeenCalled();
 
-  vi.mocked(fetchRoomState).mockResolvedValue(failure('Room access ended', undefined, { status: 404 }));
-  notifyRemoval();
-  await screen.findByText('Room access ended');
+  act(() => events.get('RoomParticipantRemoved')?.({ room_id: 1 }));
+  await screen.findByText('pages.gameRoom.sessionNotFound');
+  expect(fetchRoomState).toHaveBeenCalledOnce();
   expect(photo).not.toBeInTheDocument();
   expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:room-photo');
   view.unmount();
@@ -188,56 +182,27 @@ it('does not carry callback messages or statistics into another room', async () 
   await waitFor(() => expect(fetchRoomState).toHaveBeenLastCalledWith(2, expect.any(AbortSignal)));
 });
 
-it('reconciles realtime terminal statistics with the authoritative HTTP snapshot', async () => {
-  const handlers = new Map<string, (event: unknown) => void>();
-  const channel = {
-    listen: (name: string, callback: (event: unknown) => void) => { handlers.set(name, callback); },
-    stopListening: vi.fn(),
-  };
-  createRoomEcho.mockReturnValue({
-    connectionStatus: () => 'connected',
-    connector: { onConnectionChange: () => vi.fn() },
-    private: () => channel, leave: vi.fn(), disconnect: vi.fn(),
-  });
-  const view = setup();
-  await screen.findByText('Room 1: active');
-  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...active, status: 'solved', final_stats: stats }));
-  await act(async () => {
-    handlers.get('LevelTransitioned')?.({
-      room_id: 1, status: 'solved', message: 'Realtime result', room_patch: { status: 'solved' },
-      stats: { ...stats, time_taken: 'Broadcast time', xp_awards: { 2: 900 } },
-    });
-  });
-  await screen.findByText('12 minutes');
-  expect(screen.getByText('Realtime result')).toBeInTheDocument();
-  expect(screen.queryByText('Broadcast time')).not.toBeInTheDocument();
-  expect(screen.getByText('pages.gameRoom.gameEndOverlay.xpGranted').parentElement).toHaveTextContent('0 / 900');
-  view.unmount();
-});
-
-it.each([
-  ['delayed higher value', { management_trust: 95 }, 90],
-  ['zero', { management_trust: 0 }, 0],
-  ['lower value', { management_trust: 85 }, 85],
-] as const)('applies %s trust updates without raising the cached value', async (_label, patch, expected) => {
+it('uses the realtime verdict and each player’s XP award without a room refresh', async () => {
   const handlers = new Map<string, (event: unknown) => void>();
   createRoomEcho.mockReturnValue({
-    connectionStatus: () => 'connected',
     connector: { onConnectionChange: () => vi.fn() },
     private: () => ({
       listen: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
-      stopListening: vi.fn(),
+      subscribed: vi.fn(), error: vi.fn(),
     }),
     leave: vi.fn(), disconnect: vi.fn(),
   });
-  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...active, management_trust: 90 }));
+  vi.mocked(fetchRoomState).mockResolvedValue(success(roomSnapshot(fixture.active).room));
   const view = setup();
   await screen.findByText('Room 1: active');
-  await waitFor(() => expect(handlers.has('ManagementTrustChanged')).toBe(true));
-
-  const event = { reason: 'verdict', trust_loss: 25, ...patch };
-  await act(async () => { handlers.get('ManagementTrustChanged')!(event); handlers.get('ManagementTrustChanged')!(event); });
-
-  expect(view.client.getQueriesData<Room>({ queryKey: ['gameRoom', 'ABC123'] })[0]?.[1]?.management_trust).toBe(expected);
+  const update = {
+    room_id: 1, case_id: 1, room_revision: 1,
+    patch: { status: 'solved', final_stats: stats }, notice: { type: 'verdict', message: 'Realtime result' },
+  };
+  await act(async () => { handlers.get('RoomUpdated')?.(update); handlers.get('RoomUpdated')?.(update); });
+  await screen.findByText('12 minutes');
+  expect(screen.getByText('Realtime result')).toBeInTheDocument();
+  expect(screen.getByText('pages.gameRoom.gameEndOverlay.xpGranted').parentElement).toHaveTextContent('0 / 900');
+  expect(fetchRoomState).toHaveBeenCalledOnce();
   view.unmount();
 });

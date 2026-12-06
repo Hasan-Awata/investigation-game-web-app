@@ -7,17 +7,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RoomUser extends Model
 {
-    protected $hidden = ['departure_generation'];
+    protected $hidden = ['departure_generation', 'joined_revision'];
 
     protected $fillable = [
         'room_id',
         'user_id',
         'role',
         'joined_at',
+        'joined_revision',
     ];
 
     protected $casts = [
         'joined_at' => 'datetime',
+        'joined_revision' => 'integer',
     ];
 
     public function room(): BelongsTo

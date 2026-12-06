@@ -8,8 +8,13 @@ import i18n from '@/i18n';
 import fixture from '@/services/fixtures/player-contract.json';
 import { handleUnauthorized } from '@/services/request';
 import GameRoom from './GameRoom';
+import { roomUpdate } from '@/services/roomContract';
 
-vi.mock('./hooks/useRoomRealtime', () => ({ useRoomRealtime: () => {} }));
+const realtime = vi.hoisted(() => ({ options: undefined as Parameters<typeof import('./hooks/useRoomRealtime').useRoomRealtime>[0] | undefined }));
+vi.mock('./hooks/useRoomRealtime', () => ({ useRoomRealtime: (options: typeof realtime.options) => {
+  realtime.options = options;
+  return false;
+} }));
 
 afterEach(() => {
   localStorage.clear();
@@ -66,9 +71,11 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
     if (url.pathname === '/api/rooms/join') return Response.json({
       room: { id: 1, invite_code: 'FIX123' }, departure_generation: 'a0fca9bb-8074-4187-8044-44d39310d451',
     });
+    if (url.pathname === path + '/changes') return Response.json({ error: 'snapshot_required' }, { status: 409 });
     if (url.pathname === path) {
       const room = {
         ...snapshot,
+        room_revision: edited ? 3 : finishRefresh ? 2 : statusChanged ? 1 : 0,
         management_trust: statusChanged ? 81 : 100,
         released_characters: statusChanged ? [{ ...snapshot.released_characters[0], current_status: 'deceased' }] : snapshot.released_characters,
         users: statusChanged ? [...snapshot.users, { id: 2, room_id: 1, user_id: 2, role: 'participant',
@@ -154,7 +161,14 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   const dossier = await screen.findByText('The ledger was missing.');
   const readsBeforePatch = contentRequests.length;
   statusChanged = true;
-  await act(async () => window.dispatchEvent(new Event('online')));
+  await act(async () => realtime.options?.applyRoomUpdate(roomUpdate({
+    room_id: 1, case_id: 1, room_revision: 1, patch: {
+      management_trust: 81,
+      released_characters: [{ ...snapshot.released_characters[0], current_status: 'deceased' }],
+      users: [...snapshot.users, { id: 2, room_id: 1, user_id: 2, role: 'participant',
+        user: { id: 2, name: 'Backup agent', username: 'backup-agent' } }],
+    },
+  })));
   expect(await screen.findByText(i18n.t('pages.gameRoom.characters.deceased'))).toBeVisible();
   expect(screen.getByText('backup-agent')).toBeVisible();
   expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '81');
@@ -167,12 +181,15 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   fireEvent.click(tab('evidences'));
 
   finishRefresh = true;
-  await act(async () => window.dispatchEvent(new Event('online')));
+  await act(async () => realtime.options?.applyRoomUpdate({
+    room_id: 1, case_id: 1, room_revision: 2, patch: { released_evidence_ids: [1, 2] },
+    content: { changed: { 'evidence:2': stamp(evidence(2)) }, removed: [] },
+  }));
   expect(await screen.findByRole('button', { name: nextEvidence })).toBeVisible();
   expect(evidenceRequests()).toEqual([['evidence:1'], ['evidence:2']]);
   await waitFor(() => expect(downloads).toHaveLength(2));
   edited = true;
-  await act(async () => window.dispatchEvent(new Event('online')));
+  await act(async () => { await realtime.options?.recoverRevision(3); });
   expect(await screen.findByRole('button', { name: firstEvidence + ' (edited)' })).toBeVisible();
   expect(evidenceRequests()).toEqual([['evidence:1'], ['evidence:2'], ['evidence:1']]);
   expect(downloads).toEqual([mapAsset, asset]);
@@ -191,14 +208,15 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   expect(stateReads[0]).toBe('');
   expect(stateReads.at(-1)).toBe('');
   expect(stateReads.slice(1, -1).every(query => query === '?state_only=1')).toBe(true);
-  expect(stateReads.length).toBeGreaterThanOrEqual(5);
+  expect(stateReads).toEqual(['', '?state_only=1', '']);
+  const replayReads = fetch.mock.calls.filter(([url]) => new URL(url).pathname === path + '/changes');
+  expect(replayReads.map(([url]) => new URL(url).search)).toEqual(['?after=2']);
 }, 15000);
 
 it.each(['logout', 'removal', 'room switch'])('aborts a late content response after %s', async departure => {
   const snapshot = fixture.active.room;
   let signal: AbortSignal | undefined;
   let complete!: (response: Response) => void;
-  let removed = false;
   const lateBody = vi.fn(async () => '{"records":[]}');
   const fetch = vi.fn(async (input: string, options?: RequestInit) => {
     const url = new URL(input);
@@ -207,11 +225,10 @@ it.each(['logout', 'removal', 'room switch'])('aborts a late content response af
       return Response.json({ room: { id: code === 'OTHER' ? 2 : 1, invite_code: code },
         departure_generation: 'a0fca9bb-8074-4187-8044-44d39310d451' });
     }
-    if (url.pathname === '/api/rooms/1') return removed
-      ? Response.json({ message: 'Room access ended' }, { status: 403 })
-      : Response.json({ room: snapshot });
+    if (url.pathname === '/api/rooms/1') return Response.json({ room: snapshot });
     if (url.pathname === '/api/rooms/2') return Response.json({ room: {
-      ...snapshot, id: 2, invite_code: 'OTHER', users: [], content_stamps: {},
+      ...snapshot, id: 2, invite_code: 'OTHER', content_stamps: {},
+      users: snapshot.users.map(member => ({ ...member, room_id: 2 })),
       game_case: { ...snapshot.game_case, title: 'Second room' },
     } });
     if (url.pathname === '/api/rooms/1/content') {
@@ -235,8 +252,7 @@ it.each(['logout', 'removal', 'room switch'])('aborts a late content response af
   await waitFor(() => expect(signal).toBeDefined());
   if (departure === 'logout') act(() => handleUnauthorized());
   if (departure === 'removal') {
-    removed = true;
-    act(() => window.dispatchEvent(new Event('online')));
+    act(() => realtime.options?.denyAccess('Room access ended'));
     await screen.findByText('Room access ended');
   }
   if (departure === 'room switch') {

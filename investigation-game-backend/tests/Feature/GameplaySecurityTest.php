@@ -3,8 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\RoomStatus;
-use App\Events\ItemsUnlocked;
-use App\Events\LevelTransitioned;
+use App\Events\RoomUpdated;
 use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\Level;
@@ -36,7 +35,7 @@ class GameplaySecurityTest extends TestCase
         $attemptId = (string) Str::uuid();
         $submit = fn () => Result::success(['status' => 'success']);
         $this->assertTrue($attempts->run($room, $member->id, 'request', $attemptId, [], $submit)->isSuccess);
-        $this->assertTrue($rooms->removeParticipant($room, $host, $membershipId));
+        $this->assertNotNull($rooms->removeParticipant($room, $host, $membershipId));
 
         foreach ([$attemptId, null] as $id) {
             try {
@@ -72,7 +71,7 @@ class GameplaySecurityTest extends TestCase
 
     public function test_a_verdict_using_unpossessed_items_leaves_an_incomplete_room_unchanged(): void
     {
-        Event::fake([LevelTransitioned::class]);
+        Event::fake([RoomUpdated::class]);
         [$room, $host, $case] = $this->createRoom();
         $vitalEvidence = $case->evidences()->create([
             'title' => 'Vital evidence',
@@ -99,7 +98,7 @@ class GameplaySecurityTest extends TestCase
         $this->assertNull($room->fresh()->final_stats);
         $this->assertSame(0, $host->fresh()->XP);
         $this->assertDatabaseEmpty('case_user');
-        Event::assertNotDispatched(LevelTransitioned::class);
+        Event::assertNotDispatched(RoomUpdated::class);
 
         $this->assertTrue($assessment->evaluateFinalVerdict($room, [])->isSuccess);
         $this->assertSame(RoomStatus::Failed, $room->fresh()->status);
@@ -165,7 +164,7 @@ class GameplaySecurityTest extends TestCase
 
     public function test_branch_inspections_require_the_opening_inspection_and_never_unlock_foreign_points(): void
     {
-        Event::fake([ItemsUnlocked::class]);
+        Event::fake([RoomUpdated::class]);
         [$room, $host, $case] = $this->createRoom();
         $level = $this->createLocation($case);
         $foreign = $this->createLocation(GameCase::create(['title' => 'Other case', 'story' => 'Story', 'XP_on_solve' => 100]));
@@ -185,7 +184,7 @@ class GameplaySecurityTest extends TestCase
         $this->assertTrue($inspections->inspect($room, $opener->id, User::factory()->create())->isFailure());
         $this->assertDatabaseEmpty('room_inspections');
         $this->assertSame([], $room->getPossessedEvidenceIds());
-        Event::assertNotDispatched(ItemsUnlocked::class);
+        Event::assertNotDispatched(RoomUpdated::class);
 
         $this->assertTrue($inspections->inspect($room, $opener->id, $host)->isSuccess);
         $this->assertTrue($inspections->inspect($room, $branchPoint->id, $host)->isSuccess);
@@ -193,8 +192,8 @@ class GameplaySecurityTest extends TestCase
         $this->assertSame([$proof->id], $room->getPossessedEvidenceIds());
         $this->assertDatabaseCount('room_inspections', 2);
         $this->assertDatabaseEmpty('room_unlocked_location_points');
-        Event::assertDispatchedTimes(ItemsUnlocked::class, 1);
-        Event::assertDispatched(ItemsUnlocked::class, fn (ItemsUnlocked $event) => $event->unlockedLocationPointIds === []);
+        Event::assertDispatchedTimes(RoomUpdated::class, 2);
+        Event::assertDispatched(RoomUpdated::class, fn (RoomUpdated $event) => ! in_array($foreignPoint->id, $event->broadcastWith()['patch']->available_location_point_ids ?? []));
     }
 
     /** @return array{GameRoom, User, GameCase} */

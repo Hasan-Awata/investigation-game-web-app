@@ -1,121 +1,282 @@
-import { render, act } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ConnectionStatus } from 'laravel-echo';
 import GameRoom from './GameRoom';
 import fixture from '@/services/fixtures/player-contract.json';
-import type { ConnectionStatus } from 'laravel-echo';
-import type { GameRoom as GameRoomState } from '@/types';
+import { fetchRoomChanges, fetchRoomState, fetchRoomSync, registerRoomPage } from '@/services/api';
+import { roomSnapshot, roomUpdate, type RoomUpdate } from '@/services/roomContract';
+import { setToken } from '@/services/request';
+import { failure, success } from '@/utils/Result';
+import type { RoomState } from '@/types';
 
-const mocks = vi.hoisted(() => ({ refresh: vi.fn(), patch: vi.fn(), toast: vi.fn() }));
+const mocks = vi.hoisted(() => ({ apply: undefined as import('@/context/RoomContext.shared').RoomDataState | undefined, toast: vi.fn() }));
 const createRoomEcho = vi.hoisted(() => vi.fn());
 vi.mock('./hooks/createRoomEcho', () => ({ createRoomEcho }));
-vi.mock('react-router-dom', () => ({ useParams: () => ({ inviteCode: 'ABC123' }) }));
+vi.mock('react-router-dom', () => ({ useParams: () => ({ inviteCode: 'FIX123' }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('@/hooks/useGameRoom', () => ({ useGameRoom: () => ({
-  room: { id: 1, invite_code: 'ABC123', status: 'active', realtime_channel: 'room.1.member.2.token.3' },
-  refreshRoomData: mocks.refresh, patchRoomData: mocks.patch,
-}) }));
-vi.mock('@/hooks/useViewedItems', () => ({ useViewedItems: () => ({ viewedItems: new Set(), markItemAsViewed: vi.fn() }) }));
-vi.mock('@/hooks/useRoomNotifications', () => ({ useRoomNotifications: () => ({
-  toasts: [], addGlobalToast: mocks.toast, dismiss: vi.fn(), onPauseChange: vi.fn(),
-}) }));
-vi.mock('./GameRoomLayout', () => ({ default: () => null }));
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.removeItem('auth_token'); });
+vi.mock('@/services/api', () => ({ registerRoomPage: vi.fn(), fetchRoomChanges: vi.fn(), fetchRoomState: vi.fn(), fetchRoomSync: vi.fn() }));
+vi.mock('@/hooks/useRoomNotifications', () => ({
+  useRoomNotifications: () => ({ toasts: [], addGlobalToast: mocks.toast, dismiss: vi.fn(), onPauseChange: vi.fn() }),
+}));
+vi.mock('./GameRoomLayout', async () => {
+  const { useRoomData } = await import('@/context/RoomContext.shared');
+  return { default: function Layout() {
+    mocks.apply = useRoomData();
+    return <p>Room visible</p>;
+  } };
+});
 
-const renderRoom = () => render(<QueryClientProvider client={new QueryClient()}><GameRoom verifiedToken={null} /></QueryClientProvider>);
+const initial = roomSnapshot(fixture.active).room;
+const terminal = roomSnapshot(fixture.terminal).room;
 
-it('refreshes once per visible socket reconnection and removes connection and room listeners', () => {
-  let connectionChanged: (status: ConnectionStatus) => void = () => undefined;
+function socket() {
+  const handlers = new Map<string, (payload: unknown) => void>();
+  let subscribed = () => {};
+  let connection: (status: ConnectionStatus) => void = () => {};
   const unsubscribe = vi.fn();
-  const events = new Map<string, (event: unknown) => void>();
-  const channel = { listen: vi.fn((name: string, callback: (event: unknown) => void) => { events.set(name, callback); }), stopListening: vi.fn() };
-  const leave = vi.fn();
-  const disconnect = vi.fn();
-  const subscribe = vi.fn(() => channel);
-  createRoomEcho.mockReturnValue({
-    connectionStatus: () => 'connected',
-    connector: { onConnectionChange: (callback: typeof connectionChanged) => { connectionChanged = callback; return unsubscribe; } },
-    private: subscribe, leave, disconnect,
-  });
-  const view = renderRoom();
-  expect(subscribe).toHaveBeenCalledExactlyOnceWith('room.1.member.2.token.3');
-  act(() => {
-    connectionChanged('disconnected');
-    connectionChanged('connected');
-    connectionChanged('connected');
-  });
-  expect(mocks.refresh).toHaveBeenCalledTimes(1);
-  act(() => events.get('LevelTransitioned')?.({ status: 'solved' }));
-  expect(mocks.refresh).toHaveBeenCalledTimes(2);
-  act(() => events.get('RoomParticipantRemoved')?.({ room_id: 1 }));
-  expect(mocks.refresh).toHaveBeenCalledTimes(3);
-  view.unmount();
-  expect(unsubscribe).toHaveBeenCalledTimes(1);
-  expect(disconnect).toHaveBeenCalledOnce();
-  expect(leave).toHaveBeenCalledWith('room.1.member.2.token.3');
-  expect(new Set(channel.stopListening.mock.calls.map(([event]) => event))).toEqual(new Set(events.keys()));
+  const echo = {
+    private: vi.fn(() => ({
+      listen: (name: string, handler: (payload: unknown) => void) => handlers.set(name, handler),
+      subscribed: (handler: () => void) => { subscribed = handler; },
+      error: vi.fn(),
+    })),
+    connector: { onConnectionChange: (callback: typeof connection) => { connection = callback; return unsubscribe; } },
+    leave: vi.fn(), disconnect: vi.fn(),
+  };
+  return {
+    echo, unsubscribe,
+    subscribed: () => subscribed(),
+    connection: (status: ConnectionStatus) => connection(status),
+    send: (name: string, payload: unknown) => handlers.get(name)?.(payload),
+  };
+}
+
+function mount(accountId = 1) {
+  const client = new QueryClient();
+  const view = render(<QueryClientProvider client={client}><GameRoom accountId={accountId} verifiedToken="room-token" /></QueryClientProvider>);
+  return { ...view, room: () => client.getQueriesData<RoomState>({ queryKey: ['gameRoom', 'FIX123'] })[0]?.[1] };
+}
+
+beforeEach(() => {
+  setToken('room-token');
+  vi.mocked(registerRoomPage).mockResolvedValue(success({ room: initial, departure_generation: 'generation' }));
+  vi.mocked(fetchRoomState).mockResolvedValue(success(initial));
+  vi.mocked(fetchRoomChanges).mockResolvedValue(failure('Snapshot required', undefined, { status: 409 }));
+  vi.mocked(fetchRoomSync).mockResolvedValue(success({ membership_id: 1, room_revision: 0 }));
+  createRoomEcho.mockReturnValue(undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+  localStorage.removeItem('auth_token');
 });
 
-it('reconciles an unknown character delta before adding it to the roster and announces a reveal once', () => {
-  const events = new Map<string, (event: unknown) => void>();
-  const channel = { listen: (name: string, callback: (event: unknown) => void) => { events.set(name, callback); }, stopListening: vi.fn() };
-  createRoomEcho.mockReturnValue({
-    connectionStatus: () => 'connected', connector: { onConnectionChange: () => vi.fn() },
-    private: () => channel, leave: vi.fn(), disconnect: vi.fn(),
-  });
-  let room: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
-  mocks.patch.mockImplementation((update: (state: GameRoomState) => GameRoomState) => { room = update(room); });
-  renderRoom();
-  const empty = { unlocked_levels: [], released_evidence_ids: [], unlocked_location_point_ids: [], character_updates: [] };
-  act(() => events.get('ItemsUnlocked')?.({ ...empty, character_updates: [{ id: 9, status: 'deceased' }] }));
-  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(true);
-  expect(room.released_characters).toBeUndefined();
-  expect(mocks.toast).not.toHaveBeenCalled();
-  const reveal = { ...empty, character_updates: [{ id: 9, status: 'deceased', is_unlocked: true }] };
-  act(() => { events.get('ItemsUnlocked')?.(reveal); events.get('ItemsUnlocked')?.(reveal); });
-  expect(mocks.refresh).toHaveBeenCalledTimes(3);
-  expect(room.released_characters).toBeUndefined();
-  expect(mocks.toast.mock.calls.map(([toast]) => toast.icon)).toEqual(['personOfInterest', 'casualtyIdentified']);
-});
-
-it('deduplicates inspections by choice and refreshes the snapshot when a level is discovered', () => {
-  const events = new Map<string, (event: unknown) => void>();
-  const channel = { listen: vi.fn((name: string, callback: (event: unknown) => void) => { events.set(name, callback); }), stopListening: vi.fn() };
-  createRoomEcho.mockReturnValue({
-    connectionStatus: () => 'connected', connector: { onConnectionChange: () => vi.fn() },
-    private: () => channel, leave: vi.fn(), disconnect: vi.fn(),
-  });
-  let state: GameRoomState = { id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 };
-  mocks.patch.mockImplementation((update: (room: GameRoomState) => GameRoomState) => { state = update(state); });
-  renderRoom();
-  const { inspection } = fixture.inspectionEvent;
-  const repeatedInspection = { ...inspection, id: inspection.id + 1 };
-  act(() => {
-    events.get('LocationInspected')?.({ inspection });
-    events.get('LocationInspected')?.({ inspection: repeatedInspection });
-  });
-  expect(state.inspections).toEqual([
-    expect.objectContaining({ id: repeatedInspection.id, choice_id: inspection.choice_id }),
-  ]);
-  expect(mocks.refresh).toHaveBeenCalledTimes(2);
-  mocks.refresh.mockImplementationOnce(async () => {
-    state = { ...state, unlocked_levels: [{ id: 5, zone_id: 7 }], released_characters: [{
-      id: 9, zone_id: 7, current_status: 'deceased',
-    }] };
-  });
-  act(() => events.get('ItemsUnlocked')?.({ unlocked_levels: [{ id: 5 }], released_evidence_ids: [], character_updates: [], unlocked_location_point_ids: [] }));
-  expect(state.unlocked_levels?.map(level => level.id)).toEqual([5]);
-  expect(state.released_characters?.[0]).toMatchObject({ zone_id: 7, current_status: 'deceased' });
-  expect(mocks.refresh).toHaveBeenLastCalledWith(true);
-  expect(mocks.refresh).toHaveBeenCalledTimes(3);
-  const stable = state;
-  act(() => events.get('ItemsUnlocked')?.({
-    unlocked_levels: [{ id: 6 }], released_evidence_ids: [],
-    character_updates: [{ id: 9, status: 'unexpected' }], unlocked_location_point_ids: [],
+it('applies the action response and matching broadcast through one updater in two clients', async () => {
+  const hostSocket = socket();
+  const guestSocket = socket();
+  createRoomEcho.mockReturnValueOnce(hostSocket.echo).mockReturnValueOnce(guestSocket.echo);
+  const host = mount();
+  await waitFor(() => expect(hostSocket.echo.private).toHaveBeenCalled());
+  const action = mocks.apply?.applyRoomUpdate;
+  const guestMember = { id: 2, room_id: 1, user_id: 2, role: 'participant' as const,
+    user: { id: 2, name: 'Guest' } };
+  vi.mocked(fetchRoomState).mockResolvedValueOnce(success({
+    ...initial, membership_id: 2, users: [...initial.users, guestMember], realtime_channel: 'room.1.member.2.token.2',
   }));
-  expect(state).toBe(stable);
-  expect(mocks.refresh).toHaveBeenCalledTimes(4);
-  localStorage.setItem('auth_token', 'another-session');
-  act(() => events.get('RoomParticipantRemoved')?.({ room_id: 1 }));
-  expect(mocks.refresh).toHaveBeenCalledTimes(4);
+  const guest = mount(2);
+  await waitFor(() => expect(guestSocket.echo.private).toHaveBeenCalled());
+  const broadcast = (update: unknown) => {
+    hostSocket.send('RoomUpdated', update);
+    guestSocket.send('RoomUpdated', update);
+  };
+
+  act(() => {
+    action?.(roomUpdate(fixture.inspection.update));
+    broadcast(fixture.inspectionEvent);
+    broadcast(fixture.inspectionEvent);
+    broadcast(fixture.unlock);
+    broadcast(fixture.trust);
+  });
+  act(() => broadcast({ room_id: 1, case_id: 1, room_revision: 4, patch: { users: [...initial.users, guestMember] } }));
+  for (const client of [host, guest]) expect(client.room()?.users).toHaveLength(2);
+  // The departed host's private subscription receives only the access-loss notice.
+  act(() => {
+    hostSocket.send('RoomParticipantRemoved', { room_id: 1 });
+    guestSocket.send('RoomUpdated', { room_id: 1, case_id: 1, room_revision: 5, patch: {
+      users: [{ ...guestMember, role: 'host' }], host_user_id: 2, released_characters: [
+        { id: 1, zone_id: 1, current_status: 'deceased' },
+      ],
+    } });
+    guestSocket.send('RoomUpdated', { ...fixture.transition, patch: { ...fixture.transition.patch, users: undefined } });
+  });
+  expect(guest.room()).toMatchObject({ host_user_id: 2, room_revision: 6, status: 'failed' });
+  expect(host.room()).toBeUndefined();
+  expect(fetchRoomState).toHaveBeenCalledTimes(2);
+  expect(mocks.toast.mock.calls.filter(([toast]) => toast.icon === 'evidenceRecovered')).toHaveLength(2);
+});
+
+it('makes no recurring checks through healthy renewals and falls back once for an expired cursor', async () => {
+  vi.useFakeTimers();
+  const realtime = socket();
+  createRoomEcho.mockReturnValue(realtime.echo);
+  const client = mount();
+  const elapse = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  await elapse(5);
+  await elapse(5);
+  expect(realtime.echo.private).toHaveBeenCalled();
+  await act(async () => { realtime.subscribed(); });
+  expect(fetchRoomSync).toHaveBeenCalledTimes(1);
+  for (let renewal = 0; renewal < 3; renewal++) {
+    await elapse(60_000);
+    act(() => realtime.send('.RoomAccessRenewed', { room_id: 1, room_revision: 0 }));
+  }
+  expect(fetchRoomSync).toHaveBeenCalledTimes(1);
+  expect(fetchRoomState).toHaveBeenCalledTimes(1);
+
+  vi.mocked(fetchRoomState).mockResolvedValue(success({ ...terminal, game_case: undefined }));
+  await act(async () => {
+    realtime.send('RoomUpdated', fixture.transition);
+    realtime.send('RoomUpdated', fixture.transition);
+    realtime.send('RoomUpdated', fixture.inspectionEvent);
+    realtime.send('.RoomAccessRenewed', { room_id: 1, room_revision: 6 });
+  });
+  await elapse(10);
+  expect(client.room()).toMatchObject({ room_revision: 6, status: 'failed' });
+  expect(fetchRoomState).toHaveBeenCalledTimes(2);
+  expect(fetchRoomState).toHaveBeenLastCalledWith(1, expect.any(AbortSignal), true);
+  expect(fetchRoomChanges).toHaveBeenCalledExactlyOnceWith(1, 0, expect.any(AbortSignal));
+  act(() => realtime.send('RoomUpdated', fixture.trust));
+  expect(client.room()?.management_trust).toBe(0);
+  act(() => realtime.connection('disconnected'));
+  await elapse(15_000);
+  expect(fetchRoomSync).toHaveBeenCalledTimes(2);
+  vi.mocked(fetchRoomSync).mockResolvedValue(success({ membership_id: 1, room_revision: 6 }));
+  await act(async () => { realtime.subscribed(); });
+  expect(fetchRoomSync).toHaveBeenCalledTimes(3);
+  client.unmount();
+  expect(realtime.unsubscribe).toHaveBeenCalledOnce();
+  expect(realtime.echo.leave).toHaveBeenCalledWith(initial.realtime_channel);
+  expect(realtime.echo.disconnect).toHaveBeenCalledOnce();
+});
+
+it('recovers a skipped update and multiple pages while an action response advances local state', async () => {
+  const realtime = socket();
+  createRoomEcho.mockReturnValue(realtime.echo);
+  const client = mount();
+  await waitFor(() => expect(realtime.echo.private).toHaveBeenCalled());
+
+  const inspection = roomUpdate(fixture.inspectionEvent);
+  const unlock = roomUpdate(fixture.unlock);
+  vi.mocked(fetchRoomChanges).mockResolvedValueOnce(success({
+    membership_id: 1, room_revision: 2, next_cursor: 2, changes: [inspection, unlock],
+  }));
+  await act(async () => { realtime.send('RoomUpdated', unlock); });
+  expect(client.room()).toMatchObject({ room_revision: 2 });
+  expect(mocks.toast).not.toHaveBeenCalled();
+
+  const changes = Array.from({ length: 101 }, (_, index): RoomUpdate => ({
+    room_id: 1, case_id: 1, room_revision: index + 3, patch: { management_trust: 99 - index % 20 },
+  }));
+  changes[100] = {
+    ...roomUpdate(fixture.transition), room_revision: 103, notice: undefined,
+    patch: { status: 'solved', final_stats: { ...terminal.final_stats!, xp_gained: 10, xp_awards: { 1: 10 } },
+      users: initial.users.map(member => ({ ...member, user: { ...member.user, XP: 10 } })) },
+  };
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(fetchRoomChanges).mockImplementation(async (_room, after) => {
+    if (after === 2) await pending;
+    const page = changes.filter(change => change.room_revision > after).slice(0, 50);
+    return success({ membership_id: 1, room_revision: 103, next_cursor: after + page.length, changes: page });
+  });
+  vi.mocked(fetchRoomSync).mockResolvedValue(success({ membership_id: 1, room_revision: 103 }));
+  await act(async () => { realtime.subscribed(); });
+  act(() => {
+    mocks.apply?.applyRoomUpdate?.(changes[0]);
+    realtime.send('RoomUpdated', inspection);
+    realtime.send('RoomUpdated', changes[100]);
+    realtime.send('.RoomAccessRenewed', { room_id: 1, room_revision: 103 });
+  });
+  expect(client.room()).toMatchObject({ room_revision: 3 });
+  await act(async () => { release(); });
+  expect(client.room()).toMatchObject({ room_revision: 103, status: 'solved', final_stats: { xp_awards: { 1: 10 } },
+    users: [{ user: { XP: 10 } }] });
+  expect(vi.mocked(fetchRoomChanges).mock.calls.map(([, after]) => after)).toEqual([0, 2, 52, 102]);
+  expect(fetchRoomState).toHaveBeenCalledOnce();
+  expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it('rejects a page with invalid state before applying any of its changes', async () => {
+  const realtime = socket();
+  createRoomEcho.mockReturnValue(realtime.echo);
+  const client = mount();
+  await waitFor(() => expect(realtime.echo.private).toHaveBeenCalled());
+
+  vi.mocked(fetchRoomChanges).mockResolvedValueOnce(success({
+    membership_id: 1, room_revision: 2, next_cursor: 2, changes: [
+      { room_id: 1, case_id: 1, room_revision: 1, patch: { management_trust: 30 } },
+      { room_id: 1, case_id: 1, room_revision: 2, patch: { released_points: [{ id: 2, question_id: 999 }] } },
+    ],
+  }));
+  vi.mocked(fetchRoomState).mockImplementationOnce(async () => {
+    expect(client.room()).toMatchObject({ room_revision: 0, management_trust: 100 });
+    return success({ ...initial, room_revision: 2, management_trust: 80, game_case: undefined });
+  });
+  await act(async () => { realtime.send('.RoomAccessRenewed', { room_id: 1, room_revision: 2 }); });
+  expect(client.room()).toMatchObject({ room_revision: 2, management_trust: 80 });
+  expect(fetchRoomState).toHaveBeenCalledTimes(2);
+  expect(fetchRoomState).toHaveBeenLastCalledWith(1, expect.any(AbortSignal), true);
+});
+
+it('retries a transient replay failure and aborts the pending request on access loss', async () => {
+  vi.useFakeTimers();
+  const realtime = socket();
+  createRoomEcho.mockReturnValue(realtime.echo);
+  const client = mount();
+  const elapse = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  await elapse(5);
+  await elapse(5);
+  expect(realtime.echo.private).toHaveBeenCalled();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(fetchRoomChanges).mockResolvedValueOnce(failure('Unavailable', undefined, { status: 503 }))
+    .mockImplementationOnce(async () => {
+      await pending;
+      return success({ membership_id: 1, room_revision: 1, next_cursor: 1, changes: [roomUpdate(fixture.inspectionEvent)] });
+    });
+
+  await act(async () => { realtime.send('.RoomAccessRenewed', { room_id: 1, room_revision: 1 }); });
+  await elapse(14_999);
+  expect(fetchRoomChanges).toHaveBeenCalledOnce();
+  await elapse(1);
+  expect(fetchRoomChanges).toHaveBeenCalledTimes(2);
+  const signal = vi.mocked(fetchRoomChanges).mock.calls[1][2];
+  act(() => realtime.send('RoomParticipantRemoved', { room_id: 1 }));
+  expect(signal.aborted).toBe(true);
+  await act(async () => { release(); });
+  expect(client.room()).toBeUndefined();
+  expect(fetchRoomState).toHaveBeenCalledOnce();
+});
+
+it('backs off after missing renewals, hides expired content and resumes on verification', async () => {
+  vi.useFakeTimers();
+  const realtime = socket();
+  createRoomEcho.mockReturnValue(realtime.echo);
+  const client = mount();
+  const elapse = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  await elapse(5);
+  await elapse(5);
+  await act(async () => { realtime.subscribed(); });
+  vi.mocked(fetchRoomSync).mockResolvedValue(failure('Unavailable'));
+  await elapse(90_001);
+  expect(client.queryByText('Room visible')).not.toBeInTheDocument();
+  expect(fetchRoomSync).toHaveBeenCalledTimes(2);
+  await elapse(15_000);
+  expect(fetchRoomSync).toHaveBeenCalledTimes(2);
+  vi.mocked(fetchRoomSync).mockResolvedValue(success({ membership_id: 1, room_revision: 0 }));
+  await elapse(15_000);
+  expect(client.queryByText('Room visible')).toBeInTheDocument();
+  expect(fetchRoomSync).toHaveBeenCalledTimes(3);
+  expect(fetchRoomState).toHaveBeenCalledTimes(1);
 });

@@ -10,7 +10,7 @@ use App\Models\GameRoom;
 use App\Services\GameRoomService;
 use App\Services\LocationInspectionService;
 use App\Services\RoomContent;
-use App\Support\Concerns\BroadcastsAfterCommit;
+use App\Services\RoomUpdates;
 use App\Support\RoomBroadcastChannels;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,8 +20,6 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 class GameRoomController extends Controller
 {
-    use BroadcastsAfterCommit;
-
     public function __construct(
         private readonly GameRoomService $roomService,
         private readonly LocationInspectionService $locationInspections,
@@ -112,17 +110,13 @@ class GameRoomController extends Controller
         $validated = $request->validate(['invite_code' => 'required|string', 'register_page' => 'sometimes|boolean']);
         $player = $request->user();
         $registerPage = $request->boolean('register_page');
-        $result = $registerPage
-            ? $this->roomService->registerRoomPage($validated['invite_code'], $player)
-            : $this->roomService->joinRoom($validated['invite_code'], $player);
+        $result = $this->roomService->join($validated['invite_code'], $player, $registerPage);
 
         if ($result->isFailure()) {
             return response()->json(['error' => 'Join Failed', 'message' => $result->errorMessage], 404);
         }
 
-        $acknowledgement = $registerPage ? $result->value : ['room' => $result->value];
-
-        $response = response()->json(['message' => 'Successfully joined the room', ...$acknowledgement], 200);
+        $response = response()->json(['message' => 'Successfully joined the room', ...$result->value], 200);
 
         return $registerPage ? $response->header('Cache-Control', 'private, no-store') : $response;
     }
@@ -152,11 +146,12 @@ class GameRoomController extends Controller
             return response()->json(['message' => 'Player membership not found.'], 404);
         }
 
-        if (! $this->roomService->removeParticipant($room, $request->user(), $membershipId)) {
+        $update = $this->roomService->removeParticipant($room, $request->user(), $membershipId);
+        if ($update === null) {
             return response()->json(['message' => 'Unable to remove this player from the session.'], 403);
         }
 
-        return response()->json(['message' => 'Player removed from the session.']);
+        return response()->json(['message' => 'Player removed from the session.', 'update' => $update]);
     }
 
     public function inspect(Request $request, GameRoom $room): JsonResponse
@@ -177,29 +172,67 @@ class GameRoomController extends Controller
     {
         return DB::transaction(function () use ($request, $room, $content) {
             $room = GameRoom::query()->sharedLock()->findOrFail($room->id);
-            $room->load(['host:id,username,name,XP', 'users:id,room_id,user_id,role', 'users.user:id,username,name,XP']);
+            $room->load('host:id,username,name,XP');
             $user = $request->user();
-            $membership = $room->users->firstWhere('user_id', $user->id);
+            $members = RoomUpdates::members($room);
+            $membership = collect($members)->firstWhere('user_id', $user->id);
             abort_unless($membership, 403, 'You are not a participant in this room.');
 
             $projection = $content->project($room);
+            $briefing = RoomContent::stamp($projection['briefing']);
+            $stamps = RoomUpdates::recordStamps($projection['records']);
             $snapshot = [
-                ...$room->only(['id', 'invite_code', 'case_id', 'host_user_id', 'status', 'management_trust', 'final_stats']),
+                ...$room->only(['id', 'invite_code', 'case_id', 'host_user_id', 'status', 'management_trust', 'final_stats', 'room_revision']),
                 'host' => $room->host,
-                'users' => $room->users,
+                'users' => $members,
+                'membership_id' => $membership['id'],
                 ...$projection['state'],
-                'briefing_stamp' => RoomContent::stamp($projection['briefing']),
-                'content_stamps' => (object) array_map(fn ($record) => RoomContent::stamp($record['payload']), $projection['records']),
+                'briefing_stamp' => $briefing,
+                'content_stamps' => (object) $stamps,
             ];
             $token = $user->currentAccessToken();
             if ($token instanceof PersonalAccessToken && $token->exists) {
-                $snapshot['realtime_channel'] = RoomBroadcastChannels::name($room->id, $membership->id, $token->id);
+                $snapshot['realtime_channel'] = RoomBroadcastChannels::name($room->id, $membership['id'], $token->id);
             }
             if (! $request->boolean('state_only')) {
                 $snapshot['game_case'] = $projection['briefing'];
             }
 
             return response()->json(['room' => $snapshot])->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
+    public function sync(Request $request, GameRoom $room): JsonResponse
+    {
+        $membership = DB::table('room_users')->join('game_rooms', 'game_rooms.id', '=', 'room_users.room_id')
+            ->where('room_users.room_id', $room->id)->where('room_users.user_id', $request->user()->id)
+            ->first(['room_users.id as membership_id', 'game_rooms.room_revision']);
+        abort_unless($membership, 403, 'You are not a participant in this room.');
+
+        return response()->json([
+            'membership_id' => (int) $membership->membership_id,
+            'room_revision' => (int) $membership->room_revision,
+        ]);
+    }
+
+    public function changes(Request $request, GameRoom $room, RoomUpdates $updates, RoomContent $content): JsonResponse
+    {
+        $after = validator($request->query(), [
+            'after' => ['bail', 'required', 'integer', 'max:9007199254740991', 'regex:/^(0|[1-9][0-9]*)$/D'],
+        ])->validate()['after'];
+
+        return DB::transaction(function () use ($request, $room, $updates, $content, $after) {
+            $room = GameRoom::query()->sharedLock()->findOrFail($room->id);
+            $user = $request->user();
+            abort_unless(RoomBroadcastChannels::hasActiveToken($user), 401, 'Authentication is required.');
+            $membership = $room->users()->where('user_id', $user->id)->sharedLock()->first(['id', 'joined_revision']);
+            abort_unless($membership, 403, 'You are not a participant in this room.');
+
+            $page = $updates->replay($room, (int) $after, $membership->joined_revision, $content);
+
+            return $page === null
+                ? response()->json(['error' => 'snapshot_required', 'message' => 'A room snapshot is required.'], 409)
+                : response()->json($page + ['membership_id' => $membership->id]);
         }, 3);
     }
 

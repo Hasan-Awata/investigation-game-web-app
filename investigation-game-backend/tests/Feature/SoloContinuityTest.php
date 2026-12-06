@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\RoomLeaveReason;
 use App\Enums\RoomStatus;
-use App\Events\HostMigrated;
 use App\Events\RoomParticipantRemoved;
+use App\Events\RoomUpdated;
 use App\Models\GameCase;
 use App\Models\GameRoom;
 use App\Models\User;
@@ -26,6 +26,7 @@ class SoloContinuityTest extends TestCase
     private function room(User $host): GameRoom
     {
         $case = GameCase::create(['title' => 'Continuity', 'story' => 'Story', 'is_published' => true, 'XP_on_solve' => 10]);
+
         return app(GameRoomService::class)->createRoom($case, $host)->value;
     }
 
@@ -36,7 +37,7 @@ class SoloContinuityTest extends TestCase
         $room = $this->room($host);
         $token = $guest->createToken('guest');
         $this->withToken($token->plainTextToken);
-        Event::fake([HostMigrated::class, RoomParticipantRemoved::class]);
+        Event::fake([RoomUpdated::class, RoomParticipantRemoved::class]);
         $register = fn () => $this->postJson('/api/rooms/join', ['invite_code' => $room->invite_code, 'register_page' => true])
             ->assertOk()->assertJsonStructure(['departure_generation'])->json('departure_generation');
         $leave = fn ($generation) => $this->postJson("/api/rooms/{$room->id}/leave", [
@@ -56,7 +57,7 @@ class SoloContinuityTest extends TestCase
         $this->assertSame($second, $membership->fresh()->departure_generation);
         $this->assertSame('participant', $membership->fresh()->role);
         Event::assertNotDispatched(RoomParticipantRemoved::class);
-        Event::assertNotDispatched(HostMigrated::class);
+        Event::assertDispatchedTimes(RoomUpdated::class, 1);
         $leave($second);
         $this->assertNull($membership->fresh());
 
@@ -86,11 +87,18 @@ class SoloContinuityTest extends TestCase
         $next = $this->player();
         $room = $this->room($host);
         $service = app(GameRoomService::class);
+        Event::fake([RoomUpdated::class, RoomParticipantRemoved::class]);
         $service->joinRoom($room->invite_code, $next);
         $service->leaveRoom($room, $host, RoomLeaveReason::PageHide);
         $this->assertSame($next->id, $room->fresh()->host_user_id);
+        $transfer = Event::dispatched(RoomUpdated::class)->last()[0]->broadcastWith();
+        $this->assertSame(2, $transfer['room_revision']);
+        $this->assertSame($next->id, $transfer['patch']->host_user_id);
+        $this->assertSame([$next->id], array_column($transfer['patch']->users, 'user_id'));
+        Event::assertDispatchedTimes(RoomParticipantRemoved::class, 1);
         $service->leaveRoom($room, $next, RoomLeaveReason::PageHide);
         $this->assertSame(1, $room->users()->count());
+        $this->assertSame(2, $room->fresh()->room_revision);
         $service->leaveRoom($room, $next);
         $this->assertSame(RoomStatus::Failed, $room->fresh()->status);
         $service->leaveRoom($room, $next, RoomLeaveReason::PageHide);
@@ -123,4 +131,3 @@ class SoloContinuityTest extends TestCase
         $this->assertTrue($room->fresh()->updated_at->lt(now()->subDays(14)));
     }
 }
-

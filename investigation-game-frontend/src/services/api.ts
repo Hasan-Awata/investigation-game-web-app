@@ -3,7 +3,7 @@ import type { GameRoom } from '../types';
 import { request, getToken } from './request';
 import { ENV } from '@/config/env';
 import { messageResponse } from './accountContract';
-import { caseDiscovery, playerCase, inspectionResponse, resumableRooms, roomAcknowledgement, roomPageRegistration, roomSnapshot, verdictResponse } from './roomContract';
+import { caseDiscovery, playerCase, inspectionResponse, resumableRooms, roomAcknowledgement, roomChanges, roomPageRegistration, roomRemoval, roomSnapshot, roomSync, verdictResponse } from './roomContract';
 import { invalid, object, type Decoder } from './decode';
 
 export type SubmitSuspectVerdictResponse = ReturnType<typeof verdictResponse>;
@@ -65,6 +65,12 @@ export const fetchRoomState = async (roomId: number, signal?: AbortSignal, state
   return result.isSuccess ? success(result.value.room) : result;
 };
 
+export const fetchRoomSync = (roomId: number, signal: AbortSignal) =>
+  request(`/rooms/${roomId}/sync`, roomSync, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+
+export const fetchRoomChanges = (roomId: number, after: number, signal: AbortSignal) =>
+  request(`/rooms/${roomId}/changes?after=${after}`, roomChanges, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+
 async function submitRoomAttempt<T>(path: string, decode: Decoder<T>, payload: object, signal?: AbortSignal): Promise<Result<T>> {
   const token = getToken();
   const body = JSON.stringify({ ...payload, attempt_id: crypto.randomUUID() });
@@ -106,8 +112,8 @@ export const leaveRoom = (roomId: number, signal?: AbortSignal) =>
     signal,
   });
 
-export const removeRoomParticipant = (roomId: number, membershipId: number, signal?: AbortSignal): Promise<Result<{ message: string }>> =>
-  request(`/rooms/${roomId}/members/${membershipId}`, messageResponse, { method: 'DELETE', signal });
+export const removeRoomParticipant = (roomId: number, membershipId: number, signal?: AbortSignal) =>
+  request(`/rooms/${roomId}/members/${membershipId}`, roomRemoval, { method: 'DELETE', signal });
 
 /**
  * Browser departure preserves lone-host sessions and migrates multiplayer hosts.

@@ -8,14 +8,14 @@ import {
 } from './RoomContext.shared';
 
 export function RoomDataProvider({
-  children, room, accumulatedEvidences, accumulatedCharacters, refreshRoomData, patchRoomData, queryClient, queryKey, signal
+  children, room, accumulatedEvidences, accumulatedCharacters, refreshRoomData, patchRoomData, applyRoomUpdate, closeVisit, queryClient, queryKey, signal
 }: RoomDataState & { children: ReactNode }) {
   // The entry value covers teardown while query observers are being removed.
   const [entry] = useState(room);
   const fallback = queryKey ? entry : room;
   const value = useMemo(() => ({
-    room: fallback, accumulatedEvidences, accumulatedCharacters, refreshRoomData, patchRoomData, queryClient, queryKey, signal
-  }), [fallback, accumulatedEvidences, accumulatedCharacters, refreshRoomData, patchRoomData, queryClient, queryKey, signal]);
+    room: fallback, accumulatedEvidences, accumulatedCharacters, refreshRoomData, patchRoomData, applyRoomUpdate, closeVisit, queryClient, queryKey, signal
+  }), [fallback, accumulatedEvidences, accumulatedCharacters, refreshRoomData, patchRoomData, applyRoomUpdate, closeVisit, queryClient, queryKey, signal]);
 
   return <RoomDataContext.Provider value={value}>{children}</RoomDataContext.Provider>;
 }

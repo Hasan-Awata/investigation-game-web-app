@@ -6,6 +6,7 @@ import { clearRoomSessionData } from '@/utils/storage';
 import { isVerdictReady } from '@/utils/characterVerdict';
 import { useGameMutation } from './useGameMutation';
 import type { RoomStateUpdater } from '@/services/roomState';
+import type { RoomUpdate } from '@/services/roomContract';
 import type { FinalStats, GameRoom } from '@/types';
 
 interface VerdictScope {
@@ -41,6 +42,7 @@ export function useSuspectVerdict(
   getGuiltyIds: () => readonly number[],
   patchRoomData?: (update: RoomStateUpdater) => void,
   signal?: AbortSignal,
+  applyRoomUpdate?: (update: RoomUpdate) => void,
 ) {
   const { t } = useTranslation();
   const [state, setState] = useState(() => createState(room, accountId));
@@ -72,7 +74,9 @@ export function useSuspectVerdict(
     onSuccess: (data, request) => {
       if (signal?.aborted || activeScope.current !== request.scope) return;
       const remaining = data.status === 'success' ? undefined : data.management_trust;
-      patchRoomData?.(previous => ({
+      const hasUpdate = !!data.update && !!applyRoomUpdate;
+      if (data.update && applyRoomUpdate) applyRoomUpdate(data.update);
+      else patchRoomData?.(previous => ({
         ...previous,
         management_trust: remaining === undefined ? previous.management_trust : Math.min(previous.management_trust ?? 100, remaining),
         ...(data.status === 'success' ? { status: 'solved', final_stats: data.stats } : {}),
@@ -84,9 +88,9 @@ export function useSuspectVerdict(
       } else {
         finalizedScope.current = request.scope;
         clearRoomSessionData(request.scope.roomId, request.scope.inviteCode);
-        setGameOverData(data.message, data.stats);
+        if (!hasUpdate) setGameOverData(data.message, data.stats);
       }
-      refresh();
+      if (!hasUpdate) refresh();
     },
     onError: (error, request) => {
       if (activeScope.current === request.scope) {

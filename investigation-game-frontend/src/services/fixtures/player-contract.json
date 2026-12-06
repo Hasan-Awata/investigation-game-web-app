@@ -42,7 +42,8 @@
             "management_trust": 100,
             "created_at": "2026-01-02T12:00:00.000000Z",
             "updated_at": "2026-01-02T12:00:00.000000Z",
-            "final_stats": null
+            "final_stats": null,
+            "room_revision": 0
         }
     },
     "active": {
@@ -54,6 +55,7 @@
             "status": "active",
             "management_trust": 100,
             "final_stats": null,
+            "room_revision": 0,
             "host": {
                 "id": 1,
                 "username": "fixture-host",
@@ -74,6 +76,7 @@
                     }
                 }
             ],
+            "membership_id": 1,
             "unlocked_levels": [
                 {
                     "id": 1,
@@ -149,6 +152,7 @@
             "status": "active",
             "management_trust": 100,
             "final_stats": null,
+            "room_revision": 0,
             "host": {
                 "id": 1,
                 "username": "fixture-host",
@@ -169,6 +173,7 @@
                     }
                 }
             ],
+            "membership_id": 1,
             "unlocked_levels": [
                 {
                     "id": 1,
@@ -280,44 +285,182 @@
             "created_at": "2026-01-02T12:00:00.000000Z",
             "id": 1
         },
-        "duplicate": false
-    },
-    "inspectionEvent": {
-        "inspection": {
+        "duplicate": false,
+        "update": {
             "room_id": 1,
-            "choice_id": 1,
-            "is_dead_end": false,
-            "updated_at": "2026-01-02T12:00:00.000000Z",
-            "created_at": "2026-01-02T12:00:00.000000Z",
-            "id": 1
+            "case_id": 1,
+            "room_revision": 1,
+            "patch": {
+                "released_questions": [
+                    {
+                        "id": 1,
+                        "level_id": 1
+                    },
+                    {
+                        "id": 2,
+                        "level_id": 1
+                    }
+                ],
+                "released_points": [
+                    {
+                        "id": 1,
+                        "question_id": 1
+                    },
+                    {
+                        "id": 2,
+                        "question_id": 2
+                    }
+                ],
+                "available_location_point_ids": [
+                    1,
+                    2
+                ],
+                "inspections": [
+                    {
+                        "id": 1,
+                        "room_id": 1,
+                        "choice_id": 1,
+                        "is_dead_end": false
+                    }
+                ]
+            },
+            "content": {
+                "changed": {
+                    "question:2": "ebd75329415e6395",
+                    "point:2": "cdc1e5753cdc794d"
+                },
+                "removed": []
+            }
         }
     },
-    "pointUnlock": {
-        "released_evidence_ids": [],
-        "unlocked_levels": [],
-        "character_updates": [],
-        "unlocked_location_point_ids": [
-            2
-        ]
+    "inspectionEvent": {
+        "room_id": 1,
+        "case_id": 1,
+        "room_revision": 1,
+        "patch": {
+            "released_questions": [
+                {
+                    "id": 1,
+                    "level_id": 1
+                },
+                {
+                    "id": 2,
+                    "level_id": 1
+                }
+            ],
+            "released_points": [
+                {
+                    "id": 1,
+                    "question_id": 1
+                },
+                {
+                    "id": 2,
+                    "question_id": 2
+                }
+            ],
+            "available_location_point_ids": [
+                1,
+                2
+            ],
+            "inspections": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "choice_id": 1,
+                    "is_dead_end": false
+                }
+            ]
+        },
+        "content": {
+            "changed": {
+                "question:2": "ebd75329415e6395",
+                "point:2": "cdc1e5753cdc794d"
+            },
+            "removed": []
+        }
     },
     "unlock": {
-        "released_evidence_ids": [
-            2
-        ],
-        "unlocked_levels": [],
-        "character_updates": [],
-        "unlocked_location_point_ids": []
+        "room_id": 1,
+        "case_id": 1,
+        "room_revision": 2,
+        "patch": {
+            "released_evidence_ids": [
+                1,
+                2
+            ],
+            "inspections": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "choice_id": 1,
+                    "is_dead_end": false
+                },
+                {
+                    "id": 2,
+                    "room_id": 1,
+                    "choice_id": 2,
+                    "is_dead_end": false
+                }
+            ],
+            "released_points": [
+                {
+                    "id": 1,
+                    "question_id": 1
+                },
+                {
+                    "id": 2,
+                    "question_id": 2
+                },
+                {
+                    "id": 3,
+                    "question_id": 2
+                }
+            ],
+            "available_location_point_ids": [
+                1,
+                2,
+                3
+            ]
+        },
+        "content": {
+            "changed": {
+                "evidence:2": "547f6c268ebdbe2c",
+                "point:3": "acf4c6662d69ee6d"
+            },
+            "removed": []
+        }
     },
     "verdict": {
         "status": "failed",
         "message": "The DA has rejected your indictment. Your investigation has uncovered guilty people you have yet to accuse.",
         "trust_loss": 25,
-        "management_trust": 75
+        "management_trust": 75,
+        "update": {
+            "room_id": 1,
+            "case_id": 1,
+            "room_revision": 3,
+            "patch": {
+                "management_trust": 75
+            },
+            "notice": {
+                "type": "trust",
+                "loss": 25,
+                "reason": "verdict"
+            }
+        }
     },
     "trust": {
-        "management_trust": 75,
-        "trust_loss": 25,
-        "reason": "verdict"
+        "room_id": 1,
+        "case_id": 1,
+        "room_revision": 3,
+        "patch": {
+            "management_trust": 75
+        },
+        "notice": {
+            "type": "trust",
+            "loss": 25,
+            "reason": "verdict"
+        }
     },
     "terminal": {
         "room": {
@@ -339,6 +482,7 @@
                     "1": 0
                 }
             },
+            "room_revision": 6,
             "host": {
                 "id": 1,
                 "username": "fixture-host",
@@ -359,6 +503,7 @@
                     }
                 }
             ],
+            "membership_id": 1,
             "unlocked_levels": [
                 {
                     "id": 1,
@@ -388,6 +533,10 @@
                 {
                     "id": 2,
                     "question_id": 2
+                },
+                {
+                    "id": 3,
+                    "question_id": 2
                 }
             ],
             "released_characters": [
@@ -403,7 +552,8 @@
             ],
             "available_location_point_ids": [
                 1,
-                2
+                2,
+                3
             ],
             "inspections": [
                 {
@@ -432,7 +582,8 @@
                 "character:1": "6dac1ce5371be84d",
                 "dossier:1": "59bdbe4b2e1c98e8",
                 "evidence:1": "a9f296d33aca95c2",
-                "evidence:2": "547f6c268ebdbe2c"
+                "evidence:2": "547f6c268ebdbe2c",
+                "point:3": "acf4c6662d69ee6d"
             },
             "realtime_channel": "room.1.member.1.token.1",
             "game_case": {
@@ -453,22 +604,41 @@
     },
     "transition": {
         "room_id": 1,
-        "status": "failed",
-        "message": null,
-        "stats": {
-            "time_taken": "1 minute",
-            "xp_gained": 0,
-            "max_xp": 10,
-            "suspects_caught": 0,
-            "total_guilty": 1,
-            "innocents_accused": 0,
-            "failure_reason": "failed_trust",
-            "xp_awards": {
-                "1": 0
-            }
+        "case_id": 1,
+        "room_revision": 6,
+        "patch": {
+            "management_trust": 0,
+            "status": "failed",
+            "final_stats": {
+                "time_taken": "1 minute",
+                "xp_gained": 0,
+                "max_xp": 10,
+                "suspects_caught": 0,
+                "total_guilty": 1,
+                "innocents_accused": 0,
+                "failure_reason": "failed_trust",
+                "xp_awards": {
+                    "1": 0
+                }
+            },
+            "users": [
+                {
+                    "id": 1,
+                    "room_id": 1,
+                    "user_id": 1,
+                    "role": "host",
+                    "user": {
+                        "id": 1,
+                        "username": "fixture-host",
+                        "name": "Fixture Host",
+                        "XP": 0
+                    }
+                }
+            ]
         },
-        "room_patch": {
-            "status": "failed"
+        "notice": {
+            "type": "verdict",
+            "message": "The DA has rejected your indictment. Your investigation has uncovered guilty people you have yet to accuse."
         }
     }
 }

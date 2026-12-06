@@ -1,20 +1,26 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\CaseController;
-use App\Http\Controllers\GameRoomController;
-use App\Http\Controllers\SuspectVerdictController;
 use App\Http\Controllers\Admin\AdminCaseController;
 use App\Http\Controllers\Admin\AdminCatalogController;
-use App\Http\Controllers\Admin\AdminZoneController;
-use App\Http\Controllers\Admin\AdminLevelController;
-use App\Http\Controllers\Admin\AdminEvidenceController;
-use App\Http\Controllers\Admin\AdminQuestionController;
 use App\Http\Controllers\Admin\AdminCharacterController;
-use App\Http\Middleware\IsAdmin;
+use App\Http\Controllers\Admin\AdminEvidenceController;
+use App\Http\Controllers\Admin\AdminLevelController;
+use App\Http\Controllers\Admin\AdminPaymentController;
+use App\Http\Controllers\Admin\AdminQuestionController;
+use App\Http\Controllers\Admin\AdminSessionController;
+use App\Http\Controllers\Admin\AdminZoneController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BuyerOrderController;
+use App\Http\Controllers\CaseController;
+use App\Http\Controllers\CaseMediaController;
+use App\Http\Controllers\GameRoomController;
+use App\Http\Controllers\SuspectVerdictController;
 use App\Http\Middleware\EnsureRoomParticipant;
+use App\Http\Middleware\IsAdmin;
+use App\Http\Middleware\RequireAdminGrant;
+use App\Http\Middleware\RequirePaymentOperator;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/login', function () {
     return response()->json(['error' => 'Unauthenticated', 'message' => 'Session expired. Please log in again.'], 401);
@@ -34,7 +40,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Case Discovery
-    Route::prefix('orders')->controller(\App\Http\Controllers\BuyerOrderController::class)
+    Route::prefix('orders')->controller(BuyerOrderController::class)
         ->middleware('cache.headers:private;no_store')->group(function () {
             Route::get('/', 'index');
             Route::get('/{order}', 'show');
@@ -50,7 +56,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/cases', [CaseController::class, 'index']);
     Route::get('/cases/{case}', [CaseController::class, 'show'])->whereNumber('case');
-    Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'player'])
+    Route::get('/case-media/{case}/{asset}', [CaseMediaController::class, 'player'])
         ->whereNumber('case')->middleware('throttle:case-media');
 
     // Room Management
@@ -65,6 +71,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/rooms/{room}/members/{membership}', [GameRoomController::class, 'removeParticipant'])
             ->whereNumber('membership');
         Route::get('/rooms/{room}', [GameRoomController::class, 'show']);
+        Route::get('/rooms/{room}/sync', [GameRoomController::class, 'sync']);
+        Route::get('/rooms/{room}/changes', [GameRoomController::class, 'changes']);
         Route::get('/rooms/{room}/content', [GameRoomController::class, 'content']);
 
         // Core Gameplay Loop
@@ -73,12 +81,12 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Admin Dashboard Routes (Protected by auth:sanctum from outer group + IsAdmin middleware)
-    Route::post('/admin/session', [\App\Http\Controllers\Admin\AdminSessionController::class, 'store'])
+    Route::post('/admin/session', [AdminSessionController::class, 'store'])
         ->middleware([IsAdmin::class, 'throttle:admin-verification']);
 
-    Route::middleware([IsAdmin::class, \App\Http\Middleware\RequireAdminGrant::class])->prefix('admin')->group(function () {
-        Route::prefix('payments')->controller(\App\Http\Controllers\Admin\AdminPaymentController::class)
-            ->middleware(\App\Http\Middleware\RequirePaymentOperator::class)
+    Route::middleware([IsAdmin::class, RequireAdminGrant::class])->prefix('admin')->group(function () {
+        Route::prefix('payments')->controller(AdminPaymentController::class)
+            ->middleware(RequirePaymentOperator::class)
             ->group(function () {
                 Route::get('/', 'index');
                 Route::get('/{order}', 'show')->whereUlid('order');
@@ -91,7 +99,7 @@ Route::middleware('auth:sanctum')->group(function () {
                         ->whereIn('action', ['retry', 'reconcile', 'resend']);
                 });
             });
-        Route::get('/case-media/{case}/{asset}', [\App\Http\Controllers\CaseMediaController::class, 'admin'])
+        Route::get('/case-media/{case}/{asset}', [CaseMediaController::class, 'admin'])
             ->whereNumber('case')->middleware('throttle:case-media');
         // GET (Fetch) Granular Endpoints
         Route::get('/cases', [AdminCaseController::class, 'index']);
