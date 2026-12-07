@@ -1,0 +1,365 @@
+{
+  "id": "medical_report",
+  "version": 1,
+  "name": {
+    "en": "Medical Report",
+    "ar": "تقرير طبي"
+  },
+  "category": {
+    "en": "Medical examination",
+    "ar": "الفحص الطبي"
+  },
+  "types": [
+    "forensic"
+  ],
+  "fields": [
+    {
+      "key": "issuer",
+      "kind": "text",
+      "label": {
+        "en": "Issuing institution",
+        "ar": "الجهة المصدرة"
+      },
+      "max": 90
+    },
+    {
+      "key": "department",
+      "kind": "text",
+      "label": {
+        "en": "Department",
+        "ar": "القسم"
+      },
+      "max": 90
+    },
+    {
+      "key": "file_reference",
+      "kind": "text",
+      "label": {
+        "en": "File reference",
+        "ar": "رقم الملف"
+      },
+      "max": 45
+    },
+    {
+      "key": "form_reference",
+      "kind": "text",
+      "label": {
+        "en": "Form or issue reference",
+        "ar": "رقم النموذج أو الإصدار"
+      },
+      "max": 45
+    },
+    {
+      "key": "patient",
+      "kind": "text",
+      "label": {
+        "en": "Patient or patient reference",
+        "ar": "المريض أو مرجعه"
+      },
+      "max": 90,
+      "required": true
+    },
+    {
+      "key": "exam_date",
+      "kind": "date",
+      "label": {
+        "en": "Examination date",
+        "ar": "تاريخ الفحص"
+      }
+    },
+    {
+      "key": "birth_date",
+      "kind": "date",
+      "label": {
+        "en": "Date of birth",
+        "ar": "تاريخ الميلاد"
+      }
+    },
+    {
+      "key": "ward",
+      "kind": "text",
+      "label": {
+        "en": "Ward or examination site",
+        "ar": "الجناح أو موقع الفحص"
+      },
+      "max": 60
+    },
+    {
+      "key": "record_number",
+      "kind": "text",
+      "label": {
+        "en": "Patient record number",
+        "ar": "رقم سجل المريض"
+      },
+      "max": 55
+    },
+    {
+      "key": "sex",
+      "kind": "text",
+      "label": {
+        "en": "Recorded sex",
+        "ar": "الجنس المسجّل"
+      },
+      "max": 45
+    },
+    {
+      "key": "status",
+      "kind": "text",
+      "label": {
+        "en": "Assessment status",
+        "ar": "حالة التقييم"
+      },
+      "max": 70
+    },
+    {
+      "key": "observations",
+      "kind": "textarea",
+      "label": {
+        "en": "Clinical observations",
+        "ar": "ملاحظات الفحص"
+      },
+      "max": 1600
+    },
+    {
+      "key": "injuries",
+      "kind": "rows",
+      "label": {
+        "en": "Mapped findings",
+        "ar": "الملاحظات على مخطط الجسم"
+      },
+      "fields": [
+        {
+          "key": "region",
+          "kind": "choice",
+          "label": {
+            "en": "Body region",
+            "ar": "موضع الملاحظة"
+          },
+          "options": {
+            "front_head": {
+              "en": "Front · Head",
+              "ar": "أمامي · الرأس"
+            },
+            "front_chest": {
+              "en": "Front · Chest",
+              "ar": "أمامي · الصدر"
+            },
+            "front_abdomen": {
+              "en": "Front · Abdomen",
+              "ar": "أمامي · البطن"
+            },
+            "front_right_arm": {
+              "en": "Front · Right arm",
+              "ar": "أمامي · الذراع اليمنى"
+            },
+            "front_left_arm": {
+              "en": "Front · Left arm",
+              "ar": "أمامي · الذراع اليسرى"
+            },
+            "front_right_leg": {
+              "en": "Front · Right leg",
+              "ar": "أمامي · الساق اليمنى"
+            },
+            "front_left_leg": {
+              "en": "Front · Left leg",
+              "ar": "أمامي · الساق اليسرى"
+            },
+            "back_head": {
+              "en": "Rear · Head",
+              "ar": "خلفي · الرأس"
+            },
+            "back_upper": {
+              "en": "Rear · Upper back",
+              "ar": "خلفي · أعلى الظهر"
+            },
+            "back_lower": {
+              "en": "Rear · Lower back",
+              "ar": "خلفي · أسفل الظهر"
+            },
+            "back_right_arm": {
+              "en": "Rear · Right arm",
+              "ar": "خلفي · الذراع اليمنى"
+            },
+            "back_left_arm": {
+              "en": "Rear · Left arm",
+              "ar": "خلفي · الذراع اليسرى"
+            },
+            "back_right_leg": {
+              "en": "Rear · Right leg",
+              "ar": "خلفي · الساق اليمنى"
+            },
+            "back_left_leg": {
+              "en": "Rear · Left leg",
+              "ar": "خلفي · الساق اليسرى"
+            }
+          },
+          "required": true
+        },
+        {
+          "key": "kind",
+          "kind": "choice",
+          "label": {
+            "en": "Finding type",
+            "ar": "نوع الملاحظة"
+          },
+          "options": {
+            "contusion": {
+              "en": "Contusion",
+              "ar": "كدمة"
+            },
+            "abrasion": {
+              "en": "Abrasion",
+              "ar": "سحجة"
+            },
+            "laceration": {
+              "en": "Laceration",
+              "ar": "تمزّق جلدي"
+            },
+            "other": {
+              "en": "Other finding",
+              "ar": "ملاحظة أخرى"
+            }
+          },
+          "required": true
+        },
+        {
+          "key": "detail",
+          "kind": "textarea",
+          "label": {
+            "en": "Finding details",
+            "ar": "تفاصيل الملاحظة"
+          },
+          "max": 220
+            },
+            {
+              "key": "position_x",
+              "kind": "text",
+              "label": {
+                "en": "Marker X (0–100, left to right)",
+                "ar": "موضع العلامة أفقيًا (٠–١٠٠، من اليسار إلى اليمين)"
+              },
+              "max": 3
+            },
+            {
+              "key": "position_y",
+              "kind": "text",
+              "label": {
+                "en": "Marker Y (0–100, top to bottom)",
+                "ar": "موضع العلامة رأسيًا (٠–١٠٠، من الأعلى إلى الأسفل)"
+              },
+              "max": 3
+        }
+      ]
+    },
+    {
+      "key": "medications",
+      "kind": "rows",
+      "label": {
+        "en": "Medications recovered",
+        "ar": "الأدوية المستردّة"
+      },
+      "fields": [
+        {
+          "key": "item",
+          "kind": "text",
+          "label": {
+            "en": "Item or exhibit reference",
+            "ar": "المادة أو مرجع المضبوطة"
+          },
+          "max": 45
+        },
+        {
+          "key": "description",
+          "kind": "text",
+          "label": {
+            "en": "Description",
+            "ar": "الوصف"
+          },
+          "max": 110,
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "kind": "text",
+          "label": {
+            "en": "Quantity",
+            "ar": "الكمية"
+          },
+          "max": 32
+        }
+      ]
+    },
+    {
+      "key": "treatment",
+      "kind": "textarea",
+      "label": {
+        "en": "Treatment administered",
+        "ar": "العلاج المقدّم"
+      },
+      "max": 1100
+    },
+    {
+      "key": "remarks",
+      "kind": "textarea",
+      "label": {
+        "en": "Additional notes",
+        "ar": "ملاحظات إضافية"
+      },
+      "max": 1100
+    },
+    {
+      "key": "physician",
+      "kind": "text",
+      "label": {
+        "en": "Attending clinician",
+        "ar": "الطبيب المعالج"
+      },
+      "max": 90
+    },
+    {
+      "key": "signed_date",
+      "kind": "date",
+      "label": {
+        "en": "Date signed",
+        "ar": "تاريخ التوقيع"
+      }
+    },
+    {
+      "key": "reviewed_by",
+      "kind": "text",
+      "label": {
+        "en": "Reviewed by",
+        "ar": "راجعه"
+      },
+      "max": 90
+    },
+    {
+      "key": "signature_asset",
+      "kind": "asset",
+      "label": {
+        "en": "Clinician signature",
+        "ar": "توقيع الطبيب"
+      },
+      "group": "signature"
+    },
+    {
+      "key": "review_signature_asset",
+      "kind": "asset",
+      "label": {
+        "en": "Reviewer signature",
+        "ar": "توقيع الطبيب المراجع"
+      },
+      "group": "signature"
+    },
+    {
+      "key": "stamp_asset",
+      "kind": "asset",
+      "label": {
+        "en": "Classification stamp",
+        "ar": "ختم التصنيف"
+      },
+      "group": "stamp",
+      "default": "top_secret"
+    }
+  ]
+}

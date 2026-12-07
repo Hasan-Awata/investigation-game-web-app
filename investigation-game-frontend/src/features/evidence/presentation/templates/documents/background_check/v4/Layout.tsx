@@ -1,17 +1,20 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCaseMediaState } from '@/hooks/useCaseMedia';
 import { assetUrl } from '@/utils/assetUrl';
 import { agencySeal, documentAsset, documentStamp } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
-import type { LayoutProps } from '../../../catalog';
+import type { LayoutProps } from '../../../../catalog';
 import { DocumentPages } from '../../../DocumentPages';
 import { PaginationMeasurement } from '../../../DocumentPaper';
 import { createPagePlan } from '../../../pagePlan';
+import { fitText } from '../../../fitText';
+import { rowValues, textReader } from '../../../templateValues';
 import definition from './definition.json';
 import styles from './Layout.module.css';
 
 const fields = new Map(definition.fields.map(field => [field.key, field]));
 const interiorSeal = agencySeal('interior');
-const arrestColumns = definition.fields.find(field => field.key === 'arrests')?.fields ?? [];
+const arrestColumns = fields.get('arrests')?.fields ?? [];
 const printImpressions = [
   { label: {en: "Right thumb", ar: "الإبهام الأيمن"}, x: -2, y: 1, angle: -12, contrast: 1.18, opacity: 0.84 },
   { label: {en: "Right index", ar: "السبابة اليمنى"}, x: 3, y: -2, angle: 9, contrast: 0.90, opacity: 0.69 },
@@ -35,24 +38,6 @@ const useBackgroundPlan = createPagePlan<BackgroundPlan>((a, b) =>
   a.hideBlanks === b.hideBlanks && a.firstNote === b.firstNote && a.pages.length === b.pages.length &&
   a.pages.every((page, index) => page.end === b.pages[index].end && page.note === b.pages[index].note));
 
-function fitNote(characters: string[], start: number, fits: (text: string) => boolean): number {
-  let limit = Math.min(start + 128, characters.length);
-  let end = start;
-  while (fits(characters.slice(start, limit).join(''))) {
-    end = limit;
-    if (end === characters.length) return end;
-    limit = Math.min(start + 2 * (end - start), characters.length);
-  }
-  while (limit - end > 1) {
-    const middle = Math.floor((limit + end) / 2);
-    if (fits(characters.slice(start, middle).join(''))) end = middle;
-    else limit = middle;
-  }
-  // Preserve whole words when the last line ends mid-word.
-  const breakAt = characters.slice(start, end).findLastIndex(character => /\s/u.test(character));
-  return breakAt > 0 && end - (start + breakAt) < 40 && !/\s/u.test(characters[end]) ? start + breakAt + 1 : end;
-}
-
 function ExhibitImage({ path, label, missing, style, resolved = false }: { path: string; label: string; missing: string; style?: React.CSSProperties; resolved?: boolean }) {
   const [failed, setFailed] = useState('');
   const { url, pending } = useCaseMediaState(resolved || path.startsWith('blob:') ? path : assetUrl(path),
@@ -74,7 +59,7 @@ export default function Layout(layout: LayoutProps) {
   const { plan, publish, measuring } = useBackgroundPlan(values, folder ? `${locale}:folder` : locale);
   const tr = (en: string, ar: string) => locale === 'ar' ? ar : en;
   const label = (key: string) => fields.get(key)?.label[locale] ?? key;
-  const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
+  const value = textReader(values);
   const field = (key: string, content?: ReactNode) => (
     <div className={styles.field} key={key}>
       <dt>{label(key)}</dt>
@@ -86,7 +71,7 @@ export default function Layout(layout: LayoutProps) {
   const image = (key: string, missing: string) => (
     <ExhibitImage key={value(key)} path={value(key)} label={label(key)} missing={missing} />
   );
-  const rows = Array.isArray(values.arrests) ? values.arrests : [];
+  const rows = rowValues(values, 'arrests');
   const notes = value('notes').trim() ? value('notes') : '';
   const recordId = value('record_id');
   const recordCharacters = Array.from(recordId);
@@ -258,7 +243,7 @@ export default function Layout(layout: LayoutProps) {
       let noteStart = 0;
       if (findingsProbe) {
         const spaceBeforeFindings = available - used + heightOf(findings);
-        noteStart = fitNote(characters, 0, text => {
+        noteStart = fitText(characters, 0, text => {
           findingsProbe.textContent = text;
           return heightOf(findings) <= spaceBeforeFindings;
         });
@@ -269,7 +254,7 @@ export default function Layout(layout: LayoutProps) {
       pages.push({ start, end: lastBlock });
       while (noteStart < characters.length) {
         // Measure the wrapped text and its heading together in the remaining page space.
-        const fitted = fitNote(characters, noteStart, text => {
+        const fitted = fitText(characters, noteStart, text => {
           probe.textContent = text;
           return notesSection.offsetHeight <= available - used;
         });
@@ -374,4 +359,3 @@ export default function Layout(layout: LayoutProps) {
     </DocumentPages>
   </>;
 }
-import { useCaseMediaState } from '@/hooks/useCaseMedia';

@@ -17,7 +17,7 @@ class CaseBundleRoundTripTest extends TestCase
 
     private const FIXTURES = __DIR__.'/../../Fixtures/case-bundles';
 
-    public function test_each_document_template_can_be_created_edited_exported_and_reimported(): void
+    public function test_each_paper_template_can_be_created_edited_exported_and_reimported(): void
     {
         $this->actingAsAdmin();
         $case = GameCase::create(['title' => 'All document templates', 'story' => 'Story', 'XP_on_solve' => 10]);
@@ -27,17 +27,22 @@ class CaseBundleRoundTripTest extends TestCase
             'financial_records' => [2, ['transactions' => [['date' => '2026-11-18']]]],
             'phone_records' => [2, ['calls' => [['date_time' => '2026-11-18 20:10']]]],
             'statement' => [1, ['transcript' => [['speaker' => 'Witness', 'text' => 'Plain text']]]],
+            'medical_report' => [1, ['patient' => 'Patient A']],
         ];
 
         foreach ($examples as $id => [$version, $values]) {
             $payload = [
-                'case_id' => $case->id, 'evidence_type' => 'document', 'title' => $id,
+                'case_id' => $case->id, 'evidence_type' => $id === 'medical_report' ? 'forensic' : 'document', 'title' => $id,
                 'is_initial' => true, 'is_vital_for_conviction' => false,
                 'metadata' => ['template' => compact('id', 'version', 'values')],
             ];
             $record = $this->postJson('/api/admin/evidences', $payload)->assertCreated()->json('evidence');
             $payload['metadata'] = $record['metadata'];
-            $reference = $id === 'background_check' ? 'reference' : 'case_number';
+            $reference = match ($id) {
+                'background_check' => 'reference',
+                'medical_report' => 'file_reference',
+                default => 'case_number',
+            };
             $payload['metadata']['template']['values'][$reference] = 'Release 17';
             if ($id === 'background_check') {
                 $this->assertSame('signature_03', $record['metadata']['template']['values']['signature_asset']);
@@ -54,6 +59,7 @@ class CaseBundleRoundTripTest extends TestCase
         try {
             $case->update(['title' => 'Source case']);
             $copy = GameCase::findOrFail($this->importBundle($archive)->assertCreated()->json('case_id'));
+            $this->assertSame('forensic', $copy->evidences()->where('title', 'medical_report')->firstOrFail()->evidence_type->value);
             $this->assertSame(
                 $case->evidences()->orderBy('id')->pluck('metadata')->all(),
                 $copy->evidences()->orderBy('id')->pluck('metadata')->all(),

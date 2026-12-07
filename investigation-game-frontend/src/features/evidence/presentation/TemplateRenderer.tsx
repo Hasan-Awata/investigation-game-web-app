@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import type { Template } from '../model';
 import { templateDefinition, type LayoutProps } from './catalog';
-import { DocumentPaper } from './DocumentPaper';
-import styles from './TemplateRenderer.module.css';
+import { DocumentPaper } from './templates/DocumentPaper';
+import styles from './templates/TemplateRenderer.module.css';
 
-export { PAPER_WIDTH, PAPER_HEIGHT } from './DocumentPaper';
+export { PAPER_WIDTH, PAPER_HEIGHT } from './templates/DocumentPaper';
 
 export default function TemplateRenderer({ template, renderPages, ...layout }: {
   template?: Template;

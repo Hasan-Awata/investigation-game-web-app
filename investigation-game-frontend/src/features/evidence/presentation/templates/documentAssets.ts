@@ -1,5 +1,5 @@
 import { assetUrl } from '@/utils/assetUrl';
-import type { AssetGroup, Label, Locale } from '../model';
+import type { AssetGroup, Label, Locale } from '../../model';
 import manifest from './document-assets.generated.json';
 
 type Asset = { path: string | Record<Locale, string>; label: Label; frame?: boolean };

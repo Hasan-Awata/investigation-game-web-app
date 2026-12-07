@@ -1,7 +1,8 @@
-import type { LayoutProps } from '../../../catalog';
+import type { LayoutProps } from '../../../../catalog';
 import { TablePages } from '../../../TablePages';
 import { agencySeal, documentAsset, documentStamp } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
+import { rowValues, textReader } from '../../../templateValues';
 import definition from './definition.json';
 import styles from './Layout.module.css';
 
@@ -17,9 +18,9 @@ const copy = {
 
 export default function Layout(layout: LayoutProps) {
   const { values, locale } = layout;
-  const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
+  const value = textReader(values);
   const label = (key: string) => labels.get(key)?.[locale];
-  const calls = Array.isArray(values.calls) ? values.calls : [];
+  const calls = rowValues(values, 'calls');
 
   const signature = documentAsset('signature', value('signature_asset'));
   const stamp = documentStamp('verified_evidence', locale);

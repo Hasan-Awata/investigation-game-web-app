@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, type ReactNode } from 'react';
-import type { LayoutProps } from './catalog';
+import type { LayoutProps } from '../catalog';
 
 export function DocumentPages({ layout, totalPages, className, keepMounted, paginationPending, children }: {
   layout: LayoutProps;

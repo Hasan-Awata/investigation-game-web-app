@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { Locale } from '../model';
+import type { Locale } from '../../model';
 import styles from './TemplateRenderer.module.css';
 
 export const PAPER_WIDTH = 800;

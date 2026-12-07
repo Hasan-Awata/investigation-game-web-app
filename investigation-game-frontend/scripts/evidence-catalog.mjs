@@ -6,7 +6,8 @@ const frontend = fileURLToPath(new URL('../', import.meta.url));
 export const definitionsRoot = join(frontend, 'src/features/evidence/presentation/templates');
 export const documentAssetsRoot = resolve(frontend, '../investigation-game-backend/public/assets/documents');
 const output = resolve(frontend, '../investigation-game-backend/config/evidence-template-catalog.json');
-const assetsOutput = join(definitionsRoot, '../document-assets.generated.json');
+const assetsOutput = join(definitionsRoot, 'document-assets.generated.json');
+const evidenceTypes = { documents: 'document', forensics: 'forensic' };
 const assetGroups = ['signature', 'fingerprint', 'stamp'];
 const keyPattern = /^[a-z][a-z0-9_]*$/;
 export const isDocumentAssetFile = name => /\.(?:svg|png)$/i.test(name) || name === 'labels.json';
@@ -93,18 +94,21 @@ function validPrefill(definition) {
 
 export function syncEvidenceCatalog({ check = false } = {}) {
   const assets = discoverDocumentAssets();
-  const paths = readdirSync(definitionsRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
-    const root = join(definitionsRoot, entry.name);
-    return readdirSync(root, { withFileTypes: true }).filter(version => version.isDirectory() && version.name.startsWith('v'))
-      .map(version => ({ id: entry.name, version: version.name, path: join(root, version.name, 'definition.json') }));
+  const paths = Object.entries(evidenceTypes).flatMap(([folder, type]) => {
+    const category = join(definitionsRoot, folder);
+    return readdirSync(category, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
+      const root = join(category, entry.name);
+      return readdirSync(root, { withFileTypes: true }).filter(version => version.isDirectory() && version.name.startsWith('v'))
+        .map(version => ({ id: entry.name, version: version.name, type, path: join(root, version.name, 'definition.json') }));
+    });
   });
   const unique = new Set();
-  const catalog = paths.map(({ id, version, path }) => {
+  const catalog = paths.map(({ id, version, type, path }) => {
     const definition = JSON.parse(readFileSync(path, 'utf8'));
     if (definition.id !== id || !keyPattern.test(id) || !Number.isSafeInteger(definition.version) || definition.version < 1 ||
       version !== `v${definition.version}` || !translated(definition.name) || !translated(definition.category) ||
       !Array.isArray(definition.types) || definition.types.length !== 1 ||
-      !definition.types.every(type => ['document', 'forensic'].includes(type)) ||
+      definition.types[0] !== type ||
       !validFields(definition.fields) || !validPrefill(definition) || !existsSync(join(dirname(path), 'Layout.tsx'))) {
       throw new Error(`Invalid evidence template: ${path}`);
     }

@@ -3,20 +3,21 @@ import { useRoomImageState } from '@/hooks/useCaseMedia';
 import { useMediaVisibility } from '@/hooks/useMediaVisibility';
 import { PendingIndicator } from '@/components/ChunkPending';
 import { assetUrl } from '@/utils/assetUrl';
-import type { LayoutProps } from '../../../catalog';
+import type { LayoutProps } from '../../../../catalog';
 import { DocumentPages } from '../../../DocumentPages';
 import { PaginationMeasurement } from '../../../DocumentPaper';
-import { createPagePlan } from '../../../pagePlan';
+import { createRowPagePlan } from '../../../pagePlan';
 import { paginateRows } from '../../../paginateRows';
 import { documentAsset, investigationsOfficeSeal } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
 import rendererStyles from '../../../TemplateRenderer.module.css';
+import { rowValues, textReader } from '../../../templateValues';
 import definition from './definition.json';
 import styles from './Layout.module.css';
 
 const labels = new Map(definition.fields.map(field => [field.key, field.label]));
 const exhibitFields = definition.fields.find(field => field.key === 'exhibits')?.fields;
-const useExhibitPlan = createPagePlan<number[]>((a, b) => a.join() === b.join());
+const useExhibitPlan = createRowPagePlan();
 type Exhibit = { number: number; description: string; photo: string; details: string[] };
 const signoffs = [
   { name: 'registered_by', signature: 'registration_signature', date: 'registration_date' },
@@ -58,7 +59,7 @@ function ExhibitPhoto({ path, label, text, evidenceId, eager }: {
 export default function Layout(layout: LayoutProps) {
   const { values, locale, evidenceId, preview } = layout;
   const measurement = useRef<HTMLDivElement>(null);
-  const rows = Array.isArray(values.exhibits) ? values.exhibits : [];
+  const rows = rowValues(values, 'exhibits');
   const exhibits: Exhibit[] = rows.map((row, index) => ({
     number: index + 1,
     description: row.description?.trim() || row.reference?.trim() || '',
@@ -151,7 +152,8 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
     return () => observer.disconnect();
   }, [values, locale, exhibits.length, hidden, measurement]);
 
-  const value = (key: string) => typeof values[key] === 'string' ? values[key].trim() : '';
+  const textValue = textReader(values);
+  const value = (key: string) => textValue(key).trim();
   const label = (key: string) => labels.get(key)?.[locale] ?? '';
   const title = definition.name[locale];
   const formNumber = value('form_number');

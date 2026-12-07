@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import type { LayoutProps } from '../../../catalog';
+import type { LayoutProps } from '../../../../catalog';
 import { TablePages } from '../../../TablePages';
 import { documentAsset } from '../../../documentAssets';
+import { rowValues, textReader } from '../../../templateValues';
 import definition from './definition.json';
 import styles from './Layout.module.css';
 
@@ -9,9 +10,9 @@ export default function Layout(layout: LayoutProps) {
   const { values, locale } = layout;
   const { t } = useTranslation();
   const copy = (key: string) => t(`pages.gameRoom.evidence.viewers.statement.${key}`);
-  const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
+  const value = textReader(values);
   const label = (key: string) => definition.fields.find(field => field.key === key)?.label[locale];
-  const transcript = Array.isArray(values.transcript) ? values.transcript : [];
+  const transcript = rowValues(values, 'transcript');
   const signature = documentAsset('signature', value('signature_asset'));
 
   return <TablePages layout={layout} template={definition} rowCount={transcript.length}>

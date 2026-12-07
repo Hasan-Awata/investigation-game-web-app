@@ -1,5 +1,5 @@
 import { getFontEmbedCSS, toSvg } from 'html-to-image';
-import { PAPER_HEIGHT, PAPER_WIDTH } from '@/features/evidence/presentation/DocumentPaper';
+import { PAPER_HEIGHT, PAPER_WIDTH } from '@/features/evidence/presentation/templates/DocumentPaper';
 import { assetUrl } from '@/utils/assetUrl';
 
 const THUMBNAIL_WIDTH = 400;

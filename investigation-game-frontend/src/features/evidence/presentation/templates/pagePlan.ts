@@ -1,5 +1,5 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import type { Values } from '../model';
+import type { Values } from '../../model';
 
 type Snapshot<Plan> = { owner?: symbol; plan?: Plan };
 
@@ -48,4 +48,8 @@ export function createPagePlan<Plan>(equal: (a: Plan, b: Plan) => boolean) {
     const publish = useCallback((plan: Plan) => entry.publish(owner, plan, equal), [entry, owner]);
     return { plan, publish, measuring: enabled && currentOwner === owner };
   };
+}
+
+export function createRowPagePlan() {
+  return createPagePlan<number[]>((a, b) => a.join() === b.join());
 }

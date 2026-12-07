@@ -1,8 +1,9 @@
-import type { Definition } from '../../../../model';
-import type { LayoutProps } from '../../../catalog';
+import type { Definition } from '../../../../../model';
+import type { LayoutProps } from '../../../../catalog';
 import { TablePages } from '../../../TablePages';
 import { agencySeal, documentAsset, documentStamp } from '../../../documentAssets';
 import stampText from '../../../stampText.module.css';
+import { rowValues, textReader } from '../../../templateValues';
 import definition from './definition.json';
 import styles from './Layout.module.css';
 
@@ -27,12 +28,11 @@ function amountWithoutCurrency(amount: string) {
 
 export default function Layout(layout: LayoutProps) {
   const { values, locale } = layout;
-  const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
-  const transactions = Array.isArray(values.transactions) ? values.transactions : [];
+  const value = textReader(values);
+  const transactions = rowValues(values, 'transactions');
 
-  const filingStamp = documentStamp('officially_certified', locale);
+  const certifiedStamp = documentStamp('officially_certified', locale);
   const classificationStamp = documentStamp('top_secret', locale);
-  const authorityStamp = documentStamp('officially_certified', locale);
   const fileId = value('file_id');
   const pageReference = value('page_reference');
   const barcode = fileId && /^[0-9A-Z .$/+%-]+$/i.test(fileId) ? `*${fileId.toUpperCase()}*` : '';
@@ -108,12 +108,12 @@ export default function Layout(layout: LayoutProps) {
           </dl>
           <div className={styles.attestation}>
             <dl>{detail('declassification')}</dl>
-            {filingStamp && <div className={styles.roundStamp}>
-              <img src={filingStamp.url} alt={filingStamp.frame ? '' : filingStamp.label[locale]} draggable={false} />
+            {certifiedStamp && <div className={styles.roundStamp}>
+              <img src={certifiedStamp.url} alt={certifiedStamp.frame ? '' : certifiedStamp.label[locale]} draggable={false} />
               <bdi className={stampText.ink}>طُوبقت القيود مع كشف الأمانات الأصلي</bdi>
             </div>}
-            {authorityStamp && <div className={styles.authorityStamp}>
-              <img src={authorityStamp.url} alt={authorityStamp.label[locale]} width={359} height={441} draggable={false} />
+            {certifiedStamp && <div className={styles.authorityStamp}>
+              <img src={certifiedStamp.url} alt={certifiedStamp.label[locale]} width={359} height={441} draggable={false} />
               <bdi className={stampText.ink}>{copy[locale].authority}</bdi>
             </div>}
           </div>

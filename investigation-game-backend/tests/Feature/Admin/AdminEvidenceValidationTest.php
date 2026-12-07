@@ -39,6 +39,43 @@ class AdminEvidenceValidationTest extends TestCase
         ]);
     }
 
+    public function test_medical_report_is_saved_only_as_forensic_evidence(): void
+    {
+        $payload = [
+            'case_id' => $this->case->id,
+            'title' => 'Examination report',
+            'evidence_type' => 'forensic',
+            'is_initial' => true,
+            'is_vital_for_conviction' => false,
+            'metadata' => ['template' => [
+                'id' => 'medical_report',
+                'version' => 1,
+                'values' => [
+                    'patient' => 'Patient A',
+                    'injuries' => [[
+                        'region' => 'back_right_leg', 'kind' => 'abrasion',
+                        'position_x' => '78', 'position_y' => '64',
+                    ]],
+                ],
+            ]],
+        ];
+
+        $this->postJson('/api/admin/evidences', $payload)->assertCreated()
+            ->assertJsonPath('evidence.metadata.template.values.injuries.0.kind', 'abrasion')
+            ->assertJsonPath('evidence.metadata.template.values.injuries.0.position_x', '78')
+            ->assertJsonPath('evidence.metadata.template.values.injuries.0.position_y', '64')
+            ->assertJsonPath('evidence.metadata.template.values.stamp_asset', 'top_secret');
+
+        $invalid = $payload;
+        $invalid['metadata']['template']['values']['injuries'][0]['region'] = 'unlisted';
+        $this->postJson('/api/admin/evidences', $invalid)->assertUnprocessable()
+            ->assertJsonValidationErrors('metadata.template.values.injuries.0.region');
+
+        $payload['evidence_type'] = 'document';
+        $this->postJson('/api/admin/evidences', $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('metadata.template.id');
+    }
+
     public function test_update_preserves_metadata_when_omitted(): void
     {
         $this->putJson("/api/admin/evidences/{$this->evidence->id}", $this->updatePayload())

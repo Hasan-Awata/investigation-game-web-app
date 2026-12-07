@@ -3,12 +3,108 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Template } from '../model';
 import TemplateRenderer from './TemplateRenderer';
 import { latestTemplates, readTemplate, templateDefinition } from './catalog';
-import { documentAssetOptions, documentStamp } from './documentAssets';
-import backgroundStyles from './templates/background_check/v4/Layout.module.css';
+import { documentAssetOptions, documentStamp } from './templates/documentAssets';
+import backgroundStyles from './templates/documents/background_check/v4/Layout.module.css';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'ar' } }) }));
 
 describe('paper evidence templates', () => {
+  it('renders the autopsy-specific sections on a forensic report', async () => {
+    expect(latestTemplates('forensic').map(entry => entry.id)).toContain('autopsy_report');
+    expect(latestTemplates('document').map(entry => entry.id)).not.toContain('autopsy_report');
+
+    render(<TemplateRenderer template={{ id: 'autopsy_report', version: 1, values: {
+      patient: 'مرجع ٢١',
+      intestinal_contents: [
+        { item: 'A-01', description: 'محتويات سائلة', quantity: '٢٠ مل' },
+        { item: 'A-02', description: 'بقايا طعام', quantity: '١٠ غ' },
+      ],
+      cause_of_death: 'قيد الاستكمال',
+      estimated_time_of_death: 'بين ٢٢:٠٠ و٢٣:٠٠',
+    } }} />);
+
+    const heading = await screen.findByRole('heading', { name: 'تقرير تشريح جثة' });
+    const report = within(heading.closest('article')!);
+    expect(report.getAllByRole('heading', { name: 'محتويات الأمعاء' })[0]).toBeVisible();
+    expect(report.getByText('بقايا طعام')).toBeVisible();
+    expect(report.getByRole('heading', { name: 'سبب الوفاة' }).parentElement).toHaveTextContent('قيد الاستكمال');
+    expect(report.getByRole('heading', { name: 'وقت الوفاة المقدر' }).parentElement).toHaveTextContent('بين ٢٢:٠٠ و٢٣:٠٠');
+    expect(report.queryByText('العلاج المقدّم')).toBeNull();
+  });
+
+  it('renders the forensic medical report with localized body findings and a final sign-off', async () => {
+    expect(latestTemplates('forensic').map(entry => entry.id)).toContain('medical_report');
+    expect(latestTemplates('document').some(entry => entry.id === 'medical_report')).toBe(false);
+
+    render(<TemplateRenderer template={{ id: 'medical_report', version: 1, values: {
+      patient: 'مريم صالح', physician: 'د. يارا', stamp_asset: 'top_secret', signature_asset: 'signature_03',
+      issuer: 'مكتب الفحوص الطبية', reviewed_by: 'د. رامي', review_signature_asset: 'signature_12',
+      remarks: 'Keep with the body chart.',
+      injuries: [{ region: 'back_right_leg', kind: 'abrasion', detail: 'Superficial mark' }],
+      medications: [{ item: 'MED-02', description: 'Unopened bottle', quantity: '1' }],
+    } }} />);
+
+    const heading = await screen.findByRole('heading', { name: 'تقرير طبي' });
+    const article = heading.closest('article')!;
+    expect(heading.closest('[lang="ar"]')).toHaveAttribute('dir', 'rtl');
+    expect(within(article).getByText('خلفي · الساق اليمنى — سحجة')).toBeVisible();
+    expect(within(article).getByText('Unopened bottle')).toBeVisible();
+    expect(within(article).getByText('د. يارا').closest('footer')).toBeInTheDocument();
+    expect(heading.nextElementSibling).toHaveTextContent('مكتب الفحوص الطبية');
+    expect(within(article).queryByRole('img', { name: 'سرّي للغاية · ملف قضية' })).toBeNull();
+    expect(within(article).getByRole('img', { name: 'توقيع الطبيب' }).parentElement).toHaveTextContent('د. يارا');
+    expect(within(article).getByRole('img', { name: 'توقيع الطبيب المراجع' }).parentElement).toHaveTextContent('د. رامي');
+    expect(within(article).getByText('Keep with the body chart.').closest('aside')).toContainElement(article.querySelector('figure'));
+    expect(article.querySelector('figure svg circle')).toBeInTheDocument();
+  });
+
+  it('carries intact medical prose across pages with the masthead first and sign-off last', async () => {
+    const observations = 'ملاحظة من المعاينة الطبية. '.repeat(48);
+    const remarks = 'ملاحظة بجانب مخطط الجسم. '.repeat(34);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      if (!this.matches('[data-medical-probe] article')) return 1131;
+      const length = (lane: string) => [...this.querySelectorAll(`[data-medical-lane="${lane}"] [data-medical-text]`)]
+        .filter(node => !node.closest('[hidden]'))
+        .reduce((sum, node) => sum + (node.textContent?.length ?? 0), 0);
+      const shell = this.querySelector('header')?.closest('[hidden]') ? 160 : 430;
+      const footer = this.querySelector('footer')?.hidden ? 0 : 80;
+      return Math.max(1131, shell + footer + Math.max(length('main'), length('notes')));
+    });
+
+    const { container } = render(<TemplateRenderer template={{ id: 'medical_report', version: 1, values: {
+      patient: 'مريم صالح', observations, remarks,
+    } }} />);
+    await screen.findByRole('heading', { name: 'تقرير طبي' });
+    await waitFor(() => expect(container.querySelectorAll('article').length).toBeGreaterThan(1));
+    const pages = [...container.querySelectorAll('article')];
+    expect(container.querySelectorAll('header')).toHaveLength(1);
+    expect(container.querySelectorAll('figure')).toHaveLength(1);
+    expect(container.querySelectorAll('footer:not([hidden])')).toHaveLength(1);
+    expect(pages.at(-1)?.querySelector('footer')).toBeVisible();
+    for (const [lane, expected] of [['main', observations], ['notes', remarks]]) {
+      const fragments = pages.flatMap(page => [...page.querySelectorAll(`[data-medical-lane="${lane}"] [data-medical-text]`)]
+        .map(node => node.textContent));
+      expect(fragments.join('')).toBe(expected);
+    }
+  });
+
+  it('uses custom bounded chart coordinates per medical finding and preserves default points', async () => {
+    const region = 'back_right_leg';
+    const kind = 'abrasion';
+    render(<TemplateRenderer template={{ id: 'medical_report', version: 1, values: {
+      patient: 'مريم صالح',
+      injuries: [
+        { region, kind },
+        { region, kind, position_x: '٠', position_y: '١٠٠' },
+        { region, kind, position_x: '999', position_y: '0' },
+      ],
+    } }} />);
+    const title = await screen.findByRole('heading', { name: 'تقرير طبي' });
+    const points = [...title.closest('article')!.querySelectorAll('figure circle')];
+    expect(points.map(point => [point.getAttribute('cx'), point.getAttribute('cy')]))
+      .toEqual([['225', '203'], ['11', '255'], ['265', '11']]);
+  });
+
   it.each(['load', 'error'] as const)('waits for the Background Check folder portrait to settle on %s', async event => {
     const portrait = 'blob:background-check-portrait';
     const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
@@ -73,7 +169,7 @@ describe('paper evidence templates', () => {
 
   it('discovers Background Check as a document and renders saved mixed-script values in Arabic', async () => {
     expect(latestTemplates('document').map(entry => entry.id)).toContain('background_check');
-    expect(latestTemplates('forensic')).toEqual([]);
+    expect(latestTemplates('forensic').some(entry => entry.id === 'background_check')).toBe(false);
     expect(latestTemplates('audio')).toEqual([]);
     expect(templateDefinition('background_check', 1)).toBeUndefined();
     expect(templateDefinition('background_check', 2)).toBeUndefined();

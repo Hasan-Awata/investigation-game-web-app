@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import TemplateRenderer, { PAPER_WIDTH } from '@/features/evidence/presentation/TemplateRenderer';
 import { latestTemplates, templateDefinition } from '@/features/evidence/presentation/catalog';
-import { documentAssetOptions } from '@/features/evidence/presentation/documentAssets';
+import { documentAssetOptions } from '@/features/evidence/presentation/templates/documentAssets';
 import type { Field, ScalarField, Template } from '@/features/evidence/model';
 import { useConfirm } from '@/pages/Admin/components/AdminUI/ConfirmContext';
 import MediaUploader from '@/pages/Admin/components/MediaUploader';

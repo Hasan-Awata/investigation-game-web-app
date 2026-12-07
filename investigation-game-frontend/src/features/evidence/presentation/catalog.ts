@@ -14,8 +14,9 @@ export type LayoutProps = {
   preview?: boolean;
 };
 
-const definitions = import.meta.glob<Definition>('./templates/*/v*/definition.json', { eager: true, import: 'default' });
-const layouts = import.meta.glob<{ default: ComponentType<LayoutProps> }>('./templates/*/v*/Layout.tsx');
+// Document and forensic templates share the versioned schema and locked-layout registry.
+const definitions = import.meta.glob<Definition>('./templates/{documents,forensics}/*/v*/definition.json', { eager: true, import: 'default' });
+const layouts = import.meta.glob<{ default: ComponentType<LayoutProps> }>('./templates/{documents,forensics}/*/v*/Layout.tsx');
 const emptyValues: Values = {};
 const catalog = Object.entries(definitions).map(([path, definition]) => ({
   ...definition,

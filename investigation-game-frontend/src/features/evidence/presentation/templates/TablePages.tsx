@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import type { Definition } from '../model';
-import type { LayoutProps } from './catalog';
+import type { Definition } from '../../model';
+import type { LayoutProps } from '../catalog';
 import { DocumentPages } from './DocumentPages';
 import { PaginationMeasurement } from './DocumentPaper';
-import { createPagePlan } from './pagePlan';
+import { createRowPagePlan } from './pagePlan';
 import { paginateRowRanges } from './paginateRows';
 import styles from './TemplateRenderer.module.css';
 
-const useTablePlan = createPagePlan<number[]>((a, b) => a.join() === b.join());
+const useTablePlan = createRowPagePlan();
 
 export function TablePages({ layout, template, rowCount, children }: {
   layout: LayoutProps;
