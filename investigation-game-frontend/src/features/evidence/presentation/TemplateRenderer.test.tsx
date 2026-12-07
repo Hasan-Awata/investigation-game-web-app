@@ -1,13 +1,76 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Template } from '../model';
 import TemplateRenderer from './TemplateRenderer';
 import { latestTemplates, readTemplate, templateDefinition } from './catalog';
 import { documentAssetOptions, documentStamp } from './documentAssets';
+import backgroundStyles from './templates/background_check/v4/Layout.module.css';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'ar' } }) }));
 
 describe('paper evidence templates', () => {
+  it.each(['load', 'error'] as const)('waits for the Background Check folder portrait to settle on %s', async event => {
+    const portrait = 'blob:background-check-portrait';
+    const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
+      return this.getAttribute('src') !== portrait || this.dataset.settled === 'true';
+    });
+    const naturalWidth = vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(200);
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(1131);
+    try {
+      const { container } = render(<TemplateRenderer preview renderPages={pages => pages[0]}
+        template={{ id: 'background_check', version: 4, values: { portrait } }} />);
+      await screen.findByRole('heading', { name: 'سيرة ذاتية' });
+      expect(container.querySelector('[data-document-pagination-pending]')).toBeInTheDocument();
+      const measuredPortrait = document.querySelector<HTMLImageElement>(`[inert] img[src="${portrait}"]`)!;
+      expect(measuredPortrait).toBeInTheDocument();
+      measuredPortrait.dataset.settled = 'true';
+      fireEvent[event](measuredPortrait);
+      if (event === 'error') {
+        expect(document.querySelector('[inert] [data-document-unavailable]')).toBeInTheDocument();
+      }
+      await waitFor(() => expect(container.querySelector('[data-document-pagination-pending]')).toBeNull());
+    } finally {
+      clientHeight.mockRestore();
+      naturalWidth.mockRestore();
+      complete.mockRestore();
+    }
+  });
+
+  it('keeps fingerprints on page one and carries only the note text that does not fit', async () => {
+    const note = 'One two three four five six seven eight nine ten.';
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    const computedStyle = window.getComputedStyle.bind(window);
+    const style = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const result = computedStyle(element, pseudo);
+      if (element.closest('[inert]')) {
+        const findings = element.querySelector(`.${backgroundStyles.findings}`);
+        result.height = findings
+          ? `${Math.max(30, findings.querySelector('p')!.textContent.length * 2)}px`
+          : '10px';
+      }
+      return result;
+    });
+
+    try {
+      const { container } = render(<TemplateRenderer template={{ id: 'background_check', version: 4, values: {
+        fingerprint_asset: 'default', notes: note,
+      } }} />);
+      await within(container).findByText('الإبهام الأيمن');
+      const [first, second] = container.querySelectorAll('article');
+      const initial = first.querySelector(`.${backgroundStyles.note}`)!.textContent;
+      const continuation = second.querySelector(`.${backgroundStyles.note}`)!.textContent;
+      expect(container.querySelectorAll('article')).toHaveLength(2);
+      expect(first.querySelectorAll(`.${backgroundStyles.printGrid} figure`)).toHaveLength(10);
+      expect(initial).toBe('One two three ');
+      expect(initial + continuation).toBe(note);
+    } finally {
+      style.mockRestore();
+      offsetHeight.mockRestore();
+      clientHeight.mockRestore();
+    }
+  });
+
   it('discovers Background Check as a document and renders saved mixed-script values in Arabic', async () => {
     expect(latestTemplates('document').map(entry => entry.id)).toContain('background_check');
     expect(latestTemplates('forensic')).toEqual([]);
@@ -49,7 +112,10 @@ describe('paper evidence templates', () => {
     expect(heading.closest('[lang]')).toHaveAttribute('dir', 'rtl');
     expect(sheet.getByText('أبو نائل')).toBeInTheDocument();
     expect(sheet.getByText('051H42')).toBeInTheDocument();
-    expect(sheet.getByRole('columnheader', { name: 'رمز الجريمة' })).toBeInTheDocument();
+    expect(sheet.getByRole('columnheader', { name: 'رمز الجنحة' })).toBeInTheDocument();
+    expect(sheet.getByRole('columnheader', { name: 'العقوبة' })).toBeInTheDocument();
+    expect(sheet.getByText('مصدر الملف')).toBeInTheDocument();
+    expect(sheet.getByText('زمرة الدم')).toBeInTheDocument();
     expect(sheet.getByRole('cell', { name: 'Central Court' })).toBeInTheDocument();
     expect(sheet.getByRole('cell', { name: '6 months' })).toBeInTheDocument();
     expect(sheet.getByText('الإبهام الأيمن').closest('figure')?.querySelector('img')).toHaveAttribute('src', expect.stringContaining('/fingerprints/default.svg'));
@@ -66,8 +132,9 @@ describe('paper evidence templates', () => {
     expect(marks).toHaveLength(10);
     expect(new Set(marks.map(image => image.getAttribute('src'))).size).toBe(1);
     expect(new Set(marks.map(image => (image as HTMLImageElement).style.transform)).size).toBe(10);
-    expect(within(sheet).getByRole('img', { name: 'معتمد رسميًا' })).toHaveAttribute('src',
-      expect.stringContaining('/stamps/officially-certified-ar.png'));
+    expect(within(sheet).getByRole('img', { name: 'وثيقة رسمية · قيد التحقيق' })).toHaveAttribute('src',
+      expect.stringContaining('/stamps/under-investigation-ar.png'));
+    expect(within(sheet).getByText('معتمد')).toBeInTheDocument();
     expect(within(sheet).getByRole('img', { name: 'توقيع الضابط المراجع' })).toHaveAttribute('src', expect.stringContaining('/assets/documents/signatures/signature_07.svg'));
   });
 

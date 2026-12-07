@@ -30,25 +30,10 @@ const traits = [
 
 type Block = { content: ReactNode; group?: 'arrests'; blank?: boolean };
 type Page = { start: number; end: number; note?: string };
-type BackgroundPlan = { pages: Page[]; hideBlanks: boolean };
+type BackgroundPlan = { pages: Page[]; hideBlanks: boolean; firstNote: string };
 const useBackgroundPlan = createPagePlan<BackgroundPlan>((a, b) =>
-  a.hideBlanks === b.hideBlanks && a.pages.length === b.pages.length &&
+  a.hideBlanks === b.hideBlanks && a.firstNote === b.firstNote && a.pages.length === b.pages.length &&
   a.pages.every((page, index) => page.end === b.pages[index].end && page.note === b.pages[index].note));
-
-function splitFindingsNote(text: string): [string, string] {
-  if (!text.trim()) return ['', ''];
-  let end = 0;
-  let lines = 1;
-  let length = 0;
-  for (const token of text.match(/[^\s]+|[^\S\n]+|\n/gu) ?? []) {
-    const characters = Array.from(token);
-    if (length && (length + characters.length > 310 || (token === '\n' && lines >= 8))) break;
-    end += characters.length > 310 ? characters.slice(0, 310).join('').length : token.length;
-    length += characters.length;
-    if (token === '\n') lines++;
-  }
-  return [text.slice(0, end), text.slice(end)];
-}
 
 function fitNote(characters: string[], start: number, fits: (text: string) => boolean): number {
   let limit = Math.min(start + 128, characters.length);
@@ -75,7 +60,8 @@ function ExhibitImage({ path, label, missing, style, resolved = false }: { path:
   if (!url || failed === url) return <span className={styles.imageFallback}
     data-document-media-pending={pending || undefined}
     data-document-unavailable={path && !pending ? '' : undefined}>{missing}</span>;
-  return <img src={url} alt={label} style={style} onError={() => setFailed(url)} draggable={false} />;
+  return <img src={url} alt={label} style={style} data-document-image-fallback=""
+    onError={() => setFailed(url)} draggable={false} />;
 }
 
 export default function Layout(layout: LayoutProps) {
@@ -83,7 +69,9 @@ export default function Layout(layout: LayoutProps) {
   const measureBody = useRef<HTMLDivElement>(null);
   const measureBlocks = useRef<HTMLDivElement>(null);
   const noteProbe = useRef<HTMLParagraphElement>(null);
-  const { plan, publish, measuring } = useBackgroundPlan(values, locale);
+  const findingsNoteProbe = useRef<HTMLParagraphElement>(null);
+  const folder = Boolean(layout.preview && layout.renderPages);
+  const { plan, publish, measuring } = useBackgroundPlan(values, folder ? `${locale}:folder` : locale);
   const tr = (en: string, ar: string) => locale === 'ar' ? ar : en;
   const label = (key: string) => fields.get(key)?.label[locale] ?? key;
   const value = (key: string) => typeof values[key] === 'string' ? values[key] : '';
@@ -99,13 +87,13 @@ export default function Layout(layout: LayoutProps) {
     <ExhibitImage key={value(key)} path={value(key)} label={label(key)} missing={missing} />
   );
   const rows = Array.isArray(values.arrests) ? values.arrests : [];
-  const [firstNote, remainingNotes] = splitFindingsNote(value('notes'));
+  const notes = value('notes').trim() ? value('notes') : '';
   const recordId = value('record_id');
   const recordCharacters = Array.from(recordId);
   const useRecordBoxes = /^[A-Za-z0-9٠-٩۰-۹-]{0,12}$/u.test(recordId);
   const fingerprint = documentAsset('fingerprint', value('fingerprint_asset'));
   const signature = documentAsset('signature', value('signature_asset'));
-  const stamp = documentStamp('reviewed', locale);
+  const stamp = documentStamp('under_investigation', locale);
   const renderNotes = (note?: string) => note
     ? <p className={styles.note} dir="auto">{note}</p>
     : <p className={styles.empty}>{tr('No notes recorded.', 'لا توجد ملاحظات مسجلة.')}</p>;
@@ -117,7 +105,7 @@ export default function Layout(layout: LayoutProps) {
       </>;
   const notesHeading = <h2 className={styles.sectionTitle}>{label('notes')}</h2>;
 
-  const blocks: Block[] = [
+  const blocks = (measuringFindings: boolean): Block[] => [
     { content:
       <header className={styles.header}>
         <div className={styles.masthead}>
@@ -150,7 +138,7 @@ export default function Layout(layout: LayoutProps) {
         </div>
         <figure className={styles.portrait}>
           <div>{image('portrait', tr('Photograph unavailable', 'الصورة غير متوفرة'))}</div>
-          <figcaption>{label('portrait')}</figcaption>
+          <figcaption className={styles.portraitCaptionSpace} aria-hidden="true"><br /></figcaption>
         </figure>
       </section>,
     },
@@ -186,11 +174,10 @@ export default function Layout(layout: LayoutProps) {
             {signature && <ExhibitImage path={signature.url} label={label('signature_asset')} missing={tr('Signature unavailable', 'التوقيع غير متوفر')} resolved />}
           </div>
           <span>{label('signature_asset')}</span>
-          {stamp && (stamp.frame
-            ? <strong className={`${styles.stamp} ${styles.sharedStamp}`} style={{ backgroundImage: `url("${stamp.url}")` }}>
-                <span className={stampText.ink}>{stamp.label[locale]}</span>
-              </strong>
-            : <img className={styles.stampArtwork} src={stamp.url} alt={stamp.label[locale]} />)}
+          {stamp && <div className={styles.stamp}>
+            <img src={stamp.url} alt={stamp.label[locale]} draggable={false} />
+            <strong className={stampText.ink}>{tr('Verified', 'معتمد')}</strong>
+          </div>}
         </div>
       </section>,
     },
@@ -215,7 +202,11 @@ export default function Layout(layout: LayoutProps) {
         </section>
         <section className={styles.findingsNotes}>
           <h2 className={styles.sectionTitle}>{label('notes')}</h2>
-          {renderNotes(firstNote)}
+          {notes
+            ? <p ref={measuringFindings ? findingsNoteProbe : undefined} className={styles.note} dir="auto">
+                {measuringFindings ? undefined : plan?.firstNote ?? notes}
+              </p>
+            : renderNotes()}
         </section>
       </div>,
     },
@@ -225,6 +216,7 @@ export default function Layout(layout: LayoutProps) {
     const body = measureBody.current;
     const root = measureBlocks.current;
     const probe = noteProbe.current;
+    const findingsProbe = findingsNoteProbe.current;
     const notesSection = probe?.closest('section');
     if (!body || !root || !probe || !notesSection) return;
     const measure = () => {
@@ -234,6 +226,8 @@ export default function Layout(layout: LayoutProps) {
       const available = body.clientHeight;
       if (!available) return;
       const blockElements = elements.slice(1);
+      const lastBlock = blockElements.length;
+      const findings = blockElements[lastBlock - 1];
       const pages: Page[] = [];
       let hideBlanks = false;
       let start = 0;
@@ -260,10 +254,19 @@ export default function Layout(layout: LayoutProps) {
         } else used += required;
         inArrests = arrest;
       });
-      const lastBlock = blockElements.length;
-      pages.push({ start, end: lastBlock });
-      const characters = Array.from(remainingNotes);
+      const characters = Array.from(notes);
       let noteStart = 0;
+      if (findingsProbe) {
+        const spaceBeforeFindings = available - used + heightOf(findings);
+        noteStart = fitNote(characters, 0, text => {
+          findingsProbe.textContent = text;
+          return heightOf(findings) <= spaceBeforeFindings;
+        });
+        used = available - spaceBeforeFindings + heightOf(findings);
+        findingsProbe.textContent = '';
+      }
+      const firstNote = characters.slice(0, noteStart).join('');
+      pages.push({ start, end: lastBlock });
       while (noteStart < characters.length) {
         // Measure the wrapped text and its heading together in the remaining page space.
         const fitted = fitNote(characters, noteStart, text => {
@@ -279,26 +282,49 @@ export default function Layout(layout: LayoutProps) {
         }
       }
       probe.textContent = '';
-      publish({ pages, hideBlanks });
+      publish({ pages, hideBlanks, firstNote });
     };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(body);
-    for (const element of root.children) observer.observe(element);
-    document.fonts?.addEventListener('loadingdone', measure);
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    const startMeasuring = () => {
+      measure();
+      observer?.observe(body);
+      for (const element of root.children) observer?.observe(element);
+      document.fonts?.addEventListener('loadingdone', measure);
+    };
+    const stopWatchingMedia = () => {
+      mediaObserver?.disconnect();
+      root.removeEventListener('load', checkMedia, true);
+      root.removeEventListener('error', checkMedia, true);
+    };
+    const checkMedia = () => {
+      if (root.querySelector('[data-document-media-pending]') ||
+        Array.from(root.querySelectorAll('img')).some(image => !image.complete ||
+          (image.hasAttribute('data-document-image-fallback') && !image.naturalWidth))) return;
+      stopWatchingMedia();
+      startMeasuring();
+    };
+    const mediaObserver = folder ? new MutationObserver(checkMedia) : undefined;
+    if (mediaObserver) {
+      mediaObserver.observe(root, { subtree: true, childList: true, attributes: true,
+        attributeFilter: ['src', 'data-document-media-pending'] });
+      root.addEventListener('load', checkMedia, true);
+      root.addEventListener('error', checkMedia, true);
+      checkMedia();
+    } else startMeasuring();
     return () => {
-      observer.disconnect();
+      stopWatchingMedia();
+      observer?.disconnect();
       document.fonts?.removeEventListener('loadingdone', measure);
     };
-  }, [measuring, publish, remainingNotes]);
+  }, [folder, measuring, publish, notes]);
 
-  const pages = plan?.pages ?? [{ start: 0, end: blocks.length, note: remainingNotes }];
+  const visibleBlocks = blocks(false);
+  const pages: Page[] = plan?.pages ?? [{ start: 0, end: visibleBlocks.length }];
   const stacked = pageSelection && pageSelection.index === undefined;
 
   const renderPage = (start: number, end: number | undefined) => {
     const groups: { group?: Block['group']; items: ReactNode[]; index: number }[] = [];
-    blocks.slice(start, end).forEach(({ group, content, blank }, offset) => {
+    visibleBlocks.slice(start, end).forEach(({ group, content, blank }, offset) => {
       if (blank && plan?.hideBlanks) return;
       const previous = groups.at(-1);
       const item = <div className={styles.item} role={group === 'arrests' ? 'presentation' : undefined} key={offset}>{content}</div>;
@@ -319,7 +345,7 @@ export default function Layout(layout: LayoutProps) {
           <div className={styles.frame} ref={measureBody}>
             <div ref={measureBlocks}>
               <div className={styles.arrests}>{arrestHeading}</div>
-              {blocks.map(({ group, content, blank }, index) => (
+              {blocks(true).map(({ group, content, blank }, index) => (
                 <div key={index} className={styles.item} data-group={group} data-blank={blank ? '' : undefined}>{content}</div>
               ))}
             </div>
@@ -336,15 +362,12 @@ export default function Layout(layout: LayoutProps) {
         const { start, end, note } = pages[index];
         return <article className={styles.page}>
           {index === 0 && <img className={styles.watermark} src={interiorSeal} alt="" draggable={false} />}
-          {index > 0 && <div className={styles.continuation}>{definition.name[locale]} / <bdi>{value('reference') || value('subject')}</bdi></div>}
           <div className={styles.frame}>
             {renderPage(start, end)}
             {note && <section className={styles.notes}>{notesHeading}<div className={styles.item}>{renderNotes(note)}</div></section>}
           </div>
           <footer className={styles.footer}>
             <span>{new Intl.NumberFormat(locale).format(index + 1)}</span>
-            <span>{tr('Cat. No.', 'رقم الفهرس')} <bdi>BC-024</bdi></span>
-            <span>{tr('Form', 'نموذج')} <bdi>RB 96-01</bdi></span>
           </footer>
         </article>;
       }}

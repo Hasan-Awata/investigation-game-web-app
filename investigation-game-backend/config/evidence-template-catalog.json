@@ -41,8 +41,8 @@
         "kind": "text",
         "max": 48,
         "label": {
-          "en": "State ID",
-          "ar": "رقم الهوية الحكومية"
+          "en": "File source",
+          "ar": "مصدر الملف"
         }
       },
       {
@@ -123,8 +123,8 @@
         "kind": "text",
         "max": 24,
         "label": {
-          "en": "Weight",
-          "ar": "الوزن"
+          "en": "Blood type",
+          "ar": "زمرة الدم"
         }
       },
       {
@@ -217,8 +217,8 @@
             "kind": "text",
             "max": 48,
             "label": {
-              "en": "Offense code",
-              "ar": "رمز الجريمة"
+              "en": "Misdemeanor code",
+              "ar": "رمز الجنحة"
             }
           },
           {
@@ -245,8 +245,8 @@
             "kind": "text",
             "max": 80,
             "label": {
-              "en": "Term",
-              "ar": "مدة العقوبة"
+              "en": "Sentence",
+              "ar": "العقوبة"
             }
           },
           {

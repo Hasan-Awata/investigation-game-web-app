@@ -26,24 +26,26 @@ export default function Layout(layout: LayoutProps) {
 
   return <TablePages layout={layout} template={definition} rowCount={calls.length}>{(start, end, finalPage) => (
     <article className={styles.sheet}>
-      <header className={styles.letterhead}>
-        <div>
-          <p className={styles.agency}>{copy[locale].agency}</p>
-          <h1>{locale === 'ar' ? callLog.label.ar : definition.name.en}</h1>
-          <p className={styles.subtitle}>{copy[locale].handling}</p>
-        </div>
-        <img className={styles.emblem} src={communicationsSeal} alt="" draggable={false} />
-        <dl className={styles.caseBox}>
-          <dt>{label('case_number')}</dt>
-          <dd><bdi>{value('case_number') || '—'}</bdi></dd>
-        </dl>
-      </header>
+      {start === 0 && <>
+        <header className={styles.letterhead} data-document-first-page="">
+          <div>
+            <p className={styles.agency}>{copy[locale].agency}</p>
+            <h1>{locale === 'ar' ? callLog.label.ar : definition.name.en}</h1>
+            <p className={styles.subtitle}>{copy[locale].handling}</p>
+          </div>
+          <img className={styles.emblem} src={communicationsSeal} alt="" draggable={false} />
+          <dl className={styles.caseBox}>
+            <dt>{label('case_number')}</dt>
+            <dd><bdi>{value('case_number') || '—'}</bdi></dd>
+          </dl>
+        </header>
 
-      <dl className={styles.details}>
-        {details.map(key => <div key={key}>
-          <dt>{label(key)}</dt><dd><bdi>{value(key) || '—'}</bdi></dd>
-        </div>)}
-      </dl>
+        <dl className={styles.details} data-document-first-page="">
+          {details.map(key => <div key={key}>
+            <dt>{label(key)}</dt><dd><bdi>{value(key) || '—'}</bdi></dd>
+          </div>)}
+        </dl>
+      </>}
 
       <table className={styles.calls} aria-label={callLog.label[locale]}>
         <thead><tr>{columns.map(column => (

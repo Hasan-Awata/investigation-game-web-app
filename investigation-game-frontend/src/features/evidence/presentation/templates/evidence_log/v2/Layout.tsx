@@ -76,6 +76,7 @@ export default function Layout(layout: LayoutProps) {
     const footer = sheet.querySelector('footer');
     if (!frame || !header || !table || !footer) return;
     const rows = Array.from(table.tBodies[0].rows);
+    const firstPageOnly = sheet.querySelectorAll<HTMLElement>('[data-document-first-page]');
     const measure = () => {
       const frameBox = frame.getBoundingClientRect();
       if (!frameBox.height) return;
@@ -84,7 +85,10 @@ export default function Layout(layout: LayoutProps) {
       const inset = header.getBoundingClientRect().top - frameBox.top;
       const available = frameBox.bottom - inset - rows[0].getBoundingClientRect().top - 1;
       const signoffHeight = footer.getBoundingClientRect().bottom - tableBox.bottom;
-      publish(paginateRows(rowHeights, available, signoffHeight));
+      firstPageOnly.forEach(element => { element.hidden = true; });
+      const continuationAvailable = frameBox.bottom - inset - rows[0].getBoundingClientRect().top - 1;
+      firstPageOnly.forEach(element => { element.hidden = false; });
+      publish(paginateRows(rowHeights, available, signoffHeight, continuationAvailable));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -174,24 +178,26 @@ Pick<LayoutProps, 'values' | 'locale' | 'evidenceId'> & {
     <article ref={pageRef} hidden={hidden} className={styles.sheet} aria-label={pageNumber ? `${title}, ${pageNumber}` : title}>
       <div className={styles.frame} ref={frameRef}>
         <div className={styles.content} ref={contentRef} style={scale < 1 ? { transform: `scale(${scale})` } : undefined}>
-          <header className={styles.header}>
-            <div className={styles.caseDetails}>
-              <dl>{detail('case_number')}</dl>
-              <div className={styles.classification}>
-                <bdi className={stampText.ink}>مضبوطة موثّقة</bdi>
+          {index === 0 && <>
+            <header className={styles.header} data-document-first-page="">
+              <div className={styles.caseDetails}>
+                <dl>{detail('case_number')}</dl>
+                <div className={styles.classification}>
+                  <bdi className={stampText.ink}>مضبوطة موثّقة</bdi>
+                </div>
               </div>
-            </div>
-            {measurement ? <div className={styles.seal} /> :
-              <img className={styles.seal} src={seal.url} alt={seal.label} width={320} height={245} draggable={false} />}
-            <dl className={styles.formDetails}>
-              <div>
-                <dt>{title}</dt>
-                {formNumber && <dd><bdi>{formNumber}</bdi></dd>}
-              </div>
-              {detail('issue_date', true)}
-            </dl>
-          </header>
-          {value('handling') && <p className={styles.handling} dir="auto">{value('handling')}</p>}
+              {measurement ? <div className={styles.seal} /> :
+                <img className={styles.seal} src={seal.url} alt={seal.label} width={320} height={245} draggable={false} />}
+              <dl className={styles.formDetails}>
+                <div>
+                  <dt>{title}</dt>
+                  {formNumber && <dd><bdi>{formNumber}</bdi></dd>}
+                </div>
+                {detail('issue_date', true)}
+              </dl>
+            </header>
+            {value('handling') && <p className={styles.handling} dir="auto" data-document-first-page="">{value('handling')}</p>}
+          </>}
 
           <table className={styles.exhibits} aria-label={title}>
             <colgroup><col className={styles.description} /><col /><col /><col /><col /></colgroup>

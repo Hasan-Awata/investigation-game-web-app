@@ -7,6 +7,10 @@
   margin-block-start: 0;
 }
 
+.measurement [data-document-first-page][hidden] {
+  display: none;
+}
+
 .sheet {
   --log-ink: #192b40;
   --log-red: #883435;

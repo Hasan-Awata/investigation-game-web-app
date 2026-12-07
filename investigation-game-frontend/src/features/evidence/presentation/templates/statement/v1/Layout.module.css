@@ -1,9 +1,11 @@
 .testimony-modal-viewer {
   /* --- STANDALONE RULES --- */
-  --testimony-font-main:  var(--font-serif), serif;
+  --testimony-font-main: var(--document-arabic-font, var(--font-serif), serif);
   --testimony-font-mono:  var(--font-mono), monospace;
 
   background: #f4f1ea;
+  display: flex;
+  flex-direction: column;
   padding: 2.5rem 3rem;
   border-radius: 2px;
   box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.05), 2px 4px 20px rgba(0, 0, 0, 0.2);
@@ -38,6 +40,9 @@
 }
 
 .testimony-paper {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   position: relative;
   z-index: 2;
 }
@@ -197,6 +202,7 @@
 
 /* Footer / Signature */
 .testimony-footer {
+  margin-block-start: auto;
   border-top: 2px solid #1a1a1a;
   padding-top: 2rem;
   display: flex;

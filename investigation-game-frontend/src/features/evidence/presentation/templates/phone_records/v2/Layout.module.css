@@ -12,11 +12,13 @@
   padding: 48px 54px;
   background-color: var(--paper);
   color: var(--ink);
-  font: 16px/1.5 var(--font-primary), sans-serif;
+  font: 16px/1.5 var(--document-arabic-font, var(--font-primary), sans-serif);
   overflow-wrap: anywhere;
 }
 
 .sheet :where(h1, p, dl, dd) { margin: 0; }
+.sheet:has(> .footer:not([hidden])) { grid-template-rows: auto 1fr; }
+.sheet:has(> .letterhead:not([hidden])):has(> .footer:not([hidden])) { grid-template-rows: auto auto auto 1fr; }
 
 .letterhead {
   display: grid;
@@ -64,7 +66,7 @@
 .calls tr:nth-child(even) td { background: #00000004; }
 .calls .empty { padding-block: 2rem; color: var(--muted); }
 
-.footer { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; margin-block-start: 12px; }
+.footer { display: flex; justify-content: space-between; align-items: center; align-self: end; gap: 1.5rem; margin-block-start: 12px; }
 .approval { display: flex; align-items: center; gap: .75rem; font-size: .9rem; }
 .approval dt { font-weight: 700; }
 .approval dd { inline-size: 224px; }

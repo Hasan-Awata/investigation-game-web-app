@@ -57,17 +57,19 @@ export default function Layout(layout: LayoutProps) {
   return <TablePages layout={layout} template={definition} rowCount={transactions.length}>{(start, end, finalPage) => (
     <article className={styles.sheet}>
       <div className={styles.content}>
-        <header className={styles.header}>
-          <img className={styles.seal} src={financeSeal}
-            alt={locale === 'ar' ? 'وزارة المالية' : 'Ministry of Finance'} draggable={false} />
-          <h1 className={styles.title}>{copy[locale].title}</h1>
-          <div className={styles.archiveStamp}
-            style={classificationStamp && { borderImageSource: `url("${classificationStamp.url}")` }}>
-            <bdi className={stampText.ink}>نسخة مصدّقة</bdi>
-          </div>
-        </header>
+        {start === 0 && <>
+          <header className={styles.header} data-document-first-page="">
+            <img className={styles.seal} src={financeSeal}
+              alt={locale === 'ar' ? 'وزارة المالية' : 'Ministry of Finance'} draggable={false} />
+            <h1 className={styles.title}>{copy[locale].title}</h1>
+            <div className={styles.archiveStamp}
+              style={classificationStamp && { borderImageSource: `url("${classificationStamp.url}")` }}>
+              <bdi className={stampText.ink}>نسخة مصدّقة</bdi>
+            </div>
+          </header>
 
-        <dl className={styles.caseDetails}>{caseFields.map(detail)}</dl>
+          <dl className={styles.caseDetails} data-document-first-page="">{caseFields.map(detail)}</dl>
+        </>}
 
         <table className={styles.transactions} aria-label={labels.get('transactions')?.[locale]}>
           <colgroup>
