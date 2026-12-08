@@ -92,7 +92,7 @@ In disposable staging rooms, record request counts and response body bytes for `
 
 ### Run the local app
 
-From `investigation-game-backend`, run `composer run dev` to start the API, database queue listener, Reverb, and the sibling frontend together. Stop separately started copies first to avoid port conflicts. To add a worker to an already running app, use `php artisan queue:work --sleep=1 --tries=3 --timeout=60` in a separate terminal.
+From `investigation-game-backend`, run `composer run dev` to start the API, database queue listener, Reverb, the sibling frontend, and the Laravel scheduler together. Stop separately started copies, including any standalone `php artisan schedule:work`, before launching. The scheduler runs room WebSocket renewals and payment notification recovery each minute.
 
 ### Restarting an unfinished investigation (TASK-01)
 
