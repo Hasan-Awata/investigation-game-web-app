@@ -287,7 +287,8 @@ class CaseManifestValidator
             }
             if (is_array($metadata)) {
                 foreach (MetadataImageReferences::paths($metadata) as $path => $url) {
-                    $check("evidences.{$i}.metadata.{$path}", $url);
+                    $isAudio = $path === 'url' && ($evidence['evidence_type'] ?? null) === EvidenceType::Audio->value;
+                    $check("evidences.{$i}.metadata.{$path}", $url, $isAudio);
                 }
             }
         }

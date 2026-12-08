@@ -116,8 +116,8 @@ class CaseBundleFactory
                     'statement' => 'I worked the night shift.', 'is_guilty' => true],
             ],
             'evidences' => [
-                ['ref_id' => 'logs', 'title' => 'Logs', 'evidence_type' => 'image', 'is_initial' => true],
-                ['ref_id' => 'slip', 'title' => 'Slip', 'evidence_type' => 'image', 'is_initial' => true],
+                ['ref_id' => 'logs', 'title' => 'Logs', 'evidence_type' => 'image', 'is_initial' => true, 'img' => 'media/clue.png'],
+                ['ref_id' => 'slip', 'title' => 'Slip', 'evidence_type' => 'image', 'is_initial' => true, 'img' => 'media/clue.png'],
             ],
         ]);
         $manifest['zones'][0]['levels'][0]['is_initial'] = true;
@@ -138,6 +138,7 @@ class CaseBundleFactory
         ]];
         $portrait = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
 
-        return self::build($manifest, ['media/portrait.png' => $portrait]);
+        // Keep the clue bytes distinct so deduplication never gives it the portrait's URL.
+        return self::build($manifest, ['media/portrait.png' => $portrait, 'media/clue.png' => $portrait.'clue']);
     }
 }

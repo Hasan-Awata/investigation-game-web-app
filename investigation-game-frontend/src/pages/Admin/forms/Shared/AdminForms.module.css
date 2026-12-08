@@ -34,6 +34,12 @@
   font-family: var(--font-terminal);
 }
 
+.case-publish-errors {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
 .formatting-guide {
   background: rgba(0, 0, 0, 0.4);
   padding: var(--space-4);

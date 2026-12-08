@@ -2,6 +2,7 @@
 
 namespace App\Services\Case;
 
+use App\Enums\EvidenceType;
 use App\Models\Character;
 use App\Models\Choice;
 use App\Models\Evidence;
@@ -39,6 +40,7 @@ class CaseImportService
         private readonly CaseManifestValidator $validator,
         private readonly CaseBundleMediaResolver $mediaResolver,
         private readonly MediaService $mediaService,
+        private readonly EvidenceMediaReadiness $evidenceMedia,
     ) {}
 
     /**
@@ -319,13 +321,15 @@ class CaseImportService
         ];
 
         // PASS 1: evidences (the base entities other passes point at).
-        foreach ($manifest['evidences'] ?? [] as $evidenceData) {
+        $evidenceErrors = [];
+        foreach ($manifest['evidences'] ?? [] as $index => $evidenceData) {
             $metadata = $evidenceData['metadata'] ?? null;
             if (is_string($metadata)) {
                 $metadata = json_decode($metadata, true);
             }
             foreach (MetadataImageReferences::paths($metadata) as $path => $url) {
-                Arr::set($metadata, $path, $this->resolve($extractDir, $url, $case->id));
+                $isAudio = $path === 'url' && $evidenceData['evidence_type'] === EvidenceType::Audio->value;
+                Arr::set($metadata, $path, $this->resolve($extractDir, $url, $case->id, $isAudio));
             }
 
             $evidence = Evidence::create([
@@ -340,7 +344,20 @@ class CaseImportService
                 'audio_url' => $this->resolve($extractDir, $evidenceData['audio'] ?? null, $case->id, isAudio: true),
             ]);
 
+            if ($case->is_published) {
+                foreach ($this->evidenceMedia->errors($evidence) as $field => $message) {
+                    $manifestField = match ($field) {
+                        'img_url' => 'img',
+                        'audio_url' => 'audio',
+                        default => $field,
+                    };
+                    $evidenceErrors["evidences.{$index}.{$manifestField}"] = $message;
+                }
+            }
             $this->mapRef($maps, 'evidence', $evidenceData['ref_id'] ?? null, $evidence->id);
+        }
+        if ($evidenceErrors !== []) {
+            throw ValidationException::withMessages($evidenceErrors);
         }
 
         // PASS 2: zones, levels and characters.

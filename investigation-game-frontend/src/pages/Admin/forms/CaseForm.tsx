@@ -1,5 +1,5 @@
 import { notificationIcons } from '@/components/notificationIcons';
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAdminCases } from '@/pages/Admin/hooks/useAdminData';
 import { useAdminForm } from '@/pages/Admin/hooks/useAdminForm';
@@ -28,6 +28,7 @@ export default function CaseForm() {
   const [image, setImage] = useState<File | null>(null);
   const [map, setMap] = useState<File | null>(null);
   const [errors, setErrors] = useState<ValidationErrors>({});
+  const publishErrorId = useId();
   const imagePreviewUrl = useObjectUrl(image);
   const mapPreviewUrl = useObjectUrl(map);
   const coverInput = useRef<HTMLInputElement>(null);
@@ -52,6 +53,8 @@ export default function CaseForm() {
     validator: data => validateCaseForm(data, t.invalidPrice)
   });
   const savedCase = cases.find(entry => entry.id === editingId);
+  const publishErrors = formData.is_published ? errors.is_published ?? [] : [];
+  const publishInvalid = publishErrors.length > 0;
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     handleSubmit(e, { image, map });
@@ -126,7 +129,24 @@ export default function CaseForm() {
       {!editingId && <CaseBundleDropzone />}
 
       <form id="admin-entity-form" onSubmit={onSubmit} className={adminDashboard['admin-form']}>
-        <AdminCheckbox checked={formData.is_published} onChange={(e) => updateField('is_published', e.target.checked)} labelTitle={formData.is_published ? t.livePublished : t.draftClassified} description={formData.is_published ? t.liveDescription : t.draftDescription} className={formData.is_published ? adminForms['status-live'] : adminForms['status-draft']} />
+        <div>
+          <AdminCheckbox
+            checked={formData.is_published}
+            onChange={event => updateField('is_published', event.target.checked)}
+            labelTitle={formData.is_published ? t.livePublished : t.draftClassified}
+            description={formData.is_published ? t.liveDescription : t.draftDescription}
+            className={formData.is_published ? adminForms['status-live'] : adminForms['status-draft']}
+            aria-invalid={publishInvalid || undefined}
+            aria-describedby={publishInvalid ? publishErrorId : undefined}
+          />
+          {publishInvalid && (
+            <div id={publishErrorId} role="alert">
+              <ul className={adminForms['case-publish-errors']}>
+                {publishErrors.map(message => <li key={message}><bdi>{message}</bdi></li>)}
+              </ul>
+            </div>
+          )}
+        </div>
         
         <AdminInput label={t.titleLabel} required value={formData.title} onChange={(e) => updateField('title', e.target.value)} />
         

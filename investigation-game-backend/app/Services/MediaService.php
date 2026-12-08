@@ -136,12 +136,21 @@ class MediaService
         return str_starts_with($candidate, $prefix) ? $real : null;
     }
 
-    public function existingCaseReference(?string $url, int $caseId): ?string
+    public function existingCaseReference(?string $url, int $caseId, ?bool $isAudio = null): ?string
     {
         $reference = self::privateReference($url, $caseId);
+        $path = $reference === null ? null : $this->localPath($reference, caseId: $caseId);
 
-        return $reference !== null && $this->localPath($reference, caseId: $caseId) !== null
-            ? $reference : null;
+        if ($path === null || ($isAudio !== null && ! is_readable($path))) {
+            return null;
+        }
+        if ($isAudio === null) {
+            return $reference;
+        }
+
+        $mime = $this->detectMimeType($path);
+
+        return $mime !== null && str_starts_with($mime, $isAudio ? 'audio/' : 'image/') ? $reference : null;
     }
 
     public function caseImageReference(string $url, int $caseId): ?string

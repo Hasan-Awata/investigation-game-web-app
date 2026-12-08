@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\EvidenceType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\EvidenceRequest;
 use App\Models\Evidence;
 use App\Models\GameCase;
+use App\Services\Case\EvidenceDeletion;
+use App\Services\Case\EvidenceMediaReadiness;
 use App\Services\Case\EvidenceTemplateMedia;
 use App\Services\MediaService;
 use App\Support\EvidenceTemplateCatalog;
@@ -16,7 +19,11 @@ use Throwable;
 
 class AdminEvidenceController extends Controller
 {
-    public function __construct(private readonly MediaService $mediaService, private readonly EvidenceTemplateMedia $templateMedia) {}
+    public function __construct(
+        private readonly MediaService $mediaService,
+        private readonly EvidenceTemplateMedia $templateMedia,
+        private readonly EvidenceMediaReadiness $mediaReadiness,
+    ) {}
 
     public function store(EvidenceRequest $request): JsonResponse
     {
@@ -55,21 +62,9 @@ class AdminEvidenceController extends Controller
         return response()->json(['message' => 'Evidence updated successfully.', 'evidence' => $evidence->refresh()], 200);
     }
 
-    public function destroy(Evidence $evidence): JsonResponse
+    public function destroy(Evidence $evidence, EvidenceDeletion $deletion): JsonResponse
     {
-        $removed = DB::transaction(function () use ($evidence) {
-            GameCase::query()->lockForUpdate()->findOrFail($evidence->case_id);
-            $current = Evidence::query()->lockForUpdate()->findOrFail($evidence->id);
-            $urls = [
-                $current->getRawOriginal('img_url'),
-                $current->getRawOriginal('audio_url'),
-                ...$this->mediaService->extractMetadataImageUrls($current->metadata),
-            ];
-            $current->delete();
-
-            return $urls;
-        });
-        $this->mediaService->deleteCaseOrphans($evidence->case_id, $removed);
+        $deletion->delete($evidence);
 
         return response()->json(['message' => 'Evidence deleted.'], 200);
     }
@@ -82,6 +77,8 @@ class AdminEvidenceController extends Controller
         try {
             $saved = DB::transaction(function () use ($request, $data, $evidence, &$created, &$oldUrls, &$oldMetadata) {
                 $case = GameCase::query()->lockForUpdate()->findOrFail($data['case_id']);
+                $type = EvidenceType::from($data['evidence_type']);
+                $scopeChanged = false;
                 if ($evidence !== null) {
                     $evidence = Evidence::query()->lockForUpdate()->findOrFail($evidence->id);
                     $oldMetadata = $evidence->metadata ?? [];
@@ -104,13 +101,13 @@ class AdminEvidenceController extends Controller
                         $data[$column] = $request->input($column);
                     }
                     if (isset($data[$column])) {
-                        $reference = $this->mediaService->existingCaseReference($data[$column], $case->id);
+                        $reference = $this->mediaService->existingCaseReference($data[$column], $case->id, $file === 'audio');
                         if ($reference !== null) {
                             $data[$column] = $reference;
                         } elseif ($oldUrl === null || $scopeChanged || ! $this->mediaUrlsMatch($data[$column], $oldUrl)) {
-                            throw ValidationException::withMessages([$column => 'Upload a file or select existing media from this case.']);
+                            throw ValidationException::withMessages([$column => "Upload or select a valid {$file} file from this case."]);
                         }
-                    } elseif ($oldUrl !== null && ($scopeChanged ?? false) && ! array_key_exists($column, $data)) {
+                    } elseif ($oldUrl !== null && $scopeChanged && ! array_key_exists($column, $data)) {
                         throw ValidationException::withMessages([$column => 'Replace or clear case media before moving this evidence.']);
                     }
                 }
@@ -122,19 +119,26 @@ class AdminEvidenceController extends Controller
                 }
                 if (isset($data['metadata']['url'])) {
                     $url = $data['metadata']['url'];
-                    $reference = is_string($url) ? $this->mediaService->existingCaseReference($url, $case->id) : null;
+                    $isAudio = $type->isPaper() ? null : $type === EvidenceType::Audio;
+                    $reference = is_string($url) ? $this->mediaService->existingCaseReference($url, $case->id, $isAudio) : null;
                     if ($reference !== null) {
                         $data['metadata']['url'] = $reference;
-                    } elseif (($scopeChanged ?? false) || $url !== ($oldMetadata['url'] ?? null)) {
-                        throw ValidationException::withMessages(['metadata.url' => 'Select existing media from this case.']);
+                    } elseif ($scopeChanged || $url !== ($oldMetadata['url'] ?? null)) {
+                        throw ValidationException::withMessages(['metadata.url' => "Select valid {$type->value} evidence media from this case."]);
                     }
                 }
-                if ($evidence === null) {
-                    return Evidence::create($data);
+                $candidate = ($evidence ?? new Evidence)->fill($data);
+                if ($case->is_published && (! $candidate->exists
+                    || $candidate->isDirty(['evidence_type', 'img_url', 'audio_url'])
+                    || ($candidate->metadata['url'] ?? null) !== ($oldMetadata['url'] ?? null))) {
+                    $errors = $this->mediaReadiness->errors($candidate);
+                    if ($errors !== []) {
+                        throw ValidationException::withMessages($errors);
+                    }
                 }
-                $evidence->update($data);
+                $candidate->save();
 
-                return $evidence;
+                return $candidate;
             });
         } catch (Throwable $exception) {
             $this->mediaService->deleteCaseOrphans((int) $data['case_id'], $created);

@@ -10,7 +10,10 @@ use Throwable;
 
 final class CaseAuthoring
 {
-    public function __construct(private readonly MediaService $media) {}
+    public function __construct(
+        private readonly MediaService $media,
+        private readonly EvidenceMediaReadiness $evidenceMedia,
+    ) {}
 
     public function save(
         array $attributes,
@@ -27,6 +30,10 @@ final class CaseAuthoring
                     ? GameCase::create([...$attributes, 'img_url' => null, 'map_url' => null])
                     : GameCase::query()->lockForUpdate()->findOrFail($caseId);
                 $caseId = $case->id;
+
+                if ($attributes['is_published'] && ! $case->is_published) {
+                    $this->evidenceMedia->assertCaseCanBePublished($case);
+                }
 
                 if ($cover !== null) {
                     $attributes['img_url'] = $this->media->store($cover, $caseId, $created);
