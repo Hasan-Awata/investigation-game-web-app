@@ -57,7 +57,7 @@ export default function EvidenceBoardTab({ isVisible = true, isDragging = false,
     if (!snapshots) return;
     const keys = new Set<string>();
     for (const evidence of accumulatedEvidences) {
-      if (evidence.evidence_type !== 'document') continue;
+      if (evidence.evidence_type !== 'document' && evidence.evidence_type !== 'forensic') continue;
       keys.add(documentSnapshotKey(evidence, 'ar'));
       keys.add(documentSnapshotKey(evidence, 'en'));
     }

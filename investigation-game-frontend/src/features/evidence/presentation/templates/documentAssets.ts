@@ -27,7 +27,9 @@ export function documentAssetOptions(group: AssetGroup) {
 export function documentAsset(group: AssetGroup, id: string, locale: Locale = 'en') {
   if (!Object.hasOwn(assets[group], id)) return;
   const { path, label, frame } = assets[group][id];
-  return { url: assetUrl(typeof path === 'string' ? path : path[locale]), label, frame };
+  const url = assetUrl(typeof path === 'string' ? path : path[locale]);
+  // Saved documents keep their signature IDs while browsers fetch the revised artwork.
+  return { url: group === 'signature' ? `${url}?v=2` : url, label, frame };
 }
 
 const savedStampReplacements = new Map([['filed', 'under_investigation'], ['reviewed', 'officially_certified']]);

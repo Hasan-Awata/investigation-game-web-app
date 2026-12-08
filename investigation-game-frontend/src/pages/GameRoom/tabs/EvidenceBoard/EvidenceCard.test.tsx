@@ -29,12 +29,25 @@ const documentEvidence: DocEvidence = {
   metadata: { template: { id: 'background_check', version: 4, values: { subject: 'Evidence inventory' } } },
 };
 
+const forensicEvidence: DocEvidence = {
+  ...documentEvidence,
+  id: 8,
+  evidence_type: 'forensic',
+  title: 'Medical examination',
+  metadata: { template: { id: 'medical_report', version: 1, values: { patient: 'Case witness' } } },
+};
+
+const folderEvidence = [documentEvidence, forensicEvidence];
+
 const noop = () => undefined;
 const mouse = { pointerType: 'mouse', isPrimary: true, clientX: 20, clientY: 20 };
 
-function PlayableBoardDragContext({ children }: { children: (isDragging: boolean) => ReactNode }) {
+function PlayableBoardDragContext({ evidence, children }: {
+  evidence: DocEvidence;
+  children: (isDragging: boolean) => ReactNode;
+}) {
   const drag = useRoomDragAndDrop({
-    accumulatedEvidences: [documentEvidence], boardCharacters: [],
+    accumulatedEvidences: [evidence], boardCharacters: [],
     areCharacterPoolsVisible: false, handleCharacterDrop: noop,
   });
   return (
@@ -50,14 +63,14 @@ function PlayableBoardDragContext({ children }: { children: (isDragging: boolean
 }
 
 function playableBoard(markEvidenceAsViewed = vi.fn(), {
-  isVisible = true, isDragging = false,
+  isVisible = true, isDragging = false, evidence = documentEvidence,
 } = {}) {
   return (
-    <PlayableBoardDragContext>
+    <PlayableBoardDragContext evidence={evidence}>
       {roomDragActive => (
         <RoomDataProvider
           room={{ id: 1, invite_code: 'ABC123', case_id: 1, host_user_id: 1, status: 'active', management_trust: 100 }}
-          accumulatedEvidences={[documentEvidence]} accumulatedCharacters={[]} refreshRoomData={async () => {}}
+          accumulatedEvidences={[evidence]} accumulatedCharacters={[]} refreshRoomData={async () => {}}
         >
           <RoomUIProvider
             viewedEvidences={new Set()} viewedCharacters={new Set()} globalFeedback={null}
@@ -86,9 +99,9 @@ function advance(ms: number) {
 }
 
 describe('Evidence cards', () => {
-  it('shows snapshots while hovered and shares them with the drag overlay', async () => {
+  it.each(folderEvidence)('shares $evidence_type snapshots with the drag overlay and opens by keyboard', async evidence => {
     const cache = new DocumentSnapshots();
-    const key = documentSnapshotKey(documentEvidence, i18n.language.startsWith('ar') ? 'ar' : 'en');
+    const key = documentSnapshotKey(evidence, i18n.language.startsWith('ar') ? 'ar' : 'en');
     const source = document.createElement('div');
     document.body.append(source);
     const onInspect = vi.fn();
@@ -96,8 +109,8 @@ describe('Evidence cards', () => {
       cache.enqueue(key, source, async () => [new Blob(['page'], { type: 'image/png' })]);
       const { container, unmount } = render(<DocumentSnapshotsContext value={cache}>
         <DndContext>
-          <EvidenceCard evidence={documentEvidence} isNew onInspect={onInspect} />
-          <EvidenceCardOverlay evidence={documentEvidence} />
+          <EvidenceCard evidence={evidence} isNew onInspect={onInspect} />
+          <EvidenceCardOverlay evidence={evidence} />
         </DndContext>
       </DocumentSnapshotsContext>);
       const folders = Array.from(container.querySelectorAll('.folder-root'));
@@ -116,8 +129,10 @@ describe('Evidence cards', () => {
         cache.get(key)?.[0], cache.get(key)?.[0],
       ]);
       expect(container.querySelector('[data-document-preview-source]')).toBeNull();
-      fireEvent.keyDown(screen.getByRole('button', { name: documentEvidence.title }), { key: 'Enter' });
-      expect(onInspect).toHaveBeenCalledWith(documentEvidence);
+      const card = screen.getByRole('button', { name: evidence.title });
+      expect(card).toHaveAttribute('aria-description', expect.stringContaining('Collected at the scene'));
+      fireEvent.keyDown(card, { key: 'Enter' });
+      expect(onInspect).toHaveBeenCalledWith(evidence);
       unmount();
     } finally {
       cache.clear();
@@ -243,18 +258,18 @@ describe('Evidence cards', () => {
     expect(onInspect).toHaveBeenCalledExactlyOnceWith(documentEvidence);
   });
 
-  it('reveals playable document papers immediately without tracking later pointer movement', async () => {
+  it.each(folderEvidence)('reveals playable $evidence_type papers and rechecks hover after scrolling', async evidence => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const requestFrame = vi.spyOn(window, 'requestAnimationFrame');
     const cache = new DocumentSnapshots();
     const source = document.createElement('div');
     document.body.append(source);
-    const key = documentSnapshotKey(documentEvidence, i18n.language.startsWith('ar') ? 'ar' : 'en');
+    const key = documentSnapshotKey(evidence, i18n.language.startsWith('ar') ? 'ar' : 'en');
     cache.enqueue(key, source, async () => [new Blob(['page'], { type: 'image/png' })]);
     cache.setPaused(false);
     await vi.advanceTimersByTimeAsync(100);
     const { container, unmount } = render(
-      <DocumentSnapshotsContext value={cache}>{playableBoard()}</DocumentSnapshotsContext>,
+      <DocumentSnapshotsContext value={cache}>{playableBoard(vi.fn(), { evidence })}</DocumentSnapshotsContext>,
     );
     const folder = container.querySelector<HTMLElement>('.folder-root')!;
     const paper = folder.querySelector<HTMLElement>('.folder-item')!;
@@ -273,6 +288,15 @@ describe('Evidence cards', () => {
       fireEvent.pointerMove(paper, { ...mouse, clientX: 100, clientY: 40 });
       expect(requestFrame).not.toHaveBeenCalled();
       expect(paper.style.transform).toBe(revealed);
+
+      const recheck = vi.spyOn(document, 'elementFromPoint');
+      recheck.mockClear();
+      fireEvent.scroll(document);
+      advance(119);
+      expect(recheck).not.toHaveBeenCalled();
+      advance(1);
+      expect(recheck).toHaveBeenCalledOnce();
+      recheck.mockRestore();
 
       fireEvent.pointerOut(folder, { ...mouse, relatedTarget: folder.parentElement });
       advance(2000);

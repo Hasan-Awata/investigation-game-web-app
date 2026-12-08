@@ -1,7 +1,6 @@
 import { useDraggable } from '@dnd-kit/core';
 import type { Evidence } from '@/types';
 import DocumentEvidence from './EvidenceVariants/DocumentEvidence';
-import ForensicEvidence from './EvidenceVariants/ForensicEvidence';
 import AudioEvidence from './EvidenceVariants/AudioEvidence';
 import ImageEvidence from './EvidenceVariants/ImageEvidence';
 import styles from './EvidenceCard.module.css';
@@ -13,8 +12,8 @@ function EvidenceCardContent({ evidence, active = true, overlay }: {
   const { t } = useTranslation();
   const { title, description } = evidence;
   switch (evidence.evidence_type) {
-    case 'document': return <DocumentEvidence evidence={evidence} overlay={overlay} />;
-    case 'forensic': return <ForensicEvidence evidence={evidence} />;
+    case 'document':
+    case 'forensic': return <DocumentEvidence evidence={evidence} overlay={overlay} />;
     case 'audio': return <AudioEvidence evidence={evidence} />;
     case 'image': return <ImageEvidence evidence={evidence} active={active} />;
     default:
@@ -42,7 +41,8 @@ export default function EvidenceCard({ evidence, isNew, active, onInspect }: Evi
     data: { type: 'EVIDENCE' },
   });
   const unreadLabel = isNew ? t('pages.gameRoom.layout.tabs.unreadIntel') : undefined;
-  const description = evidence.evidence_type === 'document' && evidence.description
+  const isFolder = evidence.evidence_type === 'document' || evidence.evidence_type === 'forensic';
+  const description = isFolder && evidence.description
     ? [unreadLabel, evidence.description].filter(Boolean).join(' ')
     : unreadLabel;
   const inspect = () => {

@@ -33,7 +33,7 @@ export default function DocumentEvidence({ evidence, overlay }: { evidence: DocE
 
   return <>
     <Folder
-      color="#e8d5b7"
+      color={evidence.evidence_type === 'forensic' ? '#ffffff' : '#e8d5b7'}
       variant="matte"
       paperAspectRatio={PAPER_WIDTH / PAPER_HEIGHT}
       peekLift={14}
