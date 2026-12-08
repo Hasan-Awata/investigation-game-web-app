@@ -76,7 +76,7 @@ it('previews a saved and selected map, keeps a rejected replacement ready to ret
     headers: expect.objectContaining({ Authorization: 'Bearer media-token', 'X-Admin-Grant': 'media-grant' }),
   }));
   const input = screen.getByLabelText('Case map');
-  expect(input).toHaveAccessibleDescription('JPEG, PNG or WebP. Up to 4 MiB and 4096 × 4096 pixels.');
+  expect(input).toHaveAccessibleDescription('JPEG, PNG or WebP. Up to 4 MiB and 4096 × 4096 pixels. Minimum artwork size: 1280 × 720 pixels.');
   expect(input).toHaveAttribute('accept', '.jpg,.jpeg,.png,.webp');
   const upload = new File(['replacement'], 'map.png', { type: 'image/png' });
   fireEvent.change(input, { target: { files: [upload] } });

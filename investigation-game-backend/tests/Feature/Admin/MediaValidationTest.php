@@ -10,6 +10,7 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
+use Tests\Support\ImageFixture;
 use Tests\TestCase;
 
 final class MediaValidationTest extends TestCase
@@ -110,28 +111,17 @@ final class MediaValidationTest extends TestCase
         return match ($format) {
             'jpeg' => base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AAA//2Q=='),
             'webp' => base64_decode('UklGRiQAAABXRUJQVlA4IBgAAABQAQCdASoCAAIAAUAmJaQABHQAAORAAAA='),
-            'png' => self::png(4096, 4096),
+            'png' => ImageFixture::png(4096, 4096),
             // MPEG Layer III frames with silent sample data.
             'mp3' => str_repeat("\xff\xfb\x90\xc4".str_repeat("\0", 413), 3),
             'ogg' => base64_decode('T2dnUwACAAAAAAAAAAABAAAAAAAAAIRs2SQBE09wdXNIZWFkAQEAAIC7AAAAAABPZ2dTAAAAAAAAAAAAAAEAAAABAAAAh1hgGgEQT3B1c1RhZ3MAAAAAAAAAAE9nZ1MABMADAAAAAAAAAQAAAAIAAAApk7DdAQP4//4='),
             'wav' => self::wav(2),
-            'wide' => self::png(4097, 1),
-            'tall' => self::png(1, 4097),
-            'large-image' => self::png(1, 1, str_repeat('x', 4 * 1024 * 1024)),
+            'wide' => ImageFixture::png(4097, 1),
+            'tall' => ImageFixture::png(1, 4097),
+            'large-image' => ImageFixture::png(1, 1, str_repeat('x', 4 * 1024 * 1024)),
             'large-audio' => self::wav(10 * 1024 * 1024),
             'text' => 'Not media bytes.',
         };
-    }
-
-    private static function png(int $width, int $height, string $comment = ''): string
-    {
-        $chunk = static fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
-
-        return "\x89PNG\r\n\x1a\n"
-            .$chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 0, 0, 0, 0))
-            .($comment !== '' ? $chunk('tEXt', "Comment\0".$comment) : '')
-            .$chunk('IDAT', gzcompress(str_repeat("\0", ($width + 1) * $height)))
-            .$chunk('IEND', '');
     }
 
     private static function wav(int $sampleCount): string

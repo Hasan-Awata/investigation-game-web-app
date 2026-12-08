@@ -7,6 +7,7 @@ use App\Services\Case\CaseExportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
+use Tests\Support\ImageFixture;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -251,7 +252,7 @@ class CaseBundleRoundTripTest extends TestCase
         $this->actingAsAdmin();
         $manifest = CaseBundleFactory::minimalManifest();
         $manifest['case']['map'] = 'media/map.png';
-        $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+        $image = ImageFixture::png(1280, 720);
         $bundle = CaseBundleFactory::build($manifest, ['media/map.png' => $image]);
 
         $response = $this->importBundle($bundle);

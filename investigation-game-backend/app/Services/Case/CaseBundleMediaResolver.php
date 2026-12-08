@@ -68,7 +68,8 @@ class CaseBundleMediaResolver
         ?string $relPath,
         int $caseId,
         bool $isAudio = false,
-        array &$createdMedia = []
+        array &$createdMedia = [],
+        bool $isMap = false,
     ): ?string {
         if ($relPath === null || $relPath === '') {
             return null;
@@ -87,7 +88,8 @@ class CaseBundleMediaResolver
             basename($absolutePath),
             $caseId,
             $isAudio,
-            $createdMedia
+            $createdMedia,
+            $isMap,
         );
 
         if ($url === null || $url === '') {

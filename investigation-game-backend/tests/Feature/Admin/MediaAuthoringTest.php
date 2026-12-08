@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Feature\Admin\Concerns\ActsAsAdmin;
+use Tests\Support\ImageFixture;
 use Tests\TestCase;
 
 final class MediaAuthoringTest extends TestCase
@@ -39,7 +40,7 @@ final class MediaAuthoringTest extends TestCase
     public function test_case_map_attaches_replaces_and_clears_while_preserving_shared_media(): void
     {
         $created = $this->post('/api/admin/cases', self::CASE_DATA + [
-            'image' => $this->image(), 'map' => $this->image(), 'clear_map' => '1',
+            'image' => $this->map(), 'map' => $this->map(), 'clear_map' => '1',
         ], ['Accept' => 'application/json'])->assertCreated()->json('case');
         $id = $created['id'];
         $map = $created['map_url'];
@@ -57,10 +58,15 @@ final class MediaAuthoringTest extends TestCase
         $this->post($path, self::CASE_DATA + [
             '_method' => 'PUT', 'map' => UploadedFile::fake()->createWithContent('invalid.png', 'invalid'),
         ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('map');
+        foreach ([[1279, 720], [1280, 719]] as [$width, $height]) {
+            $this->post($path, self::CASE_DATA + [
+                '_method' => 'PUT', 'map' => $this->map($width, $height),
+            ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('map');
+        }
         $this->assertSame($map, GameCase::findOrFail($id)->map_url);
 
         $replacement = $this->post($path, self::CASE_DATA + [
-            '_method' => 'PUT', 'map' => $this->image(self::REPLACEMENT), 'clear_map' => '1',
+            '_method' => 'PUT', 'map' => $this->map(comment: 'Replacement'), 'clear_map' => '1',
         ], ['Accept' => 'application/json'])->assertOk()->json('case.map_url');
         $this->assertNotSame($map, $replacement);
         $this->assertNotNull($replacement);
@@ -71,21 +77,32 @@ final class MediaAuthoringTest extends TestCase
         $disk->assertMissing($this->key($replacement));
         $disk->assertExists($this->key($map));
 
-        $this->post($path, self::CASE_DATA + ['_method' => 'PUT', 'map' => $this->image(self::REPLACEMENT)],
+        $this->post($path, self::CASE_DATA + ['_method' => 'PUT', 'map' => $this->map(comment: 'Replacement')],
             ['Accept' => 'application/json'])->assertOk()->assertJsonPath('case.map_url', $replacement);
         $this->deleteJson($path)->assertOk();
         $disk->assertMissing([$this->key($map), $this->key($replacement)]);
     }
 
+    public function test_case_with_existing_small_map_can_still_be_edited(): void
+    {
+        $case = $this->post('/api/admin/cases', self::CASE_DATA + ['image' => $this->image()],
+            ['Accept' => 'application/json'])->assertCreated()->json('case');
+        $record = GameCase::findOrFail($case['id']);
+        $record->forceFill(['map_url' => $record->getRawOriginal('img_url')])->save();
+
+        $this->putJson('/api/admin/cases/'.$case['id'], self::CASE_DATA)
+            ->assertOk()->assertJsonPath('case.map_url', $case['img_url']);
+    }
+
     #[DataProvider('mutations')]
     public function test_failed_case_save_rolls_back_both_media_and_record_changes(bool $updating): void
     {
-        $case = $updating ? $this->post('/api/admin/cases', self::CASE_DATA + ['map' => $this->image()],
+        $case = $updating ? $this->post('/api/admin/cases', self::CASE_DATA + ['map' => $this->map()],
             ['Accept' => 'application/json'])->assertCreated()->json('case') : null;
         GameCase::updating(static fn () => throw new RuntimeException('Fixture persistence failure.'));
         $this->post($case ? '/api/admin/cases/'.$case['id'] : '/api/admin/cases', self::CASE_DATA + [
             ...($case ? ['_method' => 'PUT'] : []),
-            'map' => $this->image(self::REPLACEMENT),
+            'map' => $this->map(comment: 'Replacement'),
             'image' => $this->image(),
         ], ['Accept' => 'application/json'])->assertServerError();
 
@@ -160,6 +177,11 @@ final class MediaAuthoringTest extends TestCase
             .'data'.pack('V', strlen($sample)).$sample;
 
         return UploadedFile::fake()->createWithContent('audio.wav', $wav);
+    }
+
+    private function map(int $width = 1280, int $height = 720, string $comment = ''): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent('map.png', ImageFixture::png($width, $height, $comment));
     }
 
     private function image(string $base64 = self::PNG): UploadedFile

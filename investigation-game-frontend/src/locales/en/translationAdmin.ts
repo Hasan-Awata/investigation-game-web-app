@@ -73,6 +73,7 @@ export const translations = {
       coverImageEditSuffix: "(Leave blank to keep existing)",
       coverImageHint: "Optimal: 1:1 or 16:9 ratio.",
       mapLabel: "Case map",
+      mapDimensionsHint: "Minimum artwork size: 1280 × 720 pixels.",
       removeMap: "Remove saved map",
       processingData: "Processing Data...",
       updateCase: "Update Case",

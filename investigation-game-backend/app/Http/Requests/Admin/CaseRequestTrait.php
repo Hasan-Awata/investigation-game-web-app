@@ -42,7 +42,7 @@ trait CaseRequestTrait
             'tags' => ['nullable', 'string'],
             'author_name' => ['required', 'string', 'max:100'],
             'image' => ['nullable', ...MediaValidationRules::IMAGE],
-            'map' => ['nullable', ...MediaValidationRules::IMAGE],
+            'map' => ['nullable', ...MediaValidationRules::MAP],
             'clear_map' => ['sometimes', 'boolean'],
             'is_published' => ['required', 'boolean'],
             'store_locally' => ['sometimes', 'boolean'],

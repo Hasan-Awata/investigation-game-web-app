@@ -36,9 +36,10 @@ class MediaService
         string $originalName,
         int $caseId,
         bool $isAudio = false,
-        array &$createdMedia = []
+        array &$createdMedia = [],
+        bool $isMap = false,
     ): ?string {
-        $file = $this->validateFromPath($absolutePath, $originalName, $isAudio);
+        $file = $this->validateFromPath($absolutePath, $originalName, $isAudio, $isMap ? 'case.map' : 'media', $isMap);
 
         return $this->storePrivate($file, $caseId, $createdMedia);
     }
@@ -47,7 +48,8 @@ class MediaService
         string $absolutePath,
         string $originalName,
         bool $isAudio = false,
-        string $field = 'media'
+        string $field = 'media',
+        bool $isMap = false,
     ): UploadedFile {
         if (! is_file($absolutePath) || ! is_readable($absolutePath)) {
             throw ValidationException::withMessages([
@@ -56,9 +58,14 @@ class MediaService
         }
 
         $file = new UploadedFile($absolutePath, $originalName, null, null, true);
+        $rules = match (true) {
+            $isMap => MediaValidationRules::MAP,
+            $isAudio => MediaValidationRules::AUDIO,
+            default => MediaValidationRules::IMAGE,
+        };
         $validator = Validator::make(
             ['media' => $file],
-            ['media' => ['required', ...($isAudio ? MediaValidationRules::AUDIO : MediaValidationRules::IMAGE)]],
+            ['media' => ['required', ...$rules]],
             [],
             ['media' => $field],
         );

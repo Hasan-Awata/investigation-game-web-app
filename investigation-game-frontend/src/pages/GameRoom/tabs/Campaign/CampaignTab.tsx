@@ -119,7 +119,7 @@ const CampaignTab = ({ isVisible = true }: {
     setContentLevelId(null);
   };
 
-  return <div className={campaignTab['campaign-tab-wrapper']}>
+  return <div className={campaignTab['campaign-tab-wrapper']} data-map-mode={isMapMode || undefined}>
     <RoomContentStatus pending={summariesPending} error={summariesFailed}
       retry={() => loadingSummaries.forEach(content => content.retry())} />
     {isMapMode ? <CampaignMap zones={sortedZones} unlockedLevelIds={unlockedIds} charactersByZone={charactersByZone} onEnterZone={enterZone} returnPinId={returnPinId} mapImageUrl={mapContent.records[0]?.map_url ?? (briefing ?? room.game_case)?.map_url} isVisible={isVisible} /> : (

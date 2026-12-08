@@ -309,7 +309,7 @@ class CaseImportService
 
         $case->update([
             'img_url' => $this->resolve($extractDir, $caseData['cover'] ?? null, $case->id),
-            'map_url' => $this->resolve($extractDir, $caseData['map'] ?? null, $case->id),
+            'map_url' => $this->resolve($extractDir, $caseData['map'] ?? null, $case->id, isMap: true),
         ]);
 
         $maps = [
@@ -512,12 +512,14 @@ class CaseImportService
         string $extractDir,
         ?string $relPath,
         int $caseId,
-        bool $isAudio = false
+        bool $isAudio = false,
+        bool $isMap = false,
     ): ?string {
-        $key = (int) $isAudio.':'.ltrim(str_replace('\\', '/', trim($relPath ?? '')), '/');
+        $profile = $isMap ? 'map' : ($isAudio ? 'audio' : 'image');
+        $key = $profile.':'.ltrim(str_replace('\\', '/', trim($relPath ?? '')), '/');
 
         return $this->resolvedMedia[$key] ??= $this->mediaResolver->resolve(
-            $extractDir, $relPath, $caseId, $isAudio, $this->createdMedia
+            $extractDir, $relPath, $caseId, $isAudio, $this->createdMedia, $isMap,
         );
     }
 

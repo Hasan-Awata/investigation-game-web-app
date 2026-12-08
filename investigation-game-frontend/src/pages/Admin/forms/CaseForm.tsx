@@ -185,6 +185,7 @@ export default function CaseForm() {
 
         <MediaUploader
           label={t.mapLabel}
+          hint={t.mapDimensionsHint}
           accept="image/*"
           ref={mapInput}
           previewUrl={map ? mapPreviewUrl : formData.clear_map ? null : savedCase?.map_url}

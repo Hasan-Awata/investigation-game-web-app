@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Admin\Concerns\ImportsCaseBundles;
 use Tests\Support\CaseBundleFactory;
+use Tests\Support\ImageFixture;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -347,6 +348,22 @@ class CaseImportValidationTest extends TestCase
         $this->importBundle(CaseBundleFactory::build($manifest))
             ->assertStatus(422)
             ->assertJsonValidationErrors('case.map_url');
+    }
+
+    public function test_map_minimum_dimensions_apply_even_when_the_same_file_is_used_as_cover(): void
+    {
+        $manifest = CaseBundleFactory::minimalManifest();
+        $manifest['case']['cover'] = $manifest['case']['map'] = 'media/shared.png';
+        $path = CaseBundleFactory::build($manifest, ['media/shared.png' => ImageFixture::png(1280, 719)]);
+
+        try {
+            $this->importBundle($path)->assertUnprocessable()
+                ->assertJsonValidationErrors('case.map')->assertJsonMissingValidationErrors('case.cover');
+            $this->assertDatabaseCount('cases', 0);
+            $this->assertSame([], Storage::disk('local')->allFiles());
+        } finally {
+            unlink($path);
+        }
     }
 
     public function test_missing_case_map_media_is_rejected(): void

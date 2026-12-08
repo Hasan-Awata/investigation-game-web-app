@@ -246,7 +246,7 @@ class CaseManifestValidator
     {
         $errors = [];
 
-        $check = function (string $field, mixed $value, bool $isAudio = false) use (&$errors, $extractDir): void {
+        $check = function (string $field, mixed $value, bool $isAudio = false, bool $isMap = false) use (&$errors, $extractDir): void {
             if ($value === null || $value === '') {
                 return;
             }
@@ -266,14 +266,14 @@ class CaseManifestValidator
             }
 
             try {
-                $this->mediaService->validateFromPath($absolutePath, basename($absolutePath), $isAudio, $field);
+                $this->mediaService->validateFromPath($absolutePath, basename($absolutePath), $isAudio, $field, $isMap);
             } catch (ValidationException $exception) {
                 $errors = array_merge_recursive($errors, $exception->errors());
             }
         };
 
         $check('case.cover', $manifest['case']['cover'] ?? null);
-        $check('case.map', $manifest['case']['map'] ?? null);
+        $check('case.map', $manifest['case']['map'] ?? null, isMap: true);
 
         foreach ($manifest['evidences'] ?? [] as $i => $evidence) {
             if (! is_array($evidence)) {

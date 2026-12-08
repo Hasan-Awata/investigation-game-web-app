@@ -4,6 +4,12 @@
   min-block-size: 100%;
 }
 
+.campaign-tab-wrapper[data-map-mode] {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+
 .campaign-roadmap-container {
   padding: 6.5rem 1.5rem 2rem;
 }

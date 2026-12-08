@@ -73,6 +73,7 @@ export const translations = {
       coverImageEditSuffix: "(اتركها فارغة للاحتفاظ بالحالية)",
       coverImageHint: "الأمثل: نسبة 1:1 أو 16:9.",
       mapLabel: "خريطة القضية",
+      mapDimensionsHint: "الحد الأدنى لأبعاد الصورة: 1280 × 720 بكسل.",
       removeMap: "إزالة الخريطة المحفوظة",
       processingData: "جاري معالجة البيانات...",
       updateCase: "تحديث القضية",
