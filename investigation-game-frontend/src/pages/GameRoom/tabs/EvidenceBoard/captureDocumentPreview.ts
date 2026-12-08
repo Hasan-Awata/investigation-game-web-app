@@ -42,25 +42,24 @@ function pause(signal: AbortSignal) {
   });
 }
 
-function readyPages(folder: HTMLElement) {
-  const pages = Array.from(folder.querySelectorAll<HTMLElement>(PAGE));
+function readyPages(source: HTMLElement) {
+  const pages = Array.from(source.querySelectorAll<HTMLElement>(PAGE));
   if (!pages.length || pages.some(page =>
-    !page.querySelector('[data-document-page]') || page.querySelector(NOT_READY) ||
-    getComputedStyle(page).visibility === 'hidden')) return [];
+    !page.querySelector('[data-document-page]') || page.querySelector(NOT_READY))) return [];
   return pages;
 }
 
-async function settledPages(folder: HTMLElement, signal: AbortSignal) {
-  while (folder.isConnected) {
-    if (folder.querySelector('[data-document-unavailable]')) throw new Error('Document content is unavailable');
-    const pages = readyPages(folder);
+async function settledPages(source: HTMLElement, signal: AbortSignal) {
+  while (source.isConnected) {
+    if (source.querySelector('[data-document-unavailable]')) throw new Error('Document content is unavailable');
+    const pages = readyPages(source);
     if (pages.length) {
       const images = pages.flatMap(page => Array.from(page.querySelectorAll('img')));
       // Some template assets use lazy loading even inside a preview sheet.
       images.forEach(image => { if (image.loading === 'lazy') image.loading = 'eager'; });
       await abortable(Promise.all([document.fonts.ready, ...images.map(image => image.decode())]), signal);
       await pause(signal);
-      const current = readyPages(folder);
+      const current = readyPages(source);
       const currentImages = current.flatMap(page => Array.from(page.querySelectorAll('img')));
       if (current.length === pages.length && current.every((page, index) => page === pages[index]) &&
         currentImages.length === images.length && currentImages.every((image, index) => image === images[index] &&
@@ -126,8 +125,8 @@ async function rasterize(svg: string, signal: AbortSignal) {
   }
 }
 
-export async function captureDocumentPreview(folder: HTMLElement, signal: AbortSignal, isIdle: () => boolean) {
-  const pages = await settledPages(folder, signal);
+export async function captureDocumentPreview(source: HTMLElement, signal: AbortSignal, isIdle: () => boolean) {
+  const pages = await settledPages(source, signal);
   while (!isIdle()) await pause(signal);
   const options = {
     width: PAPER_WIDTH,
@@ -139,7 +138,7 @@ export async function captureDocumentPreview(folder: HTMLElement, signal: AbortS
   };
   const usesDocumentFont = Array.from(document.fonts).some(font =>
     font.family.replace(/["']/g, '') === 'IBM Plex Sans Arabic' && font.status === 'loaded');
-  // When the stylesheet could not load, capture the same system fallback the card is displaying.
+  // When the stylesheet could not load, capture the same system fallback used by the document.
   const fontEmbedCSS = document.fonts.size ? await abortable(getFontEmbedCSS(pages[0], options), signal) : '';
   if ((usesDocumentFont && !fontEmbedCSS.includes('IBM Plex Sans Arabic')) || fontEmbedCSS.includes(MISSING_RESOURCE)) {
     throw new Error('Document fonts could not be embedded');
@@ -165,7 +164,7 @@ export async function captureDocumentPreview(folder: HTMLElement, signal: AbortS
     }
     await pause(signal);
   }
-  const current = readyPages(folder);
+  const current = readyPages(source);
   if (current.length !== pages.length || current.some((page, index) => page !== pages[index])) {
     throw new Error('The document repaginated during capture');
   }

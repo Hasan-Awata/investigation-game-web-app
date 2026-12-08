@@ -120,7 +120,7 @@ export class DocumentSnapshots {
 
   private schedule() {
     if (this.paused || this.active || this.timer !== undefined || !this.jobs.size) return;
-    // Let the browser paint the live preview and service input before starting another job.
+    // Let the browser paint the board and service input before starting another job.
     this.timer = setTimeout(() => {
       this.timer = undefined;
       if (this.paused) return;
@@ -172,7 +172,7 @@ export class DocumentSnapshots {
       this.bytes += bytes;
       this.publish(key);
     } catch {
-      // The card retains its working live preview when capture is unsupported or incomplete.
+      // Leave the folder empty when capture is unsupported or incomplete.
       if (this.jobs.get(key) === job && controller.signal.reason !== CAPTURE_PAUSED) this.failed.add(key);
     } finally {
       clearTimeout(timeout);

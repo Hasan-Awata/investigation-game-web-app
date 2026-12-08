@@ -68,11 +68,11 @@
     transition: transform 180ms ease-out;
   }
 
-  .evidenceCardWrapper:hover:not([data-dragging]) {
+  .evidenceCardWrapper:hover:not([data-dragging]):not(:where([data-evidence-scroll-settling] *)) {
     z-index: 10;
   }
 
-  .evidenceCardWrapper:hover:not([data-dragging]) > :not(:global(.folder-root)) {
+  .evidenceCardWrapper:hover:not([data-dragging]):not(:where([data-evidence-scroll-settling] *)) > :not(:global(.folder-root)) {
     transform: translateY(-4px);
   }
 }

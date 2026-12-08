@@ -1,7 +1,7 @@
 import { createContext } from 'react';
 import type { RegisterFolderPeek } from '@/components/react-bits/Folder';
 
-const PEEK_DELAY = 120;
+const SCROLL_SETTLE_DELAY = 120;
 const passive = { passive: true };
 const capture = { passive: true, capture: true };
 
@@ -11,17 +11,17 @@ export function createDocumentPeekController() {
   const folders = new Map<Element, (active: boolean) => void>();
   let board: HTMLElement | null = null;
   let pointer: { x: number; y: number } | null = null;
-  let candidate: Element | null = null;
   let active: Element | null = null;
-  let entryDeadline = 0;
   let scrollDeadline = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let windowFocused = true;
   let needsPointerMove = false;
 
-  function clearTimer() {
+  function finishScroll() {
     if (timer !== null) clearTimeout(timer);
     timer = null;
+    scrollDeadline = 0;
+    board?.removeAttribute('data-evidence-scroll-settling');
   }
 
   function release() {
@@ -29,19 +29,12 @@ export function createDocumentPeekController() {
     active = null;
   }
 
-  function clearHover() {
-    clearTimer();
-    release();
-    candidate = null;
-    pointer = null;
-    entryDeadline = 0;
-    scrollDeadline = 0;
-  }
-
   function reset() {
     // DOM changes can dispatch pointerover under a stationary pointer.
     needsPointerMove = true;
-    clearHover();
+    finishScroll();
+    release();
+    pointer = null;
   }
 
   function folderAt(target: EventTarget | null) {
@@ -55,22 +48,25 @@ export function createDocumentPeekController() {
 
   function schedule(now: number) {
     if (timer !== null) return;
-    timer = setTimeout(resolve, Math.max(entryDeadline, scrollDeadline) - now);
+    timer = setTimeout(resolve, scrollDeadline - now);
   }
 
   function resolve() {
     timer = null;
-    if (!board || !pointer || !windowFocused || board.ownerDocument.hidden) return;
+    if (!board) return;
     const now = performance.now();
-    if (now < Math.max(entryDeadline, scrollDeadline)) {
+    if (now < scrollDeadline) {
       schedule(now);
       return;
     }
 
-    const target = folderAt(board.ownerDocument.elementFromPoint(pointer.x, pointer.y));
-    scrollDeadline = 0;
-    entryDeadline = 0;
-    candidate = target;
+    finishScroll();
+    if (pointer && windowFocused && !board.ownerDocument.hidden) {
+      showPeek(folderAt(board.ownerDocument.elementFromPoint(pointer.x, pointer.y)));
+    }
+  }
+
+  function showPeek(target: Element | null) {
     if (target === active) return;
     release();
     active = target;
@@ -87,46 +83,36 @@ export function createDocumentPeekController() {
     needsPointerMove = false;
 
     const { clientX: x, clientY: y } = event;
+    const now = performance.now();
+    const settling = now < scrollDeadline;
     // Scrolling can generate boundary events for a stationary pointer.
-    if (scrollDeadline && pointer?.x === x && pointer.y === y) return;
-    if (!pointer && event.type === 'pointerover' && performance.now() < scrollDeadline) return;
+    if (settling && pointer?.x === x && pointer.y === y) return;
+    if (settling && !pointer && event.type === 'pointerover') return;
     pointer = { x, y };
 
-    const target = folderAt(event.target);
-    if (target === candidate) return;
-    release();
-    clearTimer();
-    candidate = target;
-    const now = performance.now();
-    entryDeadline = target ? now + PEEK_DELAY : 0;
-    if (target || scrollDeadline) schedule(now);
+    if (settling) {
+      schedule(now);
+      return;
+    }
+    finishScroll();
+    showPeek(folderAt(event.target));
   }
 
   function leaveFolder(event: PointerEvent) {
     if (!event.isPrimary || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
     if (scrollDeadline && pointer?.x === event.clientX && pointer.y === event.clientY) return;
     if (!(event.relatedTarget instanceof Node) || !board?.contains(event.relatedTarget)) {
-      clearHover();
+      release();
+      pointer = null;
       return;
     }
-    if (candidate && candidate === folderAt(event.target) && candidate !== folderAt(event.relatedTarget)) {
-      release();
-      clearTimer();
-      candidate = null;
-      entryDeadline = 0;
-      if (scrollDeadline) schedule(performance.now());
-    }
+    if (active && active === folderAt(event.target) && active !== folderAt(event.relatedTarget)) release();
   }
 
   const register: RegisterFolderPeek = (root, setPeek) => {
     folders.set(root, setPeek);
     return () => {
       if (active === root) release();
-      if (candidate === root) {
-        candidate = null;
-        entryDeadline = 0;
-        clearTimer();
-      }
       folders.delete(root);
     };
   };
@@ -140,9 +126,10 @@ export function createDocumentPeekController() {
       const { target } = event;
       if (target !== document && !(target instanceof Element && target.contains(root))) return;
       const now = performance.now();
-      scrollDeadline = now + PEEK_DELAY;
+      scrollDeadline = now + SCROLL_SETTLE_DELAY;
       release();
-      if (pointer) schedule(now);
+      root.setAttribute('data-evidence-scroll-settling', '');
+      schedule(now);
     }
     function onVisibilityChange() {
       if (document.hidden) reset();
@@ -180,8 +167,8 @@ export function createDocumentPeekController() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window?.removeEventListener('blur', onBlur);
       window?.removeEventListener('focus', onFocus);
-      board = null;
       reset();
+      board = null;
     };
   }
 

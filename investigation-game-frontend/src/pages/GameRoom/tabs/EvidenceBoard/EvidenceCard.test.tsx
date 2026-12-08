@@ -86,7 +86,7 @@ function advance(ms: number) {
 }
 
 describe('Evidence cards', () => {
-  it('uses the same cached pages in the card and drag overlay without mounting a live preview', async () => {
+  it('shows snapshots while hovered and shares them with the drag overlay', async () => {
     const cache = new DocumentSnapshots();
     const key = documentSnapshotKey(documentEvidence, i18n.language.startsWith('ar') ? 'ar' : 'en');
     const source = document.createElement('div');
@@ -94,20 +94,24 @@ describe('Evidence cards', () => {
     const onInspect = vi.fn();
     try {
       cache.enqueue(key, source, async () => [new Blob(['page'], { type: 'image/png' })]);
-      cache.setPaused(false);
-      await waitFor(() => expect(cache.get(key)).toBeDefined());
-
-      const { container, rerender, unmount } = render(<DocumentSnapshotsContext value={cache}>
-        <DndContext><EvidenceCard evidence={documentEvidence} isNew onInspect={onInspect} /></DndContext>
-      </DocumentSnapshotsContext>);
-      const slide = () => container.querySelectorAll('img[src^="blob:"]');
-      expect(slide()).toHaveLength(1);
-      rerender(<DocumentSnapshotsContext value={cache}>
+      const { container, unmount } = render(<DocumentSnapshotsContext value={cache}>
         <DndContext>
           <EvidenceCard evidence={documentEvidence} isNew onInspect={onInspect} />
           <EvidenceCardOverlay evidence={documentEvidence} />
         </DndContext>
       </DocumentSnapshotsContext>);
+      const folders = Array.from(container.querySelectorAll('.folder-root'));
+      expect(folders).toHaveLength(2);
+      for (const folder of folders) {
+        expect(folder.querySelector('[data-folder-item]')).toBeNull();
+      }
+      expect(container.querySelectorAll('[data-document-preview-source]')).toHaveLength(1);
+      const hover = vi.spyOn(folders[0], 'matches').mockImplementation(selector => selector === ':hover');
+      fireEvent.pointerOver(folders[0], mouse);
+      const slide = () => container.querySelectorAll('.folder-root img[src^="blob:"]');
+      cache.setPaused(false);
+      await waitFor(() => expect(slide()).toHaveLength(2));
+      hover.mockRestore();
       expect(Array.from(slide(), image => image.getAttribute('src'))).toEqual([
         cache.get(key)?.[0], cache.get(key)?.[0],
       ]);
@@ -147,7 +151,7 @@ describe('Evidence cards', () => {
     expect(onInspect).toHaveBeenCalledExactlyOnceWith(evidence);
   });
 
-  it('drags a document folder and opens the viewer with one activation', async () => {
+  it('drags a document folder and opens the viewer with one activation', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const onInspect = vi.fn();
     const onDragStart = vi.fn();
@@ -158,15 +162,11 @@ describe('Evidence cards', () => {
     );
 
     const folder = screen.getByRole('button', { name: documentEvidence.title });
-    const [preview] = await within(folder).findAllByText('Evidence inventory');
     const cover = within(folder).getByText('Collected at the scene');
     expect(folder.querySelector('.folder-root')).not.toHaveAttribute('data-draggable');
     expect(screen.getAllByRole('button')).toHaveLength(1);
 
     fireEvent.click(cover);
-    expect(onInspect).toHaveBeenCalledExactlyOnceWith(documentEvidence);
-    onInspect.mockClear();
-    fireEvent.click(preview);
     expect(onInspect).toHaveBeenCalledExactlyOnceWith(documentEvidence);
     onInspect.mockClear();
     fireEvent.keyDown(folder, { key: 'Enter' });
@@ -199,17 +199,19 @@ describe('Evidence cards', () => {
       ...evidence, title: 'Evidence folder', evidence_type: 'document', metadata: { template },
     };
     const onPageCountChange = vi.fn();
-    const surfaces = (showCard: boolean) => <>
+    const cache = new DocumentSnapshots();
+    const surfaces = (showCard: boolean) => <DocumentSnapshotsContext value={cache}>
       {showCard && <DndContext><EvidenceCard evidence={documentEvidence} isNew={false} onInspect={vi.fn()} /></DndContext>}
       <div data-testid="viewer"><TemplateRenderer template={template} pageSelection={{ onPageCountChange }} /></div>
-    </>;
-    const { rerender } = render(surfaces(true));
+    </DocumentSnapshotsContext>;
+    const { container, rerender } = render(surfaces(true));
     const folder = screen.getByRole('button', { name: 'Evidence folder' });
     const viewer = screen.getByTestId('viewer');
     const previewCount = Math.min(3, total);
     const probes = () => document.body.querySelectorAll('[aria-hidden="true"][inert] > div[lang] article');
     await waitFor(() => expect(viewer.querySelectorAll('article')).toHaveLength(total));
-    const sheets = folder.querySelectorAll('[data-folder-item]');
+    expect(folder.querySelector('[data-folder-item]')).toBeNull();
+    const sheets = container.querySelectorAll('[data-document-preview-source]');
     expect(sheets).toHaveLength(previewCount);
     expect(onPageCountChange).toHaveBeenLastCalledWith(total);
     expect(probes()).toHaveLength(total > 1 ? 1 : 0);
@@ -236,15 +238,24 @@ describe('Evidence cards', () => {
     };
     const onInspect = vi.fn();
     render(<DndContext><EvidenceCard evidence={documentEvidence} isNew={false} onInspect={onInspect} /></DndContext>);
-    expect(screen.getByText(/This document could not be opened|تعذّر فتح هذا المستند/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: documentEvidence.title }).querySelector('[data-folder-item]')).toBeNull();
     fireEvent.keyDown(screen.getByRole('button', { name: documentEvidence.title }), { key: 'Enter' });
     expect(onInspect).toHaveBeenCalledExactlyOnceWith(documentEvidence);
   });
 
-  it('reveals playable document papers after the dwell without tracking later pointer movement', () => {
+  it('reveals playable document papers immediately without tracking later pointer movement', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const requestFrame = vi.spyOn(window, 'requestAnimationFrame');
-    const { container, unmount } = render(playableBoard());
+    const cache = new DocumentSnapshots();
+    const source = document.createElement('div');
+    document.body.append(source);
+    const key = documentSnapshotKey(documentEvidence, i18n.language.startsWith('ar') ? 'ar' : 'en');
+    cache.enqueue(key, source, async () => [new Blob(['page'], { type: 'image/png' })]);
+    cache.setPaused(false);
+    await vi.advanceTimersByTimeAsync(100);
+    const { container, unmount } = render(
+      <DocumentSnapshotsContext value={cache}>{playableBoard()}</DocumentSnapshotsContext>,
+    );
     const folder = container.querySelector<HTMLElement>('.folder-root')!;
     const paper = folder.querySelector<HTMLElement>('.folder-item')!;
     const restoreHitTest = mockHitTest(folder);
@@ -253,18 +264,6 @@ describe('Evidence cards', () => {
       const rest = paper.style.transform;
       requestFrame.mockClear();
       fireEvent.pointerOver(folder, mouse);
-      advance(119);
-      fireEvent.pointerOut(folder, { ...mouse, relatedTarget: folder.parentElement });
-      fireEvent.pointerLeave(folder, mouse);
-      fireEvent.pointerUp(document, mouse);
-      advance(1);
-      expect(requestFrame).not.toHaveBeenCalled();
-      expect(paper.style.transform).toBe(rest);
-
-      fireEvent.pointerMove(folder, mouse);
-      advance(119);
-      expect(requestFrame).not.toHaveBeenCalled();
-      advance(1);
       expect(requestFrame).toHaveBeenCalledOnce();
       advance(2000);
       const revealed = paper.style.transform;
@@ -282,6 +281,8 @@ describe('Evidence cards', () => {
       unmount();
       restoreHitTest();
       requestFrame.mockRestore();
+      cache.clear();
+      source.remove();
       vi.useRealTimers();
     }
   });
@@ -302,7 +303,7 @@ describe('Evidence cards', () => {
     }
   });
 
-  it.each(['click', 'Enter', ' '])('opens the playable document immediately via %j during a dwell', activation => {
+  it.each(['click', 'Enter', ' '])('opens the playable document immediately via %j while hovered', activation => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       disconnect() {}
@@ -383,7 +384,7 @@ describe('Evidence cards', () => {
     }
   });
 
-  it.each([{ isVisible: false }, { isDragging: true }])('clears a pending playable dwell when %j', state => {
+  it.each([{ isVisible: false }, { isDragging: true }])('clears pending scroll recovery when %j', state => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const markViewed = vi.fn();
     const { container, rerender, unmount } = render(playableBoard(markViewed));
@@ -392,6 +393,7 @@ describe('Evidence cards', () => {
     const hitTest = vi.spyOn(document, 'elementFromPoint');
     try {
       fireEvent.pointerOver(folder, mouse);
+      fireEvent.scroll(document);
       advance(119);
       rerender(playableBoard(markViewed, state));
       rerender(playableBoard(markViewed));

@@ -52,44 +52,28 @@ describe('Evidence Board document peek controller', () => {
 
   const advance = (ms: number) => vi.advanceTimersByTime(ms);
 
-  it('keeps the original deadline across child boundaries and updates the hit-test coordinates', () => {
+  it('opens immediately and keeps the same peek across child boundaries', () => {
     fireEvent.pointerOver(cover, hover);
-    advance(100);
+    expect(peekA).toHaveBeenCalledExactlyOnceWith(true);
     fireEvent.pointerOut(cover, { ...hover, relatedTarget: paper });
     fireEvent.pointerOver(paper, { ...hover, relatedTarget: cover });
     fireEvent.pointerMove(paper, { ...hover, clientX: 25 });
-    hitTest.mockReturnValue(paper);
-    advance(19);
-    expect(peekA).not.toHaveBeenCalled();
-    advance(1);
     expect(peekA).toHaveBeenCalledExactlyOnceWith(true);
-    expect(hitTest).toHaveBeenCalledExactlyOnceWith(25, 30);
-    fireEvent.pointerMove(cover, hover);
-    advance(120);
-    expect(peekA).toHaveBeenCalledTimes(1);
+    expect(hitTest).not.toHaveBeenCalled();
   });
 
-  it('cancels a folder at 119 ms and starts a fresh dwell for its neighbor', () => {
+  it('releases the previous folder and opens its neighbor immediately', () => {
     fireEvent.pointerOver(cover, hover);
-    advance(119);
     fireEvent.pointerOut(cover, { ...hover, relatedTarget: b });
     fireEvent.pointerOver(b, { ...hover, relatedTarget: cover });
-    hitTest.mockReturnValue(b);
-    advance(119);
-    expect(peekA).not.toHaveBeenCalled();
-    expect(peekB).not.toHaveBeenCalled();
-    advance(1);
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     expect(peekB).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  it('releases an active folder once and requires a fresh dwell on re-entry', () => {
+  it('releases when leaving and opens immediately on re-entry', () => {
     fireEvent.pointerOver(cover, hover);
-    advance(120);
     fireEvent.pointerOut(cover, { ...hover, relatedTarget: board });
     fireEvent.pointerOver(paper, hover);
-    advance(119);
-    expect(peekA.mock.calls).toEqual([[true], [false]]);
-    advance(1);
     expect(peekA.mock.calls).toEqual([[true], [false], [true]]);
   });
 
@@ -103,11 +87,32 @@ describe('Evidence Board document peek controller', () => {
     fireEvent.pointerOver(b, { ...hover, relatedTarget: cover });
     hitTest.mockReturnValue(b);
     advance(119);
-    expect(peekA).not.toHaveBeenCalled();
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     expect(peekB).not.toHaveBeenCalled();
     expect(hitTest).not.toHaveBeenCalled();
     advance(1);
     expect(peekB).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('suppresses card hover until 120 ms after the last scroll, even without a tracked pointer', () => {
+    const settling = 'data-evidence-scroll-settling';
+    expect(board).not.toHaveAttribute(settling);
+    fireEvent.scroll(sidebar);
+    expect(board).not.toHaveAttribute(settling);
+
+    fireEvent.scroll(scrollArea);
+    expect(board).toHaveAttribute(settling);
+    advance(100);
+    fireEvent.scroll(room);
+    advance(119);
+    expect(board).toHaveAttribute(settling);
+    advance(1);
+    expect(board).not.toHaveAttribute(settling);
+    expect(hitTest).not.toHaveBeenCalled();
+
+    fireEvent.scroll(scrollArea);
+    disconnect();
+    expect(board).not.toHaveAttribute(settling);
   });
 
   it('honors a genuine pen entry after the last scroll', () => {
@@ -117,8 +122,8 @@ describe('Evidence Board document peek controller', () => {
     advance(20);
     fireEvent.pointerOver(b, { ...hover, pointerType: 'pen', clientX: 50 });
     hitTest.mockReturnValue(b);
-    advance(119);
-    expect(peekA).not.toHaveBeenCalled();
+    advance(99);
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     expect(peekB).not.toHaveBeenCalled();
     advance(1);
     expect(peekB).toHaveBeenCalledExactlyOnceWith(true);
@@ -170,17 +175,14 @@ describe('Evidence Board document peek controller', () => {
     }],
   ])('clears pending coordinates on %s and requires fresh input', (_name, interrupt) => {
     fireEvent.pointerOver(cover, hover);
-    advance(119);
     interrupt(cover);
-    advance(1);
-    expect(peekA).not.toHaveBeenCalled();
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     fireEvent.pointerUp(cover, hover);
     fireEvent.scroll(scrollArea);
     advance(120);
-    expect(peekA).not.toHaveBeenCalled();
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     fireEvent.pointerMove(cover, hover);
-    advance(120);
-    expect(peekA).toHaveBeenCalledExactlyOnceWith(true);
+    expect(peekA.mock.calls).toEqual([[true], [false], [true]]);
   });
 
   it('clears hover on blur and requires new input after focus returns', () => {
@@ -192,10 +194,9 @@ describe('Evidence Board document peek controller', () => {
     fireEvent.focus(window);
     fireEvent.pointerOver(cover, hover);
     advance(120);
-    expect(peekA).not.toHaveBeenCalled();
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     fireEvent.pointerMove(cover, hover);
-    advance(120);
-    expect(peekA).toHaveBeenCalledExactlyOnceWith(true);
+    expect(peekA.mock.calls).toEqual([[true], [false], [true]]);
   });
 
   it('does not rearm a released peek during a press or from scroll after release', () => {
@@ -213,13 +214,13 @@ describe('Evidence Board document peek controller', () => {
     expect(peekB).not.toHaveBeenCalled();
   });
 
-  it('clears pending and active ownership when a folder unregisters', () => {
+  it('clears active ownership when a folder unregisters', () => {
     fireEvent.pointerOver(cover, hover);
     removeA();
     const replacementPeek = vi.fn();
     const removeReplacement = controller.register(a, replacementPeek);
     advance(120);
-    expect(peekA).not.toHaveBeenCalled();
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     expect(replacementPeek).not.toHaveBeenCalled();
     fireEvent.pointerMove(cover, hover);
     advance(120);
@@ -229,16 +230,16 @@ describe('Evidence Board document peek controller', () => {
 
   it('disconnects and reconnects without reviving pending work or duplicating listeners', () => {
     fireEvent.pointerOver(cover, hover);
+    fireEvent.scroll(scrollArea);
     advance(119);
     disconnect();
     disconnect = controller.connect(board);
     fireEvent.scroll(scrollArea);
     advance(120);
-    expect(peekA).not.toHaveBeenCalled();
+    expect(peekA.mock.calls).toEqual([[true], [false]]);
     fireEvent.pointerMove(cover, hover);
-    advance(120);
-    expect(peekA).toHaveBeenCalledExactlyOnceWith(true);
-    expect(hitTest).toHaveBeenCalledTimes(1);
+    expect(peekA.mock.calls).toEqual([[true], [false], [true]]);
+    expect(hitTest).not.toHaveBeenCalled();
   });
 
   it('isolates two boards sharing a scroll ancestor', () => {
@@ -254,7 +255,7 @@ describe('Evidence Board document peek controller', () => {
       fireEvent.pointerOver(cover, hover);
       fireEvent.scroll(scrollArea);
       advance(120);
-      expect(peekA).toHaveBeenCalledExactlyOnceWith(true);
+      expect(peekA.mock.calls).toEqual([[true], [false], [true]]);
       expect(anotherPeek).not.toHaveBeenCalled();
     } finally {
       disconnectAnother();

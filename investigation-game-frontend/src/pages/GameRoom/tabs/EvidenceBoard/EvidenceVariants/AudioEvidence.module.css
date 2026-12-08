@@ -32,7 +32,7 @@
     animation: cassettePreviewSpin 1.4s linear infinite paused;
   }
 
-  :hover:not([data-dragging]) > .previewFrame [data-cassette-reel] {
+  :hover:not([data-dragging]):not(:where([data-evidence-scroll-settling] *)) > .previewFrame [data-cassette-reel] {
     animation-play-state: running;
   }
 }

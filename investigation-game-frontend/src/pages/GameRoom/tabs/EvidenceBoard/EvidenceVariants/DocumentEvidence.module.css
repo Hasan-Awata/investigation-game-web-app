@@ -42,18 +42,12 @@
   pointer-events: none;
 }
 
-.scaledPage {
+.captureSource {
   position: absolute;
-  top: 0;
-  left: 0;
+  inline-size: 0;
+  block-size: 0;
   overflow: hidden;
-  transform: scale(var(--preview-scale));
-  transform-origin: top left;
-}
-
-.scaledPage > * {
-  /* Smooth fine print and rules before shrinking the paper to folder size. */
-  filter: blur(2px);
+  clip-path: inset(50%);
 }
 
 .snapshot {
