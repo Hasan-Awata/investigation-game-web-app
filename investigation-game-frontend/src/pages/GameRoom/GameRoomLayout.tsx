@@ -40,7 +40,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   const { t } = useTranslation();
   const room = useRoomSelection(selectWorkspace);
   const { accumulatedEvidences: initialEvidence, accumulatedCharacters, refreshRoomData, patchRoomData, applyRoomUpdate, closeVisit, signal, queryKey } = useRoomData();
-  const { viewedEvidences, viewedCharacters, markCharacterAsViewed, globalFeedback, setGlobalFeedback, setGameOverData, addGlobalToast } = useRoomUI();
+  const { viewedEvidences, globalFeedback, setGlobalFeedback, setGameOverData, addGlobalToast } = useRoomUI();
 
   const [workspace, setWorkspace] = useState(() => initialWorkspace(room.id));
   if (workspace.roomId !== room.id) {
@@ -114,7 +114,6 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
 
   const hasUnreadEvidence = room.released_evidence_ids?.some(id => !viewedEvidences.has(id))
     ?? accumulatedEvidences.some(evidence => !viewedEvidences.has(evidence.id));
-  const unreadCharacterCount = board.placedIds.filter(id => !viewedCharacters.has(id)).length;
 
   return (
     <DndContext {...drag.contextProps}>
@@ -179,7 +178,6 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
           hasAdded: id => board.selectableIds.has(id),
           addSuspect: pinCharacter,
           removeSuspect: board.removeSuspect,
-          markIntelRead: markCharacterAsViewed,
         }}>
           <RoomWorkspace
             isDragging={drag.isDragging}
@@ -188,12 +186,15 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
             visitedTabs={visitedTabs}
             managementTrust={room.management_trust}
             boardPersistenceError={board.hasPersistenceError}
-            navigation={{ activeTab, hasUnreadEvidence, unreadCharacterCount, onSelectTab: selectWorkspaceTab }}
+            navigation={{
+              activeTab, hasUnreadEvidence, hasUnseenCharacters: board.unseenIds.size > 0, onSelectTab: selectWorkspaceTab,
+            }}
             verdict={{
               pools: board.pools,
               content: characterContent,
               canFile: verdict.canFile,
-              viewedCharacters,
+              unseenIds: board.unseenIds,
+              markCharacterSeen: board.markSeen,
               removeCharacter: board.removeSuspect,
               isSubmitting: verdict.isSubmitting,
               feedback: verdict.feedback,

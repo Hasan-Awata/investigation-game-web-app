@@ -73,8 +73,8 @@ function playableBoard(markEvidenceAsViewed = vi.fn(), {
           accumulatedEvidences={[evidence]} accumulatedCharacters={[]} refreshRoomData={async () => {}}
         >
           <RoomUIProvider
-            viewedEvidences={new Set()} viewedCharacters={new Set()} globalFeedback={null}
-            markEvidenceAsViewed={markEvidenceAsViewed} markCharacterAsViewed={noop}
+            viewedEvidences={new Set()} globalFeedback={null}
+            markEvidenceAsViewed={markEvidenceAsViewed}
             setGameOverData={noop} addGlobalToast={noop} setGlobalFeedback={noop}
           >
             <EvidenceBoardTab isVisible={isVisible} isDragging={isDragging || roomDragActive} />

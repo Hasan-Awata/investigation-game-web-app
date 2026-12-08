@@ -5,7 +5,6 @@ import type { DndContextProps, DragEndEvent } from '@dnd-kit/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RoomDataProvider, RoomUIProvider } from '@/context/RoomContext';
-import { useViewedItems } from '@/hooks/useViewedItems';
 import type { Character, Evidence, GameRoom } from '@/types';
 import { failure, success } from '@/utils/Result';
 import GameRoomLayout from './GameRoomLayout';
@@ -64,13 +63,10 @@ beforeEach(() => {
 });
 
 function LayoutFixture({ accountId }: { accountId: number }) {
-  const { viewedItems, markItemAsViewed } = useViewedItems(accountId, 'characters');
   return <RoomUIProvider
     viewedEvidences={new Set()}
-    viewedCharacters={viewedItems}
     globalFeedback={null}
     markEvidenceAsViewed={noop}
-    markCharacterAsViewed={markItemAsViewed}
     setGameOverData={noop}
     addGlobalToast={noop}
     setGlobalFeedback={noop}
@@ -332,37 +328,57 @@ it.each(['unassigned', 'guilty'] as const)('removes a character from the %s pool
   expect(button('pages.gameRoom.campaign.dossier.add')).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('shows unread indicators and preserves Campaign state when switching workspace tabs', async () => {
-  renderLayout();
+it('keeps new pins highlighted until each card is hovered, independently of the Campaign reader', async () => {
+  const second = { ...character, id: 10, name: 'Morgan' };
+  render(roomLayout(room, undefined, 1, [character, second]));
   const navigation = within(screen.getByRole('navigation'));
   const unreadTitle = 'pages.gameRoom.layout.tabs.unreadIntel';
   expect(within(navigation.getByRole('button', { name: 'pages.gameRoom.layout.tabs.evidences' })).getByTitle(unreadTitle)).toBeVisible();
-  const boardTab = within(navigation.getByRole('button', { name: 'pages.gameRoom.layout.tabs.personsOfInterest' }));
-  const boardUnreadTitle = 'pages.gameRoom.characterFolio.unreadCharacters';
-  expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
+  const boardTab = navigation.getByRole('button', { name: 'pages.gameRoom.layout.tabs.personsOfInterest' });
+  const unseenTitle = 'pages.gameRoom.layout.tabs.unseenCharacters';
+  const unseenDot = () => within(boardTab).queryByTitle(unseenTitle);
+  expect(unseenDot()).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Warehouse district' })).not.toBeInTheDocument();
 
   await selectCharacterFromCampaign();
   expect(screen.getByText('I heard the bell.')).toBeVisible();
-  expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
   const pin = button('pages.gameRoom.campaign.dossier.add');
   fireEvent.click(pin);
   expect(pin).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByText('I heard the bell.')).toBeVisible();
-  expect(boardTab.getByTitle(boardUnreadTitle)).toBeVisible();
+  expect(unseenDot()).toBeVisible();
+  expect(boardTab).toHaveAccessibleDescription(unseenTitle);
   fireEvent.click(button('pages.gameRoom.suspects.card.backgroundIntel'));
   expect(screen.getByText('pages.gameRoom.suspects.card.noBackground')).toBeVisible();
   expect(screen.queryByText('I heard the bell.')).not.toBeInTheDocument();
-  expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
-  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
-  expect(within(suspectsPool()).getAllByText('Avery')).toHaveLength(1);
-  expect(screen.queryByRole('button', { name: 'pages.gameRoom.campaign.dossier.statement' })).not.toBeInTheDocument();
+  fireEvent.click(boardTab);
+  expect(within(suspectsPool()).getByRole('heading', { name: 'Avery' }).closest('[data-unseen]')).toBeVisible();
+  expect(unseenDot()).toBeVisible();
   fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
   expect(button('pages.gameRoom.campaign.dossier.statement')).toBeVisible();
-  fireEvent.click(pin);
-  expect(pin).toHaveAttribute('aria-pressed', 'false');
-  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
-  expect(within(suspectsPool()).queryByText('Avery')).not.toBeInTheDocument();
+  fireEvent.click(button(/Morgan.*campaign.types.character/));
+  fireEvent.click(button('pages.gameRoom.campaign.dossier.add'));
+  fireEvent.click(boardTab);
+  const cardFace = (name: string) => within(suspectsPool()).getByRole('heading', { name });
+  const marker = (name: string) => cardFace(name).closest('[data-unseen]');
+  expect(marker('Avery')).toBeVisible();
+  expect(marker('Morgan')).toBeVisible();
+  fireEvent.pointerOver(cardFace('Avery'));
+  expect(marker('Avery')).toBeNull();
+  expect(marker('Morgan')).toBeVisible();
+  expect(unseenDot()).toBeVisible();
+  fireEvent.pointerOver(cardFace('Morgan'));
+  expect(unseenDot()).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'pages.gameRoom.campaign.dossier.statement' })).not.toBeInTheDocument();
+  fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
+  fireEvent.click(button(/Avery.*campaign.types.character/));
+  const repin = button('pages.gameRoom.campaign.dossier.add');
+  fireEvent.click(repin);
+  expect(repin).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(repin);
+  fireEvent.click(boardTab);
+  expect(marker('Avery')).toBeVisible();
+  expect(unseenDot()).toBeVisible();
 });
 
 it('keeps evidence previews mounted between tab visits in the same room', async () => {

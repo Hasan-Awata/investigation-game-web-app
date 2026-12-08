@@ -17,7 +17,8 @@ it('updates drag highlighting without rebuilding an unchanged card list', () => 
   const props = {
     pool: 'guilty' as const, title: 'Guilty', emptyMessage: 'Drop here',
     characters: [{ id: 1, name: 'Avery' }] as Character[],
-    viewedCharacters: new Set<number>(),
+    unseenIds: new Set<number>(),
+    onSeen: vi.fn(),
     onRemove: vi.fn(),
   };
   const view = render(<CharacterPool {...props} />);
@@ -30,7 +31,7 @@ it('updates drag highlighting without rebuilding an unchanged card list', () => 
 
 it('keeps a labeled empty drop target with the existing placeholder', () => {
   render(<CharacterPool pool="unassigned" title="المشتبه بهم" emptyMessage="Empty"
-    characters={[]} viewedCharacters={new Set()} onRemove={vi.fn()} />);
+    characters={[]} unseenIds={new Set()} onSeen={vi.fn()} onRemove={vi.fn()} />);
   expect(screen.getByRole('region', { name: 'المشتبه بهم' })).not.toHaveClass(styles.suspects);
   expect(screen.getByText('Empty')).toBeVisible();
 });

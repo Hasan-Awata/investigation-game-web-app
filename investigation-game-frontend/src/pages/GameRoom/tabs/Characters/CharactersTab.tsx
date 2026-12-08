@@ -14,16 +14,18 @@ interface CharactersTabProps {
   content?: ComponentProps<typeof RoomContentStatus>;
   pools: Record<CharacterPoolId, readonly Character[]>;
   canFile: boolean;
-  viewedCharacters: ReadonlySet<number>;
+  unseenIds: ReadonlySet<number>;
   isSubmitting: boolean;
   feedback: { type: 'success' | 'error'; message: string } | null;
   removeCharacter: (id: number) => void;
+  markCharacterSeen: (id: number) => void;
   submitVerdict: () => void;
   clearFeedback: () => void;
 }
 
 const CharactersTab = memo(function CharactersTab({
-  isVisible = true, content, pools, canFile, viewedCharacters, isSubmitting, feedback, removeCharacter, submitVerdict, clearFeedback,
+  isVisible = true, content, pools, canFile, unseenIds, isSubmitting, feedback, removeCharacter, markCharacterSeen,
+  submitVerdict, clearFeedback,
 }: CharactersTabProps) {
   const { t } = useTranslation();
   const isReady = useRoomSelection(isVerdictReady);
@@ -38,10 +40,10 @@ const CharactersTab = memo(function CharactersTab({
     {(!loadingRoster || hasCards) && <div className={styles.folio}>
       <CharacterPool pool="unassigned" disabled={!isVisible} title={t('pages.gameRoom.characterFolio.unassigned')}
         emptyMessage={t(`pages.gameRoom.characterFolio.${pools.guilty.length ? 'allSelected' : 'empty'}`)}
-        characters={pools.unassigned} viewedCharacters={viewedCharacters} onRemove={removeCharacter} />
+        characters={pools.unassigned} unseenIds={unseenIds} onSeen={markCharacterSeen} onRemove={removeCharacter} />
       <CharacterPool pool="guilty" disabled={!isVisible} title={t('pages.gameRoom.characterFolio.guilty')}
         emptyMessage={t('pages.gameRoom.characterFolio.dropHint')}
-        characters={pools.guilty} viewedCharacters={viewedCharacters} onRemove={removeCharacter} />
+        characters={pools.guilty} unseenIds={unseenIds} onSeen={markCharacterSeen} onRemove={removeCharacter} />
     </div>}
     {canFile && <FinishCaseAction ready={ready} isSubmitting={isSubmitting} onSubmit={submitVerdict} />}
   </div>;

@@ -8,19 +8,21 @@ export type WorkspaceTab = 'details' | 'evidences' | 'campaign' | 'characters';
 export interface RoomNavigationProps {
   activeTab: WorkspaceTab;
   hasUnreadEvidence: boolean;
-  unreadCharacterCount: number;
+  hasUnseenCharacters: boolean;
   onSelectTab: (tab: WorkspaceTab) => void;
 }
 
-export default function RoomNavigation({ activeTab, hasUnreadEvidence, unreadCharacterCount, onSelectTab, managementTrust }: RoomNavigationProps & { managementTrust: number | null }) {
+export default function RoomNavigation({
+  activeTab, hasUnreadEvidence, hasUnseenCharacters, onSelectTab, managementTrust,
+}: RoomNavigationProps & { managementTrust: number | null }) {
   const { t } = useTranslation();
   const rowRef = useRoomTabIndicator(activeTab);
-  const tabs: { id: WorkspaceTab; label: string; unreadTitle?: string }[] = [
+  const tabs: { id: WorkspaceTab; label: string; indicatorTitle?: string }[] = [
     { id: 'details', label: t('pages.gameRoom.layout.tabs.caseDetails') },
     { id: 'evidences', label: t('pages.gameRoom.layout.tabs.evidences'),
-      unreadTitle: hasUnreadEvidence ? t('pages.gameRoom.layout.tabs.unreadIntel') : undefined },
+      indicatorTitle: hasUnreadEvidence ? t('pages.gameRoom.layout.tabs.unreadIntel') : undefined },
     { id: 'characters', label: t('pages.gameRoom.layout.tabs.personsOfInterest', 'Persons of Interest'),
-      unreadTitle: unreadCharacterCount > 0 ? t('pages.gameRoom.characterFolio.unreadCharacters', { count: unreadCharacterCount }) : undefined },
+      indicatorTitle: hasUnseenCharacters ? t('pages.gameRoom.layout.tabs.unseenCharacters') : undefined },
     { id: 'campaign', label: t('pages.gameRoom.layout.tabs.campaign') },
   ];
 
@@ -29,17 +31,18 @@ export default function RoomNavigation({ activeTab, hasUnreadEvidence, unreadCha
       <nav className={styles.navbar}>
         <div className={styles.navLinks} ref={rowRef}>
           <span className={styles.tabHighlight} aria-hidden="true" />
-          {tabs.map(({ id, label, unreadTitle }) => (
+          {tabs.map(({ id, label, indicatorTitle }) => (
             <button
               key={id}
               type="button"
               data-room-tab={id}
               className={`${styles.tabBtn} ${activeTab === id ? styles.activeTab : ''}`}
+              aria-description={indicatorTitle}
               onClick={() => onSelectTab(id)}
             >
               <span className={styles.tabLabel}>{label}</span>
               <span className={styles.tabInk} aria-hidden="true">{label}</span>
-              {unreadTitle && <span className={styles.unreadIndicator} title={unreadTitle} />}
+              {indicatorTitle && <span className={styles.unreadIndicator} title={indicatorTitle} aria-hidden="true" />}
             </button>
           ))}
         </div>

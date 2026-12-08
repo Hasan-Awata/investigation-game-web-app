@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Character, GameRoom } from '@/types';
 import { groupCharacters, type CharacterPoolId } from '@/utils/characterVerdict';
 import {
@@ -57,6 +57,35 @@ export function usePersonalBoard(
   const cards = useMemo(() => [...pools.unassigned, ...pools.guilty], [pools]);
   const placedIds = useMemo(() => [...characterOrder.unassigned, ...characterOrder.guilty], [characterOrder]);
   const selectableIds = useMemo(() => new Set(placedIds), [placedIds]);
+  const unseenIds = useMemo(() => new Set(placedIds.filter(id => placements.get(id)?.unseen)), [placedIds, placements]);
+
+  const updatePlacement = useCallback((session: BoardSession, id: number, placement: BoardPlacement | null) => {
+    const next = new Map(session.placements);
+    if (placement) next.set(id, placement);
+    else next.delete(id);
+    session.placements = next;
+    if (writeBoardPlacement(session.prefix, id, placement)) {
+      session.unsaved.delete(id);
+    } else {
+      session.unsaved.set(id, placement);
+    }
+    session.hasPersistenceError = session.unsaved.size > 0;
+    setSnapshot({ ...session });
+  }, []);
+
+  const markSeen = useCallback((id: number) => {
+    const session = sessionRef.current;
+    if (!session || session.prefix !== prefix || !releasedIds.has(id) || !session.placements.get(id)?.unseen) return;
+    const unsaved = session.unsaved.get(id);
+    const saved = readBoardPlacement(session.prefix, id);
+    const placement = unsaved === undefined ? (saved === null ? session.placements.get(id) : saved) : unsaved;
+    if (!placement?.unseen) {
+      reconcileStorage(session);
+      setSnapshot({ ...session });
+      return;
+    }
+    updatePlacement(session, id, { pool: placement.pool, order: placement.order });
+  }, [prefix, releasedIds, updatePlacement]);
 
   const changePlacement = (id: number, pool?: CharacterPoolId | null) => {
     const session = sessionRef.current;
@@ -66,33 +95,23 @@ export function usePersonalBoard(
     const unsaved = session.unsaved.get(id);
     const existing = unsaved === undefined ? (saved === null ? displayed : saved) : unsaved;
     if (pool === undefined && existing) {
-      if (existing.pool !== displayed?.pool || existing.order !== displayed.order) {
+      if (existing.pool !== displayed?.pool || existing.order !== displayed.order || existing.unseen !== displayed.unseen) {
         reconcileStorage(session);
         setSnapshot({ ...session });
       }
       return false;
     }
     if (pool && !existing) return false;
-    const next = new Map(session.placements);
     let placement: BoardPlacement | null = null;
-    if (pool === null) {
-      next.delete(id);
-    } else {
+    if (pool !== null) {
       let order = Date.now();
       for (const previous of session.placements.values()) {
         order = Math.max(order, Math.min(previous.order + 1, Number.MAX_SAFE_INTEGER));
       }
       placement = { pool: pool ?? 'unassigned', order };
-      next.set(id, placement);
+      if (pool === undefined || existing?.unseen) placement.unseen = true;
     }
-    session.placements = next;
-    if (writeBoardPlacement(session.prefix, id, placement)) {
-      session.unsaved.delete(id);
-    } else {
-      session.unsaved.set(id, placement);
-    }
-    session.hasPersistenceError = session.unsaved.size > 0;
-    setSnapshot({ ...session });
+    updatePlacement(session, id, placement);
     return true;
   };
 
@@ -101,6 +120,8 @@ export function usePersonalBoard(
     cards,
     selectableIds,
     placedIds,
+    unseenIds,
+    markSeen,
     hasPersistenceError: current?.hasPersistenceError ?? false,
     addSuspect: (id: number) => changePlacement(id),
     removeSuspect: (id: number) => changePlacement(id, null),

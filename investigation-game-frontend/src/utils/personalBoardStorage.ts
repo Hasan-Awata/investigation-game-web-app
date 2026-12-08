@@ -3,6 +3,7 @@ import type { CharacterPoolId, CharacterPoolOrder } from './characterVerdict';
 export interface BoardPlacement {
   pool: CharacterPoolId;
   order: number;
+  unseen?: true;
 }
 
 export function isBoardId(id: unknown): id is number {
@@ -24,7 +25,9 @@ function decodePlacement(raw: string | null): BoardPlacement | undefined {
   if (value === null || typeof value !== 'object' || !('pool' in value) || !('order' in value)) return;
   if (value.pool !== 'guilty' && value.pool !== 'unassigned') return;
   if (!isBoardId(value.order)) return;
-  return { pool: value.pool, order: value.order };
+  const placement: BoardPlacement = { pool: value.pool, order: value.order };
+  if ('unseen' in value && value.unseen === true) placement.unseen = true;
+  return placement;
 }
 
 export function readPersonalBoard(prefix: string): Map<number, BoardPlacement> | null {

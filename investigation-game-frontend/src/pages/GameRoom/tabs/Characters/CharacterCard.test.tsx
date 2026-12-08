@@ -18,25 +18,26 @@ vi.mock('@dnd-kit/core', () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 const character = { id: 9, name: 'Avery', background: 'Filed witness statement.' } as Character;
-const unread = 'pages.gameRoom.characterFolio.unreadIntel';
+const newlyPinned = 'pages.gameRoom.characterFolio.newlyPinned';
+const onSeen = vi.fn();
 const removeLabel = 'pages.gameRoom.characterFolio.removeFromBoard';
 const onRemove = vi.fn();
 
 beforeEach(() => vi.clearAllMocks());
 
-it('preserves the portrait, name, deceased stamp and accessible unread indicator without an Intel reader', () => {
-  const view = render(<CharacterCard character={{ ...character, current_status: 'deceased' }} isUnread onRemove={onRemove} />);
+it('preserves the portrait, name, deceased stamp and accessible newly pinned status without an Intel reader', () => {
+  const view = render(<CharacterCard character={{ ...character, current_status: 'deceased' }} isUnseen onRemove={onRemove} onSeen={onSeen} />);
   const draggable = screen.getByRole('heading', { name: character.name }).closest('[aria-roledescription="draggable"]');
-  expect(draggable).toHaveAccessibleDescription(unread);
+  expect(draggable).toHaveAccessibleDescription(newlyPinned);
   expect(screen.getByText('pages.gameRoom.characters.deceased')).toBeVisible();
   expect(screen.queryByText(character.background!)).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: removeLabel })).toBeVisible();
-  view.rerender(<CharacterCard character={character} isUnread={false} onRemove={onRemove} />);
+  view.rerender(<CharacterCard character={character} isUnseen={false} onRemove={onRemove} onSeen={onSeen} />);
   expect(draggable).not.toHaveAttribute('aria-describedby');
 });
 
 it('preserves pointer and touch drag activation on the card face', () => {
-  render(<CharacterCard character={character} isUnread={false} onRemove={onRemove} />);
+  render(<CharacterCard character={character} isUnseen={false} onRemove={onRemove} onSeen={onSeen} />);
   const name = screen.getByRole('heading', { name: character.name });
   fireEvent.pointerDown(name);
   fireEvent.touchStart(name);
@@ -48,7 +49,7 @@ it('preserves pointer and touch drag activation on the card face', () => {
 });
 
 it('removes only the selected character without starting a drag', () => {
-  render(<CharacterCard character={character} isUnread={false} onRemove={onRemove} />);
+  render(<CharacterCard character={character} isUnseen={false} onRemove={onRemove} onSeen={onSeen} />);
   const remove = screen.getByRole('button', { name: removeLabel });
   fireEvent.pointerDown(remove);
   fireEvent.touchStart(remove);
@@ -67,11 +68,11 @@ it('keeps the drag preview visual only', () => {
 });
 
 it('falls back from a broken portrait and retries when the portrait URL changes', () => {
-  const view = render(<CharacterCard character={{ ...character, img_url: '/missing.jpg' }} isUnread={false} onRemove={onRemove} />);
+  const view = render(<CharacterCard character={{ ...character, img_url: '/missing.jpg' }} isUnseen={false} onRemove={onRemove} onSeen={onSeen} />);
   const portrait = screen.getByAltText('');
   fireEvent.error(portrait);
   expect(portrait).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: character.name })).toBeVisible();
-  view.rerender(<CharacterCard character={{ ...character, img_url: '/replacement.jpg' }} isUnread={false} onRemove={onRemove} />);
+  view.rerender(<CharacterCard character={{ ...character, img_url: '/replacement.jpg' }} isUnseen={false} onRemove={onRemove} onSeen={onSeen} />);
   expect(screen.getByAltText('')).toHaveAttribute('src', '/replacement.jpg');
 });

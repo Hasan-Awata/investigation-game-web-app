@@ -38,6 +38,7 @@ it('keeps independent account and room boards and restores pool order across ree
     first.result.current.addSuspect(5);
     first.result.current.moveSuspect(7, 'guilty');
     first.result.current.moveSuspect(5, 'guilty');
+    first.result.current.markSeen(7);
     expect(first.result.current.addSuspect(7)).toBe(false);
     guest.result.current.addSuspect(5);
   });
@@ -52,6 +53,7 @@ it('keeps independent account and room boards and restores pool order across ree
   restored.rerender(scope);
   expect(ids(restored.result.current.pools.unassigned)).toEqual([3]);
   expect(ids(restored.result.current.pools.guilty)).toEqual([7, 5]);
+  expect(restored.result.current.unseenIds).toEqual(new Set([3, 5]));
   restored.rerender({ ...scope, room: { ...scope.room, id: 3 } });
   expect(restored.result.current.cards).toEqual([]);
   restored.rerender({ ...scope, accountId: 2 });
@@ -70,6 +72,7 @@ it('ignores malformed and stale records without pruning IDs during delayed snaps
   expect(localStorage.getItem(prefix + '3')).toBe('{"pool":"guilty","order":1}');
   hook.rerender(scope);
   expect(ids(hook.result.current.cards)).toEqual([3]);
+  expect(hook.result.current.unseenIds.size).toBe(0);
   act(() => {
     hook.result.current.moveSuspect(5, 'guilty');
     expect(hook.result.current.addSuspect(99)).toBe(false);
@@ -111,14 +114,34 @@ it('keeps memory-only progress visible and usable on a failed storage write', ()
     act(() => {
       hook.result.current.addSuspect(3);
       hook.result.current.moveSuspect(3, 'guilty');
+      hook.result.current.markSeen(3);
       expect(hook.result.current.getGuiltyIds()).toEqual([3]);
     });
     expect(hook.result.current.hasPersistenceError).toBe(true);
     expect(ids(hook.result.current.pools.guilty)).toEqual([3]);
+    expect(hook.result.current.unseenIds.size).toBe(0);
     expect(localStorage.getItem(prefix + '3')).toBeNull();
   } finally {
     storage.mockRestore();
   }
+});
+
+it('marks a pin seen without overwriting a move or reviving an unpin from another tab', () => {
+  const first = setup();
+  act(() => {
+    first.result.current.addSuspect(3);
+    first.result.current.addSuspect(5);
+  });
+  const second = setup();
+  act(() => {
+    second.result.current.moveSuspect(3, 'guilty');
+    second.result.current.removeSuspect(5);
+    first.result.current.markSeen(3);
+    first.result.current.markSeen(5);
+  });
+  expect(ids(first.result.current.pools.guilty)).toEqual([3]);
+  expect(first.result.current.unseenIds.size).toBe(0);
+  expect(localStorage.getItem(prefix + 5)).toBeNull();
 });
 
 it('removes pinned characters from the board and verdict across reentry', () => {

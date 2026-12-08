@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FolderSimple, PushPin, Quotes } from '@phosphor-icons/react';
 import { useRoomRecords } from '@/context/RoomContentContext';
@@ -17,13 +17,10 @@ const selectReleased = (room: GameRoom) => room.released_characters !== undefine
 export default function CampaignCharacterPreview({ character, isVisible }: { character: Character; isVisible: boolean }) {
   const { t } = useTranslation();
   const isReleased = useRoomSelection(selectReleased);
-  const { hasAdded, addSuspect, removeSuspect, markIntelRead } = usePersonalBoardActions();
+  const { hasAdded, addSuspect, removeSuspect } = usePersonalBoardActions();
   const [reader, setReader] = useState<Reader>('statement');
   const content = useRoomRecords('dossier', isReleased ? [character.id] : [], isVisible);
   const dossier = isReleased ? content.records[0] : character;
-  useEffect(() => {
-    if (isReleased && reader === 'intel' && dossier) markIntelRead(character.id);
-  }, [character.id, dossier, markIntelRead, reader, isReleased]);
   const contentId = useId();
   const headingId = useId();
   const added = hasAdded(character.id);
@@ -35,11 +32,6 @@ export default function CampaignCharacterPreview({ character, isVisible }: { cha
   const SwitchIcon = showingIntel ? Quotes : FolderSimple;
   const switchLabel = showingIntel ? statementLabel : intelLabel;
 
-  const toggleReader = () => {
-    if (!isReleased && !showingIntel) markIntelRead(character.id);
-    setReader(showingIntel ? 'statement' : 'intel');
-  };
-
   const text = showingIntel
     ? dossier?.background?.trim() || t('pages.gameRoom.suspects.card.noBackground')
     : dossier?.statement?.trim() || t('pages.gameRoom.campaign.dossier.noStatement');
@@ -48,7 +40,7 @@ export default function CampaignCharacterPreview({ character, isVisible }: { cha
     <CampaignPreviewShell className={styles['character-preview']}>
       <div className={styles['top-right-actions']}>
         <button type="button" className={styles['preview-action']} aria-label={switchLabel} title={switchLabel}
-          aria-controls={contentId} onClick={toggleReader}>
+          aria-controls={contentId} onClick={() => setReader(showingIntel ? 'statement' : 'intel')}>
           <SwitchIcon size={20} aria-hidden="true" />
         </button>
         <button type="button" className={styles['preview-action']} aria-label={pinLabel}

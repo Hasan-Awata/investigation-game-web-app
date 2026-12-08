@@ -59,8 +59,7 @@ describe('shared level preview', () => {
     };
     const second = { ...character, id: 2, name: 'Other witness', current_status: 'available' as const, img_url: null };
     const outsideZone = { ...second, id: 3, zone_id: 2, name: 'Different district' };
-    const markIntelRead = vi.fn();
-    const board = { markIntelRead, hasAdded: () => false, addSuspect: vi.fn(), removeSuspect: vi.fn() };
+    const board = { hasAdded: () => false, addSuspect: vi.fn(), removeSuspect: vi.fn() };
     const refresh = vi.fn();
     const content = (characters: Character[]) => (
       <RoomDataProvider room={mocks.room} accumulatedEvidences={[]} accumulatedCharacters={characters} refreshRoomData={refresh}>
@@ -92,7 +91,6 @@ describe('shared level preview', () => {
     expect(view.container.querySelector('[aria-hidden="true"] > svg circle')).toBeInTheDocument();
     expect(within(reader).getByText('The label read <sealed>.')).toBeVisible();
     expect(reader.querySelector('sealed')).toBeNull();
-    expect(markIntelRead).not.toHaveBeenCalled();
     reader.focus();
     reader.scrollTop = 42;
     view.rerender(content([{ ...character }, second, outsideZone]));
@@ -103,7 +101,6 @@ describe('shared level preview', () => {
     expect(screen.getByRole('region', { name: 'pages.gameRoom.suspects.card.backgroundIntel' })).toHaveTextContent('Worked at the vault.');
     expect(switchDossier).toHaveAccessibleName('pages.gameRoom.campaign.dossier.statement');
     expect(switchDossier).not.toHaveAttribute('aria-pressed');
-    expect(markIntelRead).toHaveBeenCalledExactlyOnceWith(character.id);
     fireEvent.click(switchDossier);
     expect(screen.getByRole('region', { name: 'pages.gameRoom.campaign.dossier.statement' })).toHaveTextContent('I heard the bell.');
     expect(switchDossier).toHaveAccessibleName('pages.gameRoom.suspects.card.backgroundIntel');
@@ -218,7 +215,7 @@ it('loads campaign summaries, the selected lead, workspace records, and dossier 
     ...roomSnapshot(deferredFixture.active).room,
     content_stamps: Object.fromEntries(Object.entries(records).map(([key, payload]) => [key, createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16)])), released_characters: [{ id: 1, zone_id: 1, current_status: 'available' }],
   };
-  const board = { markIntelRead: vi.fn(), hasAdded: () => false, addSuspect: vi.fn(), removeSuspect: vi.fn() };
+  const board = { hasAdded: () => false, addSuspect: vi.fn(), removeSuspect: vi.fn() };
   const view = render(<RoomDataProvider room={room} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}>
     <RoomContentContext value={new RoomContentCache(1, "campaign-test", room.content_stamps ?? {})}>
       <PersonalBoardContext.Provider value={board}><CampaignTab /></PersonalBoardContext.Provider>

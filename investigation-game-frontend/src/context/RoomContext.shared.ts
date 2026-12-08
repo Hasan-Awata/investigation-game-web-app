@@ -34,10 +34,8 @@ export interface RoomDataState {
 
 export interface RoomUIState {
   viewedEvidences: Set<number>;
-  viewedCharacters: Set<number>;
   globalFeedback: GlobalFeedback | null;
   markEvidenceAsViewed: (id: number) => void;
-  markCharacterAsViewed: (id: number) => void;
   setGameOverData: (message: string, stats?: FinalStats) => void;
   addGlobalToast: (toast: Omit<ToastNotification, 'id'>) => void;
   setGlobalFeedback: (feedback: GlobalFeedback | null) => void;

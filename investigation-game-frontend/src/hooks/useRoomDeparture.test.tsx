@@ -45,7 +45,7 @@ it('sends departure only for real pagehide and removes its listener on teardown'
 it('cleans up and navigates only after successful explicit departure', async () => {
   const boardKey = personalBoardPrefix(1, 1) + '7';
   localStorage.setItem(boardKey, '{"pool":"guilty","order":1}');
-  sessionStorage.setItem('room_1_account_1_viewed_characters', '[7]');
+  sessionStorage.setItem('room_ABC123_viewed_evidence', '[7]');
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -61,7 +61,7 @@ it('cleans up and navigates only after successful explicit departure', async () 
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('/'));
   expect(clearRoomSessionData).toHaveBeenCalledWith(1, 'ABC123');
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cases'] });
-  expect(sessionStorage.getItem('room_1_account_1_viewed_characters')).toBeNull();
+  expect(sessionStorage.getItem('room_ABC123_viewed_evidence')).toBeNull();
   expect(localStorage.getItem(boardKey)).toBe('{"pool":"guilty","order":1}');
   localStorage.removeItem(boardKey);
 });

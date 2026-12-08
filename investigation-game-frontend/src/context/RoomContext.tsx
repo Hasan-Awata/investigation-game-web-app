@@ -21,15 +21,13 @@ export function RoomDataProvider({
 }
 
 export function RoomUIProvider({
-  children, viewedEvidences, viewedCharacters, globalFeedback,
-  markEvidenceAsViewed, markCharacterAsViewed,
+  children, viewedEvidences, globalFeedback, markEvidenceAsViewed,
   setGameOverData, addGlobalToast, setGlobalFeedback
 }: RoomUIState & { children: ReactNode }) {
   const value = useMemo(() => ({
-    viewedEvidences, viewedCharacters, globalFeedback,
-    markEvidenceAsViewed, markCharacterAsViewed,
+    viewedEvidences, globalFeedback, markEvidenceAsViewed,
     setGameOverData, addGlobalToast, setGlobalFeedback
-  }), [viewedEvidences, viewedCharacters, globalFeedback, markEvidenceAsViewed, markCharacterAsViewed, setGameOverData, addGlobalToast, setGlobalFeedback]);
+  }), [viewedEvidences, globalFeedback, markEvidenceAsViewed, setGameOverData, addGlobalToast, setGlobalFeedback]);
 
   return <RoomUIContext.Provider value={value}>{children}</RoomUIContext.Provider>;
 }

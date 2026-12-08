@@ -195,8 +195,7 @@
     "gameRoom": {
       "content": { "loading": "جارٍ تحميل محتوى التحقيق…", "failed": "تعذّر تحميل محتوى التحقيق." },
       "characterFolio": {
-        "unreadIntel": "معلومات جديدة",
-        "unreadCharacters": "الشخصيات ذات المعلومات غير المقروءة ({{count}})",
+        "newlyPinned": "ثُبّتت حديثًا",
         "guilty": "مذنب",
         "unassigned": "المشتبه بهم",
         "allSelected": "أعد شخصًا إلى هنا لاستبعاده من اتهامك.",
@@ -232,6 +231,7 @@
           "caseDetails": "تفاصيل القضية",
           "evidences": "الأدلة",
           "personsOfInterest": "الأشخاص",
+          "unseenCharacters": "شخصيات لم تُشاهد بعد",
           "campaign": "الخريطة",
           "unreadIntel": "معلومات جديدة",
           "returnToMenu": "مغادرة الجلسة"

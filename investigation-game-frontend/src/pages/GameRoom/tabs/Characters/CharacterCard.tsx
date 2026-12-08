@@ -8,9 +8,10 @@ import styles from './CharacterCard.module.css';
 
 interface CharacterCardProps {
   character: Character;
-  isUnread: boolean;
+  isUnseen: boolean;
   active?: boolean;
   onRemove: (id: number) => void;
+  onSeen: (id: number) => void;
 }
 
 function CharacterFace({ character, active, deferred }: { character: Character; active?: boolean; deferred?: boolean }) {
@@ -25,22 +26,30 @@ function CharacterFace({ character, active, deferred }: { character: Character; 
   );
 }
 
-export default function CharacterCard({ character, isUnread, active, onRemove }: CharacterCardProps) {
+export default function CharacterCard({ character, isUnseen, active, onRemove, onSeen }: CharacterCardProps) {
   const { t } = useTranslation();
-  const unreadId = useId();
+  const unseenId = useId();
   const removeLabel = t('pages.gameRoom.characterFolio.removeFromBoard', { name: character.name });
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `character-${character.id}`,
     data: { type: 'CHARACTER', characterId: character.id },
   });
+  const markSeen = isUnseen && active !== false && !isDragging ? () => onSeen(character.id) : undefined;
 
   return (
-    <div className={styles.characterCard} data-dragging={isDragging} data-unread={isUnread || undefined}>
+    <div
+      className={styles.characterCard}
+      data-dragging={isDragging}
+      data-unseen={isUnseen || undefined}
+      onPointerEnter={event => { if (event.pointerType !== 'touch') markSeen?.(); }}
+      onPointerDown={event => { if (event.pointerType === 'touch') markSeen?.(); }}
+      onFocus={event => { if (event.target.matches(':focus-visible')) markSeen?.(); }}
+    >
       <div
         ref={setNodeRef}
         {...attributes}
         {...listeners}
-        aria-describedby={[attributes['aria-describedby'], isUnread ? unreadId : null].filter(Boolean).join(' ') || undefined}
+        aria-describedby={[attributes['aria-describedby'], isUnseen ? unseenId : null].filter(Boolean).join(' ') || undefined}
         className={styles.face}
       >
         <CharacterFace character={character} active={active} deferred />
@@ -49,7 +58,7 @@ export default function CharacterCard({ character, isUnread, active, onRemove }:
         disabled={isDragging || active === false} onClick={() => onRemove(character.id)}>
         <PushPinSlashIcon size={18} aria-hidden="true" />
       </button>
-      {isUnread && <span id={unreadId} hidden>{t('pages.gameRoom.characterFolio.unreadIntel')}</span>}
+      {isUnseen && <span id={unseenId} hidden>{t('pages.gameRoom.characterFolio.newlyPinned')}</span>}
     </div>
   );
 }

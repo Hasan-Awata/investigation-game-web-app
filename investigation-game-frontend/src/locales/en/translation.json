@@ -176,13 +176,13 @@
           "caseDetails": "Case details",
           "evidences": "Evidence",
           "personsOfInterest": "Persons of interest",
+          "unseenCharacters": "Unseen characters",
           "campaign": "Map",
           "unreadIntel": "New information"
         }
       },
       "characterFolio": {
-        "unreadIntel": "New intel",
-        "unreadCharacters": "Characters with unread Intel ({{count}})",
+        "newlyPinned": "Newly pinned",
         "guilty": "Guilty",
         "unassigned": "Suspects",
         "allSelected": "Return someone here to remove them from your accusation.",

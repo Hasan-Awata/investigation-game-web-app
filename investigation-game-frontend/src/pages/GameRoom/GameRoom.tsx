@@ -56,9 +56,7 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
   } = useGameRoom(inviteCode, token);
   useRoomPageHide(pageRegistration?.room.id, inviteCode, pageRegistration?.departure_generation, token);
 
-  const { viewedItems: viewedEvidences, markItemAsViewed: markEvidenceAsViewed } = useViewedItems(room?.invite_code, 'evidence');
-  const { viewedItems: viewedCharacters, markItemAsViewed: markCharacterAsViewed } =
-    useViewedItems(room && accountId ? `${room.id}_account_${accountId}` : undefined, 'characters');
+  const { viewedItems: viewedEvidences, markItemAsViewed: markEvidenceAsViewed } = useViewedItems(room?.invite_code);
 
   const [resolution, setResolution] = useState<{ inviteCode: string | undefined; message: string } | null>(null);
   const resolutionMessage = resolution?.inviteCode === inviteCode ? resolution?.message ?? null : null;
@@ -157,7 +155,6 @@ function RoomSession({ inviteCode, token, accountId }: { inviteCode: string | un
       {syncError && <RoomSyncStatus canRetry={canRetry} />}
       <RoomUIProvider
         viewedEvidences={viewedEvidences} markEvidenceAsViewed={markEvidenceAsViewed}
-        viewedCharacters={viewedCharacters} markCharacterAsViewed={markCharacterAsViewed}
         setGameOverData={setGameOverData}
         addGlobalToast={addGlobalToast}
         globalFeedback={globalFeedback} setGlobalFeedback={setGlobalFeedback}

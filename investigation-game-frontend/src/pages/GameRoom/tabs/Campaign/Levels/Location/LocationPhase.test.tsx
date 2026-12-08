@@ -10,7 +10,7 @@ import type { GlobalFeedback } from '@/context/RoomContext';
 
 function FeedbackHarness({ sceneLevel = level }: { sceneLevel?: Level }) {
   const [feedback, setFeedback] = useState<GlobalFeedback | null>(null);
-  return <RoomUIProvider viewedEvidences={new Set<number>()} viewedCharacters={new Set<number>()} markEvidenceAsViewed={vi.fn()} markCharacterAsViewed={vi.fn()} setGameOverData={vi.fn()} addGlobalToast={vi.fn()} globalFeedback={feedback} setGlobalFeedback={setFeedback}>
+  return <RoomUIProvider viewedEvidences={new Set<number>()} markEvidenceAsViewed={vi.fn()} setGameOverData={vi.fn()} addGlobalToast={vi.fn()} globalFeedback={feedback} setGlobalFeedback={setFeedback}>
     {feedback && <div role="alert">{feedback.message}</div>}
     <LocationPhase level={sceneLevel} />
   </RoomUIProvider>;
@@ -78,7 +78,7 @@ describe('LocationPhase', () => {
           accumulatedCharacters={[]}
           refreshRoomData={refreshRoomData}
         >
-          <RoomUIProvider viewedEvidences={new Set<number>()} viewedCharacters={new Set<number>()} markEvidenceAsViewed={vi.fn()} markCharacterAsViewed={vi.fn()} setGameOverData={vi.fn()} addGlobalToast={vi.fn()} globalFeedback={null} setGlobalFeedback={vi.fn()}><LocationPhase level={level} /></RoomUIProvider>
+          <RoomUIProvider viewedEvidences={new Set<number>()} markEvidenceAsViewed={vi.fn()} setGameOverData={vi.fn()} addGlobalToast={vi.fn()} globalFeedback={null} setGlobalFeedback={vi.fn()}><LocationPhase level={level} /></RoomUIProvider>
         </RoomDataProvider>
       </QueryClientProvider>,
     );
