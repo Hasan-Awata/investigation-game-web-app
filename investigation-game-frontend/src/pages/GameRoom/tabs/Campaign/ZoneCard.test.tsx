@@ -30,6 +30,31 @@ function openZone(currentZone = zone) {
   return { dialog, onClose, onEnter };
 }
 
+it('fits already-loaded artwork when the map remounts on return from a zone', () => {
+  const measurements = [
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true),
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(1600),
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1600),
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900),
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800),
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(360),
+  ];
+
+  try {
+    const map = <CampaignMap zones={[zone]} unlockedLevelIds={new Set()} charactersByZone={new Map()}
+      onEnterZone={vi.fn()} returnPinId={zone.id} mapImageUrl="/map.png" />;
+    const { container, rerender } = render(map);
+    rerender(null);
+    rerender(map);
+
+    const artwork = container.querySelector('img');
+    expect(artwork?.parentElement?.parentElement?.style.transform).toContain('scale(0.515)');
+    expect(screen.getByRole('button', { name: zone.title })).toHaveFocus();
+  } finally {
+    measurements.forEach(measurement => measurement.mockRestore());
+  }
+});
+
 it('sorts lead previews and hides undiscovered titles', () => {
   const { dialog } = openZone();
   const rows = within(dialog).getAllByRole('listitem');

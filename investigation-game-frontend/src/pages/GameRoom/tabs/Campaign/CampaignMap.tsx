@@ -52,6 +52,7 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
   const imageRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<ReactZoomPanPinchContentRef>(null);
+  const updateTransformRef = useRef<(() => void) | null>(null);
   const previousLayout = useRef<{ source: string; width: number; height: number } | null>(null);
   const source = map || assetUrl('/Maps/tactical-damascus-blueprint.png');
   const returnPin = useRef<HTMLButtonElement>(null);
@@ -112,12 +113,14 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
       previousLayout.current = { source, width, height };
     };
 
+    updateTransformRef.current = updateTransform;
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updateTransform);
     observer?.observe(viewport);
     image.addEventListener('load', updateTransform);
     updateTransform();
 
     return () => {
+      updateTransformRef.current = null;
       observer?.disconnect();
       image.removeEventListener('load', updateTransform);
     };
@@ -132,7 +135,11 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
         </div>
       )}
       <TransformWrapper
-        ref={controlsRef}
+        onInit={controls => {
+          // A cached image can be measurable before the transform elements initialize.
+          controlsRef.current = controls;
+          updateTransformRef.current?.();
+        }}
         limitToBounds={true}
         disablePadding={true}
         wheel={{ disabled: true }}
