@@ -383,8 +383,9 @@ describe('paper evidence templates', () => {
     expect(screen.getByRole('img', { name: 'توقيع المُعتمِد' })).toHaveAttribute('src', expect.stringContaining('/signatures/signature_12.svg'));
     expect(screen.getByText('نسخة مصدّقة')).toBeVisible();
     expect(screen.queryByText('سري', { exact: true })).not.toBeInTheDocument();
-    const [roundStamp, authorityStamp] = screen.getAllByRole('img', { name: 'معتمد رسميًا' });
-    expect(roundStamp).toHaveAttribute('src', expect.stringContaining('/stamps/officially-certified-ar.png'));
+    const roundStamp = screen.getByRole('img', { name: 'وثيقة رسمية · قيد التحقيق' });
+    const authorityStamp = screen.getByRole('img', { name: 'معتمد رسميًا' });
+    expect(roundStamp).toHaveAttribute('src', expect.stringContaining('/stamps/under-investigation-ar.png'));
     expect(roundStamp.parentElement).toContainElement(screen.getByText('طُوبقت القيود مع كشف الأمانات الأصلي'));
     expect(authorityStamp.parentElement).toContainElement(screen.getByText('هيئة مكافحة الفساد'));
     expect(screen.getByText('FFD-2048')).toBeVisible();

@@ -15,8 +15,18 @@ const caseFields = ['case_number', 'subject', 'target', 'depository_institution'
 const signoffFields = ['prepared_by', 'prepared_date', 'approved_by', 'approved_date'];
 const signatureFields = new Map([['prepared_by', 'prepared_signature'], ['approved_by', 'approved_signature']]);
 const copy = {
-  en: { title: 'Financial Record', empty: 'No transactions recorded.', authority: 'Anti-Corruption Authority' },
-  ar: { title: 'كشف سجل مالي', empty: 'لا توجد معاملات مسجّلة.', authority: 'هيئة مكافحة الفساد' },
+  en: {
+    title: 'Financial Record',
+    empty: 'No transactions recorded.',
+    authority: 'Anti-Corruption Authority',
+    reconciliation: 'Entries match the original trust statement',
+  },
+  ar: {
+    title: 'كشف سجل مالي',
+    empty: 'لا توجد معاملات مسجّلة.',
+    authority: 'هيئة مكافحة الفساد',
+    reconciliation: 'طُوبقت القيود مع كشف الأمانات الأصلي',
+  },
 };
 
 function amountWithoutCurrency(amount: string) {
@@ -32,6 +42,7 @@ export default function Layout(layout: LayoutProps) {
   const transactions = rowValues(values, 'transactions');
 
   const certifiedStamp = documentStamp('officially_certified', locale);
+  const investigationStamp = documentStamp('under_investigation', locale);
   const classificationStamp = documentStamp('top_secret', locale);
   const fileId = value('file_id');
   const pageReference = value('page_reference');
@@ -108,9 +119,9 @@ export default function Layout(layout: LayoutProps) {
           </dl>
           <div className={styles.attestation}>
             <dl>{detail('declassification')}</dl>
-            {certifiedStamp && <div className={styles.roundStamp}>
-              <img src={certifiedStamp.url} alt={certifiedStamp.frame ? '' : certifiedStamp.label[locale]} draggable={false} />
-              <bdi className={stampText.ink}>طُوبقت القيود مع كشف الأمانات الأصلي</bdi>
+            {investigationStamp && <div className={styles.roundStamp}>
+              <img src={investigationStamp.url} alt={investigationStamp.label[locale]} draggable={false} />
+              <bdi className={stampText.ink}>{copy[locale].reconciliation}</bdi>
             </div>}
             {certifiedStamp && <div className={styles.authorityStamp}>
               <img src={certifiedStamp.url} alt={certifiedStamp.label[locale]} width={359} height={441} draggable={false} />

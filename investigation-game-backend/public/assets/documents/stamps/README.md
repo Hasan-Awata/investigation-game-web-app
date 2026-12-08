@@ -7,7 +7,7 @@ Use matching `-ar` and `-en` filename suffixes to register both images under one
 | Asset ID | Artwork | Use |
 | --- | --- | --- |
 | `top_secret` | Top Secret · Case File | Supplies the inked border for the compact Financial Records archive stamp |
-| `under_investigation` | Official Document · Under Investigation | Replaces saved Filed stamp artwork |
+| `under_investigation` | Official Document · Under Investigation | Financial Records reconciliation stamp and saved Filed stamp artwork |
 | `verified_evidence` | Verified Evidence · Original Copy | Phone Records footer |
 | `officially_certified` | Officially Certified | Financial Records Anti-Corruption Authority and saved Reviewed stamp artwork |
 
