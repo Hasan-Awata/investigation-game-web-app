@@ -14,8 +14,13 @@ it('renders every registry icon as an accessible decorative local SVG', () => {
   expect(container.querySelectorAll('svg')).toHaveLength(Object.keys(notificationIcons).length);
   for (const icon of container.querySelectorAll('svg')) {
     expect(icon).toHaveAttribute('aria-hidden', 'true');
-    expect(icon).toHaveAttribute('viewBox', '0 0 24 24');
-    expect(icon).toHaveAttribute('stroke', 'currentColor');
+    expect(icon).toHaveAttribute('data-notification-icon');
+    if (icon.getAttribute('data-notification-icon') === 'pin') {
+      expect(icon).toHaveAttribute('fill', 'currentColor');
+    } else {
+      expect(icon).toHaveAttribute('viewBox', '0 0 24 24');
+      expect(icon).toHaveAttribute('stroke', 'currentColor');
+    }
   }
   expect(container.querySelector('img')).toBeNull();
 });
@@ -25,10 +30,11 @@ it('preserves gameplay ordering and content with distinct event icons', () => {
     { id: '1', type: 'evidence', title: 'Evidence', message: 'Evidence recovered', icon: 'evidenceRecovered' },
     { id: '2', type: 'level', title: 'Lead', message: 'Lead unlocked', icon: 'phaseUnlocked' },
     { id: '3', type: 'system', title: 'Casualty', message: 'Person deceased', icon: 'casualtyIdentified' },
+    { id: '4', type: 'character', title: 'Pinned', message: 'Character pinned', icon: 'pin' },
   ]} />);
   expect(screen.getByText('Evidence recovered')).toBeInTheDocument();
   expect([...document.querySelectorAll('[data-notification-icon]')].map(el => el.getAttribute('data-notification-icon')))
-    .toEqual(['evidenceRecovered', 'phaseUnlocked', 'casualtyIdentified']);
+    .toEqual(['evidenceRecovered', 'phaseUnlocked', 'casualtyIdentified', 'pin']);
 });
 
 it('keeps admin rich messages and loading updates while replacing default icons', () => {

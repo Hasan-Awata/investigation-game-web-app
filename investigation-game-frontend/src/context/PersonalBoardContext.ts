@@ -1,8 +1,10 @@
 import { createContext, useContext } from 'react';
+import type { Character } from '@/types';
 
 interface PersonalBoardActions {
   hasAdded: (id: number) => boolean;
-  addSuspect: (id: number) => void;
+  addSuspect: (character: Pick<Character, 'id' | 'name'>) => void;
+  removeSuspect: (id: number) => void;
   markIntelRead: (id: number) => void;
 }
 

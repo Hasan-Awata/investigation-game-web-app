@@ -33,12 +33,12 @@ it('keeps independent account and room boards and restores pool order across ree
   expect(first.result.current.cards).toEqual([]);
   expect(guest.result.current.cards).toEqual([]);
   act(() => {
-    first.result.current.addSuspect(7);
+    expect(first.result.current.addSuspect(7)).toBe(true);
     first.result.current.addSuspect(3);
     first.result.current.addSuspect(5);
     first.result.current.moveSuspect(7, 'guilty');
     first.result.current.moveSuspect(5, 'guilty');
-    first.result.current.addSuspect(7);
+    expect(first.result.current.addSuspect(7)).toBe(false);
     guest.result.current.addSuspect(5);
   });
   expect(ids(guest.result.current.cards)).toEqual([5]);
@@ -72,7 +72,7 @@ it('ignores malformed and stale records without pruning IDs during delayed snaps
   expect(ids(hook.result.current.cards)).toEqual([3]);
   act(() => {
     hook.result.current.moveSuspect(5, 'guilty');
-    hook.result.current.addSuspect(99);
+    expect(hook.result.current.addSuspect(99)).toBe(false);
     expect(hook.result.current.getGuiltyIds()).toEqual([3]);
   });
   expect(ids(hook.result.current.cards)).toEqual([3]);
@@ -116,6 +116,40 @@ it('keeps memory-only progress visible and usable on a failed storage write', ()
     expect(hook.result.current.hasPersistenceError).toBe(true);
     expect(ids(hook.result.current.pools.guilty)).toEqual([3]);
     expect(localStorage.getItem(prefix + '3')).toBeNull();
+  } finally {
+    storage.mockRestore();
+  }
+});
+
+it('removes pinned characters from the board and verdict across reentry', () => {
+  const hook = setup();
+  act(() => {
+    hook.result.current.addSuspect(3);
+    hook.result.current.addSuspect(5);
+    hook.result.current.moveSuspect(3, 'guilty');
+    hook.result.current.removeSuspect(3);
+  });
+  expect(ids(hook.result.current.cards)).toEqual([5]);
+  expect(hook.result.current.selectableIds.has(3)).toBe(false);
+  expect(localStorage.getItem(prefix + '3')).toBeNull();
+  hook.unmount();
+  expect(ids(setup().result.current.cards)).toEqual([5]);
+});
+
+it('keeps a failed removal effective when reconciling the stored board', () => {
+  const hook = setup();
+  act(() => {
+    hook.result.current.addSuspect(3);
+    hook.result.current.moveSuspect(3, 'guilty');
+  });
+  const storage = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('Unavailable'); });
+  try {
+    act(() => {
+      hook.result.current.removeSuspect(3);
+      expect(hook.result.current.getGuiltyIds()).toEqual([]);
+    });
+    expect(hook.result.current.cards).toEqual([]);
+    expect(hook.result.current.hasPersistenceError).toBe(true);
   } finally {
     storage.mockRestore();
   }

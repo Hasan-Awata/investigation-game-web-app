@@ -1,6 +1,7 @@
 import { groupBy } from '@/utils/parsers';
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import { useRoomBriefing, useRoomRecords } from '@/context/RoomContentContext';
 import { useRoomData, useRoomSelection } from '@/context/RoomContext.shared';
 import type { GameRoom, Zone, Level } from '@/types';
@@ -90,6 +91,10 @@ const CampaignTab = ({ isVisible = true }: {
   const levelDetails = isReleased ? details.records[0] : previewLevel;
   const previewImage = useCaseMedia(discovered ? levelDetails?.img_url : undefined);
   const showContent = discovered && contentLevelId === previewLevel?.id;
+  const levelPreviewContentId = useId();
+  const levelSwitchLabel = showContent
+    ? t('pages.gameRoom.campaign.showLevelInfo', 'Show details')
+    : t('pages.gameRoom.campaign.showGameplay', 'Show workspace');
   const inspected = new Set(room.inspections?.map(inspection => inspection.choice_id));
   const answered = new Set((room.released_points ?? []).filter(point => inspected.has(point.id)).map(point => point.question_id));
   const questionsByLevel = groupBy(room.released_questions ?? [], question => question.level_id);
@@ -160,26 +165,21 @@ const CampaignTab = ({ isVisible = true }: {
           {previewCharacter && <CampaignCharacterPreview key={`character-${previewCharacter.id}`} character={previewCharacter} isVisible={isVisible} />}
           {previewLevel && <CampaignPreviewShell>
             <div className={`${campaignTab['preview-bg-layer']} ${showContent ? campaignTab['blurred'] : ''}`} style={{ backgroundImage: `url(${discovered ? previewImage || '/placeholder-crime-scene.jpg' : ''})` }} />
-            <div className={campaignTab['top-right-actions']}>
+            <div className={`${campaignTab['top-right-actions']} ${campaignTab['location-preview-actions']}`}>
               {discovered && levelDetails && (
-                <button 
-                  type="button" 
-                  className={campaignTab['swap-view-btn']} 
+                <button
+                  type="button"
+                  className={campaignTab['preview-action']}
                   onClick={() => setContentLevelId(showContent ? null : previewLevel.id)}
-                  title={showContent ? t('pages.gameRoom.campaign.showLevelInfo', 'Show details') : t('pages.gameRoom.campaign.showGameplay', 'Show workspace')}
-                  aria-label={showContent ? t('pages.gameRoom.campaign.showLevelInfo', 'Show details') : t('pages.gameRoom.campaign.showGameplay', 'Show workspace')}
-                  aria-pressed={showContent}
+                  title={levelSwitchLabel}
+                  aria-label={levelSwitchLabel}
+                  aria-controls={levelPreviewContentId}
                 >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="17 11 21 7 17 3"></polyline>
-                    <line x1="21" y1="7" x2="9" y2="7"></line>
-                    <polyline points="7 21 3 17 7 13"></polyline>
-                    <line x1="3" y1="17" x2="15" y2="17"></line>
-                  </svg>
+                  <MagnifyingGlass size={20} aria-hidden="true" />
                 </button>
               )}
             </div>
-            <div className={campaignTab['preview-content-layer']} data-workspace={showContent}>
+            <div id={levelPreviewContentId} className={campaignTab['preview-content-layer']} data-workspace={showContent}>
               {!showContent ? <div className={campaignTab['info-view']}><div className={campaignTab['preview-content-box']}><h3 className={campaignTab['preview-title']}>{discovered ? previewLevel.title : t('pages.gameRoom.campaign.unknownLead', 'UNKNOWN LEAD')}</h3><RoomContentStatus {...details} />{levelDetails && <p className={campaignTab['preview-desc']}>{levelDetails.details}</p>}</div></div> : (
                 <div className={campaignTab['gameplay-view']}>
                   {levelDetails && <ReleasedLocationWorkspace key={levelDetails.id} level={levelDetails} isVisible={isVisible} />}

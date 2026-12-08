@@ -316,6 +316,22 @@ it('previews dragged cards and moves characters between the verdict pools', asyn
   expect(overlay).toBeEmptyDOMElement();
 });
 
+it.each(['unassigned', 'guilty'] as const)('removes a character from the %s pool using the card button', async pool => {
+  renderLayout();
+  await addCharacterFromCampaign();
+  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
+  if (pool === 'guilty') {
+    dropOn(startDrag(screen.getByRole('heading', { name: character.name }), `character-${character.id}`,
+      { type: 'CHARACTER', characterId: character.id }), 'guilty-zone');
+  }
+  const region = pool === 'guilty' ? guiltPool() : suspectsPool();
+  fireEvent.click(within(region).getByRole('button', { name: 'pages.gameRoom.characterFolio.removeFromBoard' }));
+  expect(within(region).getByRole('heading', { level: 3 })).toHaveFocus();
+  expect(screen.queryByRole('heading', { name: character.name })).not.toBeInTheDocument();
+  fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
+  expect(button('pages.gameRoom.campaign.dossier.add')).toHaveAttribute('aria-pressed', 'false');
+});
+
 it('shows unread indicators and preserves Campaign state when switching workspace tabs', async () => {
   renderLayout();
   const navigation = within(screen.getByRole('navigation'));
@@ -327,14 +343,11 @@ it('shows unread indicators and preserves Campaign state when switching workspac
   expect(screen.queryByRole('button', { name: 'Warehouse district' })).not.toBeInTheDocument();
 
   await selectCharacterFromCampaign();
-  const statement = button('pages.gameRoom.campaign.dossier.statement');
-  fireEvent.click(statement);
   expect(screen.getByText('I heard the bell.')).toBeVisible();
   expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
-  fireEvent.click(button('pages.gameRoom.campaign.dossier.add'));
-  const added = button('pages.gameRoom.campaign.dossier.added');
-  expect(added).toHaveAttribute('aria-disabled', 'true');
-  fireEvent.click(added);
+  const pin = button('pages.gameRoom.campaign.dossier.add');
+  fireEvent.click(pin);
+  expect(pin).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByText('I heard the bell.')).toBeVisible();
   expect(boardTab.getByTitle(boardUnreadTitle)).toBeVisible();
   fireEvent.click(button('pages.gameRoom.suspects.card.backgroundIntel'));
@@ -343,9 +356,13 @@ it('shows unread indicators and preserves Campaign state when switching workspac
   expect(boardTab.queryByTitle(boardUnreadTitle)).not.toBeInTheDocument();
   fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
   expect(within(suspectsPool()).getAllByText('Avery')).toHaveLength(1);
-  expect(screen.queryByRole('button', { name: 'pages.gameRoom.suspects.card.backgroundIntel' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'pages.gameRoom.campaign.dossier.statement' })).not.toBeInTheDocument();
   fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
-  expect(button('pages.gameRoom.suspects.card.backgroundIntel')).toHaveAttribute('aria-pressed', 'true');
+  expect(button('pages.gameRoom.campaign.dossier.statement')).toBeVisible();
+  fireEvent.click(pin);
+  expect(pin).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(button('pages.gameRoom.layout.tabs.personsOfInterest'));
+  expect(within(suspectsPool()).queryByText('Avery')).not.toBeInTheDocument();
 });
 
 it('keeps evidence previews mounted between tab visits in the same room', async () => {

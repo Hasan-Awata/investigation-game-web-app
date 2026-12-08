@@ -186,7 +186,8 @@
         "guilty": "Guilty",
         "unassigned": "Suspects",
         "allSelected": "Return someone here to remove them from your accusation.",
-        "empty": "Open a character’s zone preview and choose Add to Suspects.",
+        "empty": "Open a character’s zone preview and choose Pin to Suspects.",
+        "removeFromBoard": "Remove {{name}} from the board",
         "persistenceUnavailable": "Your board could not be saved to this browser. Unsaved changes may be lost when you leave or refresh.",
         "dropHint": "Drag a character here to include them in your accusation.",
         "locked": "Discover at least one character before closing the case.",
@@ -269,8 +270,10 @@
           "characters": "Characters",
           "statement": "Statement",
           "noStatement": "No statement on file.",
-          "add": "Add to Suspects",
-          "added": "Added to Suspects"
+          "add": "Pin to Suspects",
+          "remove": "Remove from Suspects",
+          "pinned": "Character pinned",
+          "pinnedMessage": "{{name}} was pinned to Suspects."
         },
         "map": {
           "backToMap": "Back to map",

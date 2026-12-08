@@ -24,7 +24,7 @@ beforeEach(() => {
   room = { id: 1, case_id: 1, host_user_id: 1, invite_code: 'TEST', status: 'active', management_trust: 100, accumulated_characters: [] };
 });
 function tab(guilty: number[] = [], isSubmitting = false, feedback: { type: 'error'; message: string } | null = null, unassigned: number[] = []) {
-  return <CharactersTab pools={groupCharacters(characters, { guilty, unassigned })} canFile viewedCharacters={new Set()} isSubmitting={isSubmitting} feedback={feedback} submitVerdict={submit} clearFeedback={acknowledge} />;
+  return <CharactersTab pools={groupCharacters(characters, { guilty, unassigned })} canFile viewedCharacters={new Set()} isSubmitting={isSubmitting} feedback={feedback} submitVerdict={submit} clearFeedback={acknowledge} removeCharacter={vi.fn()} />;
 }
 it('blocks filing when no character has been discovered', () => {
   render(tab());

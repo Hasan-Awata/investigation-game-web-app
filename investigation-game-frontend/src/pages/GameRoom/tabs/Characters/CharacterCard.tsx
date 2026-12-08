@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDraggable } from '@dnd-kit/core';
+import { PushPinSlashIcon } from '@phosphor-icons/react';
 import type { Character } from '@/types';
 import { CharacterPortrait, DeceasedStamp } from './CharacterArtwork';
 import styles from './CharacterCard.module.css';
@@ -9,6 +10,7 @@ interface CharacterCardProps {
   character: Character;
   isUnread: boolean;
   active?: boolean;
+  onRemove: (id: number) => void;
 }
 
 function CharacterFace({ character, active, deferred }: { character: Character; active?: boolean; deferred?: boolean }) {
@@ -23,9 +25,10 @@ function CharacterFace({ character, active, deferred }: { character: Character; 
   );
 }
 
-export default function CharacterCard({ character, isUnread, active }: CharacterCardProps) {
+export default function CharacterCard({ character, isUnread, active, onRemove }: CharacterCardProps) {
   const { t } = useTranslation();
   const unreadId = useId();
+  const removeLabel = t('pages.gameRoom.characterFolio.removeFromBoard', { name: character.name });
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `character-${character.id}`,
     data: { type: 'CHARACTER', characterId: character.id },
@@ -42,6 +45,10 @@ export default function CharacterCard({ character, isUnread, active }: Character
       >
         <CharacterFace character={character} active={active} deferred />
       </div>
+      <button type="button" className={styles.removeAction} aria-label={removeLabel} title={removeLabel}
+        disabled={isDragging || active === false} onClick={() => onRemove(character.id)}>
+        <PushPinSlashIcon size={18} aria-hidden="true" />
+      </button>
       {isUnread && <span id={unreadId} hidden>{t('pages.gameRoom.characterFolio.unreadIntel')}</span>}
     </div>
   );

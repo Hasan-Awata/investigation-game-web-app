@@ -60,7 +60,7 @@ describe('shared level preview', () => {
     const second = { ...character, id: 2, name: 'Other witness', current_status: 'available' as const, img_url: null };
     const outsideZone = { ...second, id: 3, zone_id: 2, name: 'Different district' };
     const markIntelRead = vi.fn();
-    const board = { markIntelRead, hasAdded: () => false, addSuspect: vi.fn() };
+    const board = { markIntelRead, hasAdded: () => false, addSuspect: vi.fn(), removeSuspect: vi.fn() };
     const refresh = vi.fn();
     const content = (characters: Character[]) => (
       <RoomDataProvider room={mocks.room} accumulatedEvidences={[]} accumulatedCharacters={characters} refreshRoomData={refresh}>
@@ -81,13 +81,15 @@ describe('shared level preview', () => {
     expect(screen.queryByRole('button', { name: 'Show workspace' })).not.toBeInTheDocument();
     expect(screen.getByText('pages.gameRoom.characters.deceased')).toBeVisible();
     const portrait = view.container.querySelector('img[src="/witness.webp"]')!;
+
+    const switchDossier = screen.getByRole('button', { name: 'pages.gameRoom.suspects.card.backgroundIntel' });
+    const reader = screen.getByRole('region', { name: 'pages.gameRoom.campaign.dossier.statement' });
+    expect(switchDossier.textContent).toBe('');
+    expect(switchDossier).not.toHaveAttribute('aria-pressed');
+    expect(portrait).toBeVisible();
     fireEvent.error(portrait);
     expect(portrait).not.toBeInTheDocument();
     expect(view.container.querySelector('[aria-hidden="true"] > svg circle')).toBeInTheDocument();
-
-    const statement = () => screen.getByRole('button', { name: 'pages.gameRoom.campaign.dossier.statement' });
-    fireEvent.click(statement());
-    const reader = screen.getByRole('region', { name: 'pages.gameRoom.campaign.dossier.statement' });
     expect(within(reader).getByText('The label read <sealed>.')).toBeVisible();
     expect(reader.querySelector('sealed')).toBeNull();
     expect(markIntelRead).not.toHaveBeenCalled();
@@ -97,13 +99,17 @@ describe('shared level preview', () => {
     expect(reader).toHaveFocus();
     expect(reader.scrollTop).toBe(42);
 
-    fireEvent.click(statement());
-    expect(reader).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'pages.gameRoom.suspects.card.backgroundIntel' }));
+    fireEvent.click(switchDossier);
+    expect(screen.getByRole('region', { name: 'pages.gameRoom.suspects.card.backgroundIntel' })).toHaveTextContent('Worked at the vault.');
+    expect(switchDossier).toHaveAccessibleName('pages.gameRoom.campaign.dossier.statement');
+    expect(switchDossier).not.toHaveAttribute('aria-pressed');
     expect(markIntelRead).toHaveBeenCalledExactlyOnceWith(character.id);
+    fireEvent.click(switchDossier);
+    expect(screen.getByRole('region', { name: 'pages.gameRoom.campaign.dossier.statement' })).toHaveTextContent('I heard the bell.');
+    expect(switchDossier).toHaveAccessibleName('pages.gameRoom.suspects.card.backgroundIntel');
+    fireEvent.click(switchDossier);
     fireEvent.click(witnessRows[1]);
-    expect(screen.queryByRole('region')).not.toBeInTheDocument();
-    fireEvent.click(statement());
+    expect(screen.getByRole('region', { name: 'pages.gameRoom.campaign.dossier.statement' })).toBeVisible();
     view.rerender(content([character]));
     expect(levelRow).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
@@ -112,7 +118,6 @@ describe('shared level preview', () => {
     expect(screen.getByRole('button', { name: 'Show workspace' })).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: /Deceased witness/ }));
-    fireEvent.click(statement());
     fireEvent.click(screen.getByRole('button', { name: 'pages.gameRoom.campaign.map.backToMap' }));
     openZone();
     expect(screen.getByRole('button', { name: /The lead/ })).toHaveAttribute('aria-pressed', 'true');
@@ -124,12 +129,20 @@ describe('shared level preview', () => {
     expect(screen.getByText('Lead details')).toBeInTheDocument();
     expect(screen.queryByText('Location content')).not.toBeInTheDocument();
     expect(background(container)?.className).not.toContain('blurred');
-    fireEvent.click(screen.getByRole('button', { name: 'Show workspace' }));
+    const switchView = screen.getByRole('button', { name: 'Show workspace' });
+    const workspaceIcon = switchView.querySelector('svg');
+    expect(workspaceIcon).toBeInTheDocument();
+    expect(switchView).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(switchView);
     expect(screen.getByText('Location content')).toBeInTheDocument();
     expect(background(container)?.className).toContain('blurred');
-    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(switchView).toHaveAccessibleName('Show details');
+    expect(switchView).not.toHaveAttribute('aria-pressed');
+    expect(switchView.querySelector('svg')).toBe(workspaceIcon);
+    fireEvent.click(switchView);
     expect(screen.getByText('Lead details')).toBeInTheDocument();
     expect(background(container)?.className).not.toContain('blurred');
+    expect(switchView).toHaveAccessibleName('Show workspace');
   });
 
   it('updates location card completion from inspections including dead ends in every open scene', () => {
@@ -205,7 +218,7 @@ it('loads campaign summaries, the selected lead, workspace records, and dossier 
     ...roomSnapshot(deferredFixture.active).room,
     content_stamps: Object.fromEntries(Object.entries(records).map(([key, payload]) => [key, createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16)])), released_characters: [{ id: 1, zone_id: 1, current_status: 'available' }],
   };
-  const board = { markIntelRead: vi.fn(), hasAdded: () => false, addSuspect: vi.fn() };
+  const board = { markIntelRead: vi.fn(), hasAdded: () => false, addSuspect: vi.fn(), removeSuspect: vi.fn() };
   const view = render(<RoomDataProvider room={room} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}>
     <RoomContentContext value={new RoomContentCache(1, "campaign-test", room.content_stamps ?? {})}>
       <PersonalBoardContext.Provider value={board}><CampaignTab /></PersonalBoardContext.Provider>
@@ -219,11 +232,10 @@ it('loads campaign summaries, the selected lead, workspace records, and dossier 
   fireEvent.click(screen.getByRole('button', { name: 'Show workspace' }));
   await waitFor(() => expect(requested.at(-1)).toEqual(['question:1', 'point:1']));
   fireEvent.click(screen.getByRole('button', { name: /Witness/ }));
-  const reader = screen.getByRole('button', { name: 'pages.gameRoom.campaign.dossier.statement' });
-  expect(requested.flat()).not.toContain('dossier:1');
-  fireEvent.click(reader);
+  const reader = screen.getByRole('button', { name: 'pages.gameRoom.suspects.card.backgroundIntel' });
   expect(await screen.findByText('The ledger was missing.')).toBeVisible();
   fireEvent.click(reader);
+  expect(screen.getByText('pages.gameRoom.suspects.card.noBackground')).toBeVisible();
   fireEvent.click(reader);
   expect(await screen.findByText('The ledger was missing.')).toBeVisible();
   expect(requested.flat().filter(ref => ref === 'dossier:1')).toHaveLength(1);

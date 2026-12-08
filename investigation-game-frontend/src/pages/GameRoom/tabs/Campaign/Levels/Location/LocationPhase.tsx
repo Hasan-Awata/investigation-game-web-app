@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import { useGameMutation } from '@/hooks/useGameMutation';
 import { useRoomData, useRoomSelection } from '@/context/RoomContext.shared';
 import { getSafeStorage, setSafeStorage, getLocationStateKey, pruneStaleLocationState } from '@/utils/storage';
@@ -332,9 +333,7 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
             source={q.img_url ?? undefined}
             onClick={() => setInspectingQuestionId(q.id)}>
             <span className={locationPhase['thumbnail-overlay']}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
-              </svg>
+              <MagnifyingGlass size={24} aria-hidden="true" />
               {t(keyPrefix + 'inspectLocation')}
             </span>
           </SceneButton>

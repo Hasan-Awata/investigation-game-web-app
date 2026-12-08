@@ -54,9 +54,10 @@ export function readBoardPlacement(prefix: string, id: number) {
   }
 }
 
-export function writeBoardPlacement(prefix: string, id: number, placement: BoardPlacement) {
+export function writeBoardPlacement(prefix: string, id: number, placement: BoardPlacement | null) {
   try {
-    window.localStorage.setItem(prefix + id, JSON.stringify(placement));
+    if (placement) window.localStorage.setItem(prefix + id, JSON.stringify(placement));
+    else window.localStorage.removeItem(prefix + id);
     return true;
   } catch {
     return false;

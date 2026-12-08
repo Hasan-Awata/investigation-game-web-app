@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { PushPinIcon } from '@phosphor-icons/react';
 
 const documentOutline = <path d="M13 3H5v18h14V9l-6-6v6h6" />;
 const archive = <><path d="M3 4h18v4H3zM5 8v13h14V8M10 11h4" /></>;
@@ -20,13 +21,18 @@ const drawings = {
   loading: <><path d="M6 3h12M6 21h12M7 3v4l10 10v4M17 3v4L7 17v4M9 18h6" /></>,
 } satisfies Record<string, ReactElement>;
 
-export type NotificationIconName = keyof typeof drawings;
-
-export const notificationIcons = Object.fromEntries(
+const outlineIcons = Object.fromEntries(
   Object.entries(drawings).map(([name, drawing]) => [name,
     <svg key={name} data-notification-icon={name} viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{drawing}</svg>,
   ]),
-) as Record<NotificationIconName, ReactElement>;
+) as Record<keyof typeof drawings, ReactElement>;
+
+export const notificationIcons = {
+  ...outlineIcons,
+  pin: <PushPinIcon size={24} weight="fill" data-notification-icon="pin" aria-hidden="true" focusable="false" />,
+};
+
+export type NotificationIconName = keyof typeof notificationIcons;
 
 export const defaultNotificationIcons = {
   evidence: 'evidenceRecovered', level: 'phaseUnlocked', character: 'personOfInterest', system: 'information',

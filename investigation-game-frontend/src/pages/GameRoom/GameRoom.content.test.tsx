@@ -156,9 +156,18 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   fireEvent.click(await screen.findByRole('button', { name: 'Harbor' }));
   fireEvent.click(await screen.findByRole('button', { name: i18n.t('pages.gameRoom.campaign.map.travelToZone', 'Travel to Zone') }));
   fireEvent.click(await screen.findByRole('button', { name: /Witness/ }));
-  const statement = screen.getByRole('button', { name: i18n.t('pages.gameRoom.campaign.dossier.statement') });
-  fireEvent.click(statement);
+  const switchDossier = screen.getByRole('button', { name: i18n.t('pages.gameRoom.suspects.card.backgroundIntel') });
   const dossier = await screen.findByText('The ledger was missing.');
+  const pin = screen.getByRole('button', { name: i18n.t('pages.gameRoom.campaign.dossier.add') });
+  fireEvent.click(pin);
+  const pinMessage = i18n.t('pages.gameRoom.campaign.dossier.pinnedMessage', { name: 'Witness' });
+  const pinNotice = screen.getByText(pinMessage).closest('[role="status"]');
+  expect(pinNotice).toHaveTextContent(i18n.t('pages.gameRoom.campaign.dossier.pinned'));
+  expect(pinNotice?.querySelector('[data-notification-icon="pin"]')).toBeInTheDocument();
+  expect(pin).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(pin);
+  expect(pin).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getAllByText(pinMessage)).toHaveLength(1);
   const readsBeforePatch = contentRequests.length;
   statusChanged = true;
   await act(async () => realtime.options?.applyRoomUpdate(roomUpdate({
@@ -173,7 +182,7 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   expect(screen.getByText('backup-agent')).toBeVisible();
   expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '81');
   expect(screen.getByText('The ledger was missing.')).toBe(dossier);
-  expect(statement).toHaveAttribute('aria-pressed', 'true');
+  expect(switchDossier).toBeVisible();
   fireEvent.click(tab('caseDetails'));
   fireEvent.click(tab('campaign'));
   expect(screen.getByText('The ledger was missing.')).toBeVisible();

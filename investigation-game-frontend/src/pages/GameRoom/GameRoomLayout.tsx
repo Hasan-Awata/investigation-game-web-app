@@ -8,7 +8,7 @@ import type { ToastNotification } from '@/context/RoomContext.shared';
 import { useLeaveRoom } from '@/hooks/useLeaveRoom';
 import { useSuspectVerdict } from '@/hooks/useSuspectVerdict';
 import { usePersonalBoard } from '@/hooks/usePersonalBoard';
-import type { FinalStats, GameRoom } from '@/types';
+import type { Character, FinalStats, GameRoom } from '@/types';
 import GameEndOverlay from './components/GameEffects/GameEndOverlay';
 import RoomExitDialog from './components/RoomDialogs/RoomExitDialog';
 import RoomFeedbackDialog from './components/RoomDialogs/RoomFeedbackDialog';
@@ -40,7 +40,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
   const { t } = useTranslation();
   const room = useRoomSelection(selectWorkspace);
   const { accumulatedEvidences: initialEvidence, accumulatedCharacters, refreshRoomData, patchRoomData, applyRoomUpdate, closeVisit, signal, queryKey } = useRoomData();
-  const { viewedEvidences, viewedCharacters, markCharacterAsViewed, globalFeedback, setGlobalFeedback, setGameOverData } = useRoomUI();
+  const { viewedEvidences, viewedCharacters, markCharacterAsViewed, globalFeedback, setGlobalFeedback, setGameOverData, addGlobalToast } = useRoomUI();
 
   const [workspace, setWorkspace] = useState(() => initialWorkspace(room.id));
   if (workspace.roomId !== room.id) {
@@ -69,6 +69,15 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
     }));
   }, [accumulatedCharacters, room.released_characters, roster.records]);
   const board = usePersonalBoard(accountId, room, characters, room.released_characters ?? accumulatedCharacters);
+  const pinCharacter = ({ id, name }: Pick<Character, 'id' | 'name'>) => {
+    if (!board.addSuspect(id)) return;
+    addGlobalToast({
+      type: 'character',
+      title: t('pages.gameRoom.campaign.dossier.pinned'),
+      message: t('pages.gameRoom.campaign.dossier.pinnedMessage', { name }),
+      icon: 'pin',
+    });
+  };
   const characterContent = useRoomRecords('character', board.placedIds, activeTab === 'characters');
   const verdict = useSuspectVerdict(room, refreshRoomData, setGameOverData, accountId, board.getGuiltyIds, patchRoomData, signal, applyRoomUpdate);
 
@@ -168,7 +177,8 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
 
         <PersonalBoardContext.Provider value={{
           hasAdded: id => board.selectableIds.has(id),
-          addSuspect: board.addSuspect,
+          addSuspect: pinCharacter,
+          removeSuspect: board.removeSuspect,
           markIntelRead: markCharacterAsViewed,
         }}>
           <RoomWorkspace
@@ -184,6 +194,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
               content: characterContent,
               canFile: verdict.canFile,
               viewedCharacters,
+              removeCharacter: board.removeSuspect,
               isSubmitting: verdict.isSubmitting,
               feedback: verdict.feedback,
               submitVerdict: verdict.submitVerdict,
