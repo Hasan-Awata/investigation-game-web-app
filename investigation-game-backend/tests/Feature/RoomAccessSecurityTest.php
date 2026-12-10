@@ -147,9 +147,14 @@ class RoomAccessSecurityTest extends TestCase
         $location = $zone->levels()->create([
             'title' => 'Location', 'details' => 'Brief', 'order_index' => 1, 'is_initial' => true, 'presentation_type' => 'location',
         ]);
-        $hiddenLevel = $zone->levels()->create([
-            'title' => 'Unrevealed lead title', 'details' => 'Unrevealed details', 'order_index' => 2, 'is_initial' => false,
+        $newZone = $case->zones()->create(['title' => 'Warehouse district', 'order_index' => 2]);
+        $hiddenLevel = $newZone->levels()->create([
+            'title' => 'Unrevealed lead title', 'details' => 'Unrevealed details', 'order_index' => 1, 'is_initial' => false,
             'presentation_type' => 'location',
+        ]);
+        $evidence = $case->evidences()->create(['title' => 'Receipt', 'evidence_type' => 'document', 'is_initial' => false]);
+        $character = $case->characters()->create([
+            'zone_id' => $newZone->id, 'name' => 'Warehouse witness', 'statement' => 'I saw the delivery.', 'default_status' => 'available',
         ]);
         $hiddenQuestion = $hiddenLevel->questions()->create(['text' => 'Unrevealed lead question', 'order_index' => 1]);
         $root = $location->questions()->create(['text' => 'Visible room', 'order_index' => 1]);
@@ -165,6 +170,8 @@ class RoomAccessSecurityTest extends TestCase
             'text' => 'Search the room',
             'outcomes' => [
                 'unlock_levels' => [$hiddenLevel->id],
+                'unlock_evidence' => [$evidence->id],
+                'character_updates' => [['id' => $character->id, 'is_unlocked' => true]],
                 'unlock_location_points' => [$hiddenPoint->id],
                 'next_question_id' => $followUp->id,
             ],
@@ -178,13 +185,23 @@ class RoomAccessSecurityTest extends TestCase
             ->assertJsonMissingPath('room.encounter_groups')
             ->assertJsonMissingPath('room.question_resolutions')
             ->assertJsonMissingPath('room.game_case.zones')
+            ->assertJsonPath('room.released_zones', [['id' => $zone->id]])
             ->assertJsonCount(1, 'room.released_questions')
             ->assertJsonPath('room.available_location_point_ids', [$rootPoint->id]);
         foreach (["level:{$hiddenLevel->id}", "question:{$followUp->id}", "point:{$remotePoint->id}"] as $reference) {
             $this->getJson("{$view}/content?refs[]={$reference}")->assertNotFound()->assertJsonMissingPath('records');
         }
 
-        $this->postJson("{$view}/inspect", ['choice_id' => $rootPoint->id])->assertOk();
+        $this->postJson("{$view}/inspect", ['choice_id' => $rootPoint->id])->assertOk()
+            ->assertJsonPath('update.patch.released_evidence_ids', [$evidence->id])
+            ->assertJsonPath('update.patch.released_characters', [
+                ['id' => $character->id, 'zone_id' => $newZone->id, 'current_status' => 'available'],
+            ])
+            ->assertJsonPath('update.patch.unlocked_levels', [
+                ['id' => $location->id, 'zone_id' => $zone->id],
+                ['id' => $hiddenLevel->id, 'zone_id' => $newZone->id],
+            ])
+            ->assertJsonPath('update.patch.released_zones', [['id' => $zone->id], ['id' => $newZone->id]]);
         $this->getJson("{$view}?state_only=1")->assertOk()
             ->assertJsonMissingPath('room.game_case')
             ->assertJsonCount(3, 'room.released_questions')

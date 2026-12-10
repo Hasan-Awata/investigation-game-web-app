@@ -23,13 +23,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', async language => {
+it.each(['en', 'ar'])('defers room content and shows location discovery notifications in %s', async language => {
   const title = 'Harbor archive | \u0623\u0631\u0634\u064a\u0641 \u0627\u0644\u0645\u0631\u0641\u0623';
   const firstEvidence = 'Initial photo | \u0635\u0648\u0631\u0629 \u0623\u0648\u0644\u064a\u0629';
   const nextEvidence = 'Recovered receipt | \u0625\u064a\u0635\u0627\u0644 \u0645\u0633\u062a\u0631\u062f';
   const snapshot = {
     ...fixture.active.room,
     game_case: { ...fixture.active.room.game_case, title },
+    available_location_point_ids: [1],
   };
   const path = '/api/rooms/1';
   const asset = '/api/case-media/1/' + 'a'.repeat(64) + '.png';
@@ -43,6 +44,13 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
     'character:1': { id: 1, case_id: 1, zone_id: 1, name: 'Witness', default_status: 'available' },
     'dossier:1': { id: 1, statement: 'The ledger was missing.' },
     'level:1': { id: 1, zone_id: 1, title: 'Dock', details: 'Dock office', order_index: 1, is_initial: true },
+    'question:1': { id: 1, level_id: 1, text: 'Sweep the dock office' },
+    'point:1': { id: 1, question_id: 1, text: '40,50 | Desk drawer' },
+  };
+  const discoveredRecords = {
+    'zone:2': { id: 2, case_id: 1, title: 'Warehouse district', order_index: 2, lead_slots: [1] },
+    'lead:2': { id: 2, zone_id: 2, title: 'Warehouse', order_index: 1, is_initial: false, slot: 0 },
+    'character:2': { id: 2, case_id: 1, zone_id: 2, name: 'New witness', default_status: 'available' },
   };
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('ResizeObserver', class {
@@ -62,6 +70,24 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
     img_url: asset, is_initial: id === 1, evidence_type: 'image',
   });
   const campaignStamps = Object.fromEntries(Object.entries(campaignRecords).map(([key, payload]) => [key, stamp(payload)]));
+  const inspection = { id: 1, room_id: 1, choice_id: 1, is_dead_end: false };
+  const discoveryUpdate = {
+    room_id: 1, case_id: 1, room_revision: 4,
+    patch: {
+      inspections: [inspection],
+      released_evidence_ids: [1, 2, 3],
+      released_zones: [...snapshot.released_zones, { id: 2 }],
+      unlocked_levels: [...snapshot.unlocked_levels, { id: 2, zone_id: 2 }],
+      released_characters: [{ ...snapshot.released_characters[0], current_status: 'deceased' as const },
+        { id: 2, zone_id: 2, current_status: 'available' as const }],
+    },
+    content: {
+      changed: { 'zone:2': stamp(discoveredRecords['zone:2']), 'lead:2': stamp(discoveredRecords['lead:2']),
+        'character:2': stamp(discoveredRecords['character:2']),
+        'evidence:3': stamp(evidence(3)) },
+      removed: [],
+    },
+  };
   let finishRefresh = false;
   let edited = false;
   let statusChanged = false;
@@ -73,12 +99,17 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
     static override createObjectURL = createUrl;
     static override revokeObjectURL = revokeUrl;
   });
-  const fetch = vi.fn(async (input: string) => {
+  const fetch = vi.fn(async (input: string, options?: RequestInit) => {
     const url = new URL(input);
     if (url.pathname === '/api/rooms/join') return Response.json({
       room: { id: 1, invite_code: 'FIX123' }, departure_generation: 'a0fca9bb-8074-4187-8044-44d39310d451',
     });
     if (url.pathname === path + '/changes') return Response.json({ error: 'snapshot_required' }, { status: 409 });
+    if (url.pathname === path + '/inspect') {
+      expect(options?.method).toBe('POST');
+      expect(JSON.parse(String(options?.body))).toEqual({ choice_id: 1 });
+      return Response.json({ ...fixture.inspection, inspection, update: discoveryUpdate });
+    }
     if (url.pathname === path) {
       const room = {
         ...snapshot,
@@ -102,15 +133,16 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
       return new Response('image', { headers: { 'Content-Type': url.pathname === mapAsset ? 'image/webp' : 'image/png' } });
     }
     const refs = url.searchParams.getAll('refs[]');
-    if (url.pathname !== path + '/content' || refs.some(ref => ref !== 'evidence:1' && ref !== 'evidence:2' && !Object.hasOwn(campaignRecords, ref))) {
+    const records = { ...campaignRecords, ...discoveredRecords };
+    if (url.pathname !== path + '/content' || refs.some(ref => !/^evidence:[123]$/.test(ref) && !Object.hasOwn(records, ref))) {
       throw new Error('Unexpected room request');
     }
     contentRequests.push(refs);
     if (refs.includes('campaign:1')) await mapPending;
     return Response.json({ records: refs.map(ref => {
-      const campaign = campaignRecords[ref as keyof typeof campaignRecords];
+      const campaign = records[ref as keyof typeof records];
       if (campaign) return { kind: ref.split(':')[0], id: campaign.id, payload: campaign };
-      const id = ref === 'evidence:1' ? 1 : 2;
+      const id = Number(ref.split(':')[1]);
       return { kind: 'evidence', id, payload: evidence(id) };
     }) });
   });
@@ -232,6 +264,24 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   await showMap();
   const visitedZonePin = await screen.findByRole('button', { name: 'Harbor' });
   expect(visitedZonePin).not.toHaveAttribute('data-unvisited');
+  expect(screen.queryByRole('button', { name: 'Warehouse district' })).not.toBeInTheDocument();
+  fireEvent.click(visitedZonePin);
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('pages.gameRoom.campaign.map.travelToZone', 'Travel to Zone') }));
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('pages.gameRoom.campaign.showGameplay', 'Show workspace') }));
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('pages.gameRoom.campaign.levels.location.inspectLocation') }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Desk drawer' }));
+  const noticeKeys = ['evidenceRecovered', 'phaseUnlocked', 'personOfInterest'];
+  for (const key of noticeKeys) {
+    expect(await screen.findByText(i18n.t('pages.gameRoom.hooks.phase.' + key))).toBeVisible();
+  }
+  await act(async () => realtime.options?.applyRoomUpdate(roomUpdate(discoveryUpdate)));
+  for (const key of noticeKeys) {
+    expect(screen.getAllByText(i18n.t('pages.gameRoom.hooks.phase.' + key))).toHaveLength(1);
+  }
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('pages.gameRoom.campaign.levels.location.closeViewer') }));
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('pages.gameRoom.campaign.map.backToMap') }));
+  expect(await screen.findByRole('button', { name: 'Warehouse district' })).toBeVisible();
+  expect(fetch.mock.calls.filter(([url]) => new URL(url).pathname === path + '/inspect')).toHaveLength(1);
 }, 15000);
 
 it.each(['logout', 'removal', 'room switch'])('aborts a late content response after %s', async departure => {
