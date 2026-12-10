@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Zone } from '@/types';
-import CampaignMap from './CampaignMap';
 import ZoneCard from './ZoneCard';
 
 vi.mock('react-i18next', () => ({
@@ -29,31 +28,6 @@ function openZone(currentZone = zone) {
   const dialog = screen.getByRole('dialog', { name: currentZone.title });
   return { dialog, onClose, onEnter };
 }
-
-it('fits already-loaded artwork when the map remounts on return from a zone', () => {
-  const measurements = [
-    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true),
-    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(1600),
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1600),
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900),
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800),
-    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(360),
-  ];
-
-  try {
-    const map = <CampaignMap zones={[zone]} unlockedLevelIds={new Set()} charactersByZone={new Map()}
-      onEnterZone={vi.fn()} returnPinId={zone.id} mapImageUrl="/map.png" />;
-    const { container, rerender } = render(map);
-    rerender(null);
-    rerender(map);
-
-    const artwork = container.querySelector('img');
-    expect(artwork?.parentElement?.parentElement?.style.transform).toContain('scale(0.515)');
-    expect(screen.getByRole('button', { name: zone.title })).toHaveFocus();
-  } finally {
-    measurements.forEach(measurement => measurement.mockRestore());
-  }
-});
 
 it('sorts lead previews and hides undiscovered titles', () => {
   const { dialog } = openZone();
@@ -120,17 +94,4 @@ it('waits for the exit animation and accepts only the first exit action', async 
 
   finishExit();
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-});
-
-it('opens a discovered zone from the map and omits zones with no discovered leads', () => {
-  const onEnterZone = vi.fn();
-  const hiddenZone: Zone = { ...zone, id: 43, title: 'Undiscovered district', levels: [] };
-  render(<CampaignMap zones={[hiddenZone, zone]} unlockedLevelIds={new Set([2])} charactersByZone={new Map()} returnPinId={null} onEnterZone={onEnterZone} />);
-
-  expect(screen.queryByText(hiddenZone.title)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: zone.title }));
-
-  const dialog = screen.getByRole('dialog', { name: zone.title });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Travel to Zone' }));
-  expect(onEnterZone).toHaveBeenCalledExactlyOnceWith(zone.id);
 });

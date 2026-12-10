@@ -94,6 +94,13 @@ function roomLayout(
 
 const renderLayout = () => render(roomLayout(room));
 async function travelFromCampaign() {
+  // jsdom cannot load map artwork or measure the viewport for the initial fit.
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(450);
   fireEvent.click(button('pages.gameRoom.layout.tabs.campaign'));
   fireEvent.click(await screen.findByRole('button', { name: 'Warehouse district' }));
   const summary = screen.getByRole('dialog', { name: 'Warehouse district' });

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { useTranslation } from 'react-i18next';
 import type { ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch';
@@ -17,6 +17,11 @@ interface CampaignMapProps {
   onEnterZone: (zoneId: number) => void;
   returnPinId: number | null;
   mapImageUrl?: string | null;
+  mapRecordPending: boolean;
+  pinRecordsPending: boolean;
+  summariesPending: boolean;
+  summariesFailed: boolean;
+  retrySummaries: () => void;
   isVisible?: boolean;
 }
 
@@ -42,44 +47,81 @@ function getPinCoordinates(zone: Zone, index: number) {
     : getFallbackCoordinates(index);
 }
 
-export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone, onEnterZone, returnPinId, mapImageUrl, isVisible = true }: CampaignMapProps) {
+function MapPin({ zone, index, pinRef, onSelect, animateOnMount, isVisible }: {
+  zone: Zone;
+  index: number;
+  pinRef?: Ref<HTMLButtonElement>;
+  onSelect: () => void;
+  animateOnMount: boolean;
+  isVisible: boolean;
+}) {
+  const [entering, setEntering] = useState(animateOnMount);
+  if (entering && !isVisible) setEntering(false);
+
+  return (
+    <button
+      type="button"
+      id={`zone-pin-${zone.id}`}
+      ref={pinRef}
+      aria-label={zone.title}
+      className={campaignMap['map-pin-wrapper']}
+      style={getPinCoordinates(zone, index)}
+      data-entering={entering || undefined}
+      onAnimationEnd={() => setEntering(false)}
+      onClick={onSelect}
+    >
+      <ZonePin />
+      <span className={campaignMap['pin-tooltip']} aria-hidden="true" dir="auto">{zone.title}</span>
+    </button>
+  );
+}
+
+export default function CampaignMap({
+  zones, unlockedLevelIds, charactersByZone, onEnterZone, returnPinId, mapImageUrl,
+  mapRecordPending, pinRecordsPending, summariesPending, summariesFailed, retrySummaries, isVisible = true,
+}: CampaignMapProps) {
   const { t } = useTranslation();
-  const { url: mapSource, pending } = useRoomImageState(mapImageUrl ? assetUrl(mapImageUrl) : '');
+  const { url: mapSource, pending: mediaPending } = useRoomImageState(mapImageUrl ? assetUrl(mapImageUrl) : '');
   const [unreadableMap, setUnreadableMap] = useState('');
   const [fallbackUnavailable, setFallbackUnavailable] = useState(false);
   const map = mapSource !== unreadableMap ? mapSource : '';
+  const fallback = assetUrl('/Maps/tactical-damascus-blueprint.png');
+  const source = mapRecordPending || mediaPending ? undefined : map || fallback;
+  const fallbackFailed = source === fallback && fallbackUnavailable;
+  const [mapLayout, setMapLayout] = useState<{ source?: string; initialPinIds?: ReadonlySet<number> }>({ source });
+  if (mapLayout.source !== source) setMapLayout({ source });
+  const initialPinIds = mapLayout.source === source ? mapLayout.initialPinIds : undefined;
+  const mapReady = initialPinIds !== undefined;
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<ReactZoomPanPinchContentRef>(null);
   const updateTransformRef = useRef<(() => void) | null>(null);
-  const previousLayout = useRef<{ source: string; width: number; height: number } | null>(null);
-  const source = map || assetUrl('/Maps/tactical-damascus-blueprint.png');
+  const previousLayout = useRef<{
+    image: HTMLImageElement; width: number; height: number; artworkWidth: number; artworkHeight: number;
+  } | null>(null);
   const returnPin = useRef<HTMLButtonElement>(null);
   const restoredFocus = useRef(false);
 
-  useLayoutEffect(() => {
-    if (!isVisible || restoredFocus.current || !returnPin.current) return;
-    returnPin.current.focus({ preventScroll: true });
-    restoredFocus.current = true;
-  }, [isVisible, returnPinId]);
-
-  const visibleZones = zones.flatMap(zone => {
-    const hasDiscoveredLevel = zone.levels?.some(level => level.is_initial || unlockedLevelIds.has(level.id));
-    if (!hasDiscoveredLevel) return [];
-
-    return [{ zone, pinId: `zone-pin-${zone.id}` }];
-  });
-  const initialPin = visibleZones.at(-1)?.zone;
+  const visibleZones = useMemo(() => zones.filter(zone =>
+    zone.levels?.some(level => level.is_initial || unlockedLevelIds.has(level.id))), [zones, unlockedLevelIds]);
+  const initialPin = visibleZones.at(-1);
   const initialCoords = initialPin ? getPinCoordinates(initialPin, visibleZones.length - 1) : null;
   const initialX = initialCoords ? parseFloat(initialCoords.left) / 100 : 0.5;
   const initialY = initialCoords ? parseFloat(initialCoords.top) / 100 : 0.5;
-  const selectedZone = visibleZones.find(({ zone }) => zone.id === selectedZoneId)?.zone;
+  const selectedZone = visibleZones.find(zone => zone.id === selectedZoneId);
+  const hasReturnPin = visibleZones.some(zone => zone.id === returnPinId);
+
+  useLayoutEffect(() => {
+    if (!isVisible || !mapReady || !hasReturnPin || restoredFocus.current || !returnPin.current) return;
+    returnPin.current.focus({ preventScroll: true });
+    restoredFocus.current = true;
+  }, [hasReturnPin, isVisible, mapReady, returnPinId]);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const image = imageRef.current;
-    if (!isVisible || !viewport || !image) return;
+    if (!isVisible || !source || !viewport || !image) return;
 
     const updateTransform = () => {
       const controls = controlsRef.current;
@@ -87,18 +129,20 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
       const height = viewport.clientHeight;
       const artworkWidth = image.offsetWidth;
       const artworkHeight = image.offsetHeight;
-      if (!controls || !image.complete || (!image.naturalWidth && !image.dataset.fallbackUnavailable)
+      if (!controls || (!fallbackFailed && (!image.complete || !image.naturalWidth))
         || !width || !height || !artworkWidth || !artworkHeight) return;
 
       const previous = previousLayout.current;
-      const sameSource = previous?.source === source;
-      if (sameSource && previous.width === width && previous.height === height) return;
+      const sameImage = previous?.image === image;
+      if (!sameImage && pinRecordsPending) return;
+      if (sameImage && previous.width === width && previous.height === height
+        && previous.artworkWidth === artworkWidth && previous.artworkHeight === artworkHeight) return;
 
       const { scale, positionX, positionY } = controls.state;
-      const anchor = sameSource
+      const anchor = sameImage
         ? {
-            x: (previous.width / 2 - positionX) / (artworkWidth * scale),
-            y: (previous.height / 2 - positionY) / (artworkHeight * scale),
+            x: (previous.width / 2 - positionX) / (previous.artworkWidth * scale),
+            y: (previous.height / 2 - positionY) / (previous.artworkHeight * scale),
           }
         : { x: initialX, y: initialY };
       const next = getMapTransform({
@@ -110,7 +154,8 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
 
       controls.setTransform(next.x, next.y, next.scale, 0);
       viewport.style.setProperty('--map-pin-scale', String(1 / next.scale));
-      previousLayout.current = { source, width, height };
+      previousLayout.current = { image, width, height, artworkWidth, artworkHeight };
+      if (!sameImage) setMapLayout({ source, initialPinIds: new Set(visibleZones.map(zone => zone.id)) });
     };
 
     updateTransformRef.current = updateTransform;
@@ -124,14 +169,22 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
       observer?.disconnect();
       image.removeEventListener('load', updateTransform);
     };
-  }, [fallbackUnavailable, initialX, initialY, isVisible, source]);
+  }, [fallbackFailed, initialX, initialY, isVisible, pinRecordsPending, source, visibleZones]);
+
+  const loading = !mapReady || summariesPending;
+  const artworkUnavailable = fallbackFailed || (!!mapImageUrl && !map);
 
   return (
-    <div ref={viewportRef} className={campaignMap['campaign-map-container']} aria-busy={pending || undefined}>
-      {isVisible && mapImageUrl && (pending || !map) && (
+    <div ref={viewportRef} className={campaignMap['campaign-map-container']}>
+      {isVisible && (summariesFailed || loading || artworkUnavailable) && (
         <div className={campaignMap['map-media-status']} role="status">
-          {pending && <PendingIndicator inline />}
-          {t(pending ? 'pages.gameRoom.campaign.map.loading' : 'pages.gameRoom.campaign.map.unavailable')}
+          {summariesFailed ? <>
+            <span>{t('pages.gameRoom.content.failed')}</span>
+            <button type="button" onClick={retrySummaries}>{t('retry')}</button>
+          </> : loading ? <>
+            <PendingIndicator inline />
+            {t(mapReady ? 'pages.gameRoom.content.loading' : 'pages.gameRoom.campaign.map.loading')}
+          </> : t('pages.gameRoom.campaign.map.unavailable')}
         </div>
       )}
       <TransformWrapper
@@ -145,50 +198,42 @@ export default function CampaignMap({ zones, unlockedLevelIds, charactersByZone,
         wheel={{ disabled: true }}
         pinch={{ disabled: true }}
         doubleClick={{ disabled: true }}
-        panning={{ velocityDisabled: true }}
+        panning={{ disabled: !mapReady || !isVisible, velocityDisabled: true }}
       >
         <TransformComponent
           wrapperClass={campaignMap['map-transform-wrapper']}
           contentClass={campaignMap['map-transform-content']}
         >
-          <div className={campaignMap['custom-map-canvas']}>
-            <img
+          <div className={campaignMap['custom-map-canvas']} data-map-ready={mapReady} inert={!mapReady}>
+            {source && <img
               ref={imageRef}
               key={source}
               src={source}
               alt={t('pages.gameRoom.campaign.map.imageAlt')}
               className={campaignMap['custom-map-image']}
-              data-fallback-unavailable={(!map && fallbackUnavailable) || undefined}
+              data-fallback-unavailable={fallbackFailed || undefined}
               onError={() => {
-                if (map) setUnreadableMap(map);
-                else setFallbackUnavailable(true);
+                if (source === fallback) setFallbackUnavailable(true);
+                else setUnreadableMap(source);
               }}
-            />
+            />}
 
-            {visibleZones.map(({ zone, pinId }, index) => {
-              return (
-                <button
-                  type="button"
-                  key={zone.id}
-                  id={pinId}
-                  ref={returnPinId === zone.id ? returnPin : undefined}
-                  aria-label={zone.title}
-                  className={campaignMap['map-pin-wrapper']}
-                  style={getPinCoordinates(zone, index)}
-                  onClick={() => setSelectedZoneId(zone.id)}
-                >
-                  <ZonePin />
-                  <span className={campaignMap['pin-tooltip']} aria-hidden="true" dir="auto">
-                    {zone.title}
-                  </span>
-                </button>
-              );
-            })}
+            {initialPinIds && visibleZones.map((zone, index) => (
+              <MapPin
+                key={zone.id}
+                zone={zone}
+                index={index}
+                pinRef={returnPinId === zone.id ? returnPin : undefined}
+                onSelect={() => setSelectedZoneId(zone.id)}
+                animateOnMount={isVisible && !initialPinIds.has(zone.id)}
+                isVisible={isVisible}
+              />
+            ))}
           </div>
         </TransformComponent>
       </TransformWrapper>
 
-      {isVisible && selectedZone && (
+      {isVisible && mapReady && selectedZone && (
         <ZoneCard
           zone={selectedZone}
           unlockedLevelIds={unlockedLevelIds}

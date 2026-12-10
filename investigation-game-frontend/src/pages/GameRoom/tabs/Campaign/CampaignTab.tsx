@@ -40,6 +40,7 @@ const CampaignTab = ({ isVisible = true }: {
   const loadingSummaries = [mapContent, zoneContent, leadContent, roster];
   const summariesPending = loadingSummaries.some(content => content.pending);
   const summariesFailed = loadingSummaries.some(content => content.error);
+  const retrySummaries = () => loadingSummaries.forEach(content => content.retry());
   const zones = useMemo<Zone[]>(() => {
     if (!isReleased) return room.game_case?.zones ?? [];
     const leadsByZone = groupBy(leadContent.records, lead => lead.zone_id);
@@ -68,7 +69,7 @@ const CampaignTab = ({ isVisible = true }: {
   const [returnPinId, setReturnPinId] = useState<number | null>(null);
   const zoneHeading = useRef<HTMLHeadingElement>(null);
   const focusZoneHeading = useRef(false);
-  const unlockedIds = new Set(room.unlocked_levels?.map(level => level.id) ?? []);
+  const unlockedIds = useMemo(() => new Set(room.unlocked_levels?.map(level => level.id)), [room.unlocked_levels]);
   const zone = sortedZones.find(item => item.id === selectedZoneId) ?? null;
   const levels = zone?.levels?.slice().sort((a, b) => a.order_index - b.order_index) ?? [];
   const characters = zone ? charactersByZone.get(zone.id) ?? [] : [];
@@ -125,9 +126,23 @@ const CampaignTab = ({ isVisible = true }: {
   };
 
   return <div className={campaignTab['campaign-tab-wrapper']} data-map-mode={isMapMode || undefined}>
-    <RoomContentStatus pending={summariesPending} error={summariesFailed}
-      retry={() => loadingSummaries.forEach(content => content.retry())} />
-    {isMapMode ? <CampaignMap zones={sortedZones} unlockedLevelIds={unlockedIds} charactersByZone={charactersByZone} onEnterZone={enterZone} returnPinId={returnPinId} mapImageUrl={mapContent.records[0]?.map_url ?? (briefing ?? room.game_case)?.map_url} isVisible={isVisible} /> : (
+    {isMapMode ? (
+      <CampaignMap
+        zones={sortedZones}
+        unlockedLevelIds={unlockedIds}
+        charactersByZone={charactersByZone}
+        onEnterZone={enterZone}
+        returnPinId={returnPinId}
+        mapImageUrl={mapContent.records[0]?.map_url ?? (briefing ?? room.game_case)?.map_url}
+        mapRecordPending={mapContent.pending}
+        pinRecordsPending={zoneContent.pending || leadContent.pending}
+        summariesPending={summariesPending}
+        summariesFailed={summariesFailed}
+        retrySummaries={retrySummaries}
+        isVisible={isVisible}
+      />
+    ) : <>
+      <RoomContentStatus pending={summariesPending} error={summariesFailed} retry={retrySummaries} />
       <div className={campaignTab['campaign-roadmap-container']}>
         <div className={campaignTab['split-screen-layout']}>
           <div className={campaignTab['level-list-column']}>
@@ -189,7 +204,7 @@ const CampaignTab = ({ isVisible = true }: {
           </CampaignPreviewShell>}
         </div>
       </div>
-    )}
+    </>}
   </div>;
 };
 
