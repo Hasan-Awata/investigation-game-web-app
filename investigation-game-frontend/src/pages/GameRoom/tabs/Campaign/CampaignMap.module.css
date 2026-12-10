@@ -87,6 +87,7 @@
 }
 
 .map-pin-wrapper {
+  --zone-pin-accent: var(--accent-cyan);
   position: absolute;
   min-inline-size: 44px;
   padding: 0;
@@ -101,8 +102,12 @@
   z-index: 10;
 }
 
+.map-pin-wrapper[data-unvisited] {
+  --zone-pin-accent: var(--accent-amber);
+}
+
 .map-pin-wrapper:focus-visible {
-  outline: 2px solid var(--accent-cyan);
+  outline: 2px solid var(--zone-pin-accent);
   outline-offset: 3px;
 }
 
@@ -112,7 +117,7 @@
 }
 
 .tactical-svg-pin {
-  color: var(--accent-cyan);
+  color: var(--zone-pin-accent);
   filter: drop-shadow(0px 4px 4px rgba(0,0,0,0.5));
   display: block;
 }
@@ -139,7 +144,7 @@
 
 @media (hover: hover) {
   .map-pin-wrapper:hover .tactical-svg-pin {
-    filter: drop-shadow(0px 6px 8px var(--accent-cyan)) brightness(1.2);
+    filter: drop-shadow(0px 6px 8px var(--zone-pin-accent)) brightness(1.2);
   }
 
   .map-pin-wrapper:hover .pin-tooltip {

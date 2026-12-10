@@ -21,7 +21,12 @@ vi.mock('@/context/RoomContext.shared', async importOriginal => {
   return { ...original, useRoomSelection, useRoomData: () => useContext(original.RoomDataContext) ?? { room: mocks.room } };
 });
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }) }));
-vi.mock('./CampaignMap', () => ({ default: ({ onEnterZone }: { onEnterZone: (id: number) => void }) => <button onClick={() => onEnterZone(1)}>Enter zone</button> }));
+vi.mock('./CampaignMap', () => ({
+  default: ({ onEnterZone, isZoneVisited }: {
+    onEnterZone: (id: number) => void;
+    isZoneVisited: (id: number) => boolean;
+  }) => <button data-unvisited={!isZoneVisited(1) || undefined} onClick={() => onEnterZone(1)}>Enter zone</button>,
+}));
 vi.mock('./Levels/Location/LocationPhase', () => ({ default: () => <div>Location content</div> }));
 
 const level = (): Level => ({ id: 1, zone_id: 1, title: 'The lead', details: 'Lead details', img_url: '/scene.jpg', order_index: 1, is_initial: true, presentation_type: 'location' });
@@ -142,7 +147,7 @@ describe('shared level preview', () => {
     expect(switchView).toHaveAccessibleName('Show workspace');
   });
 
-  it('updates location card completion from inspections including dead ends in every open scene', () => {
+  it('keeps the normal location card after inspecting every open scene', () => {
     const location: Level = { ...level(), questions: [
       { id: 10, level_id: 1, text: 'First scene', choices: [{ id: 101, question_id: 10, text: '10,20 | Point' }] },
       { id: 20, level_id: 1, text: 'Second scene', choices: [{ id: 201, question_id: 20, text: '10,20 | Point' }] },
@@ -152,9 +157,14 @@ describe('shared level preview', () => {
     const content = (room: GameRoom) => <RoomDataProvider room={room} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}><CampaignTab /></RoomDataProvider>;
     const view = render(content(mocks.room));
     openZone();
-    expect(screen.queryByRole('button', { name: /The lead.*Completed/ })).not.toBeInTheDocument();
+    const accessibleName = /^The lead\s*pages\.gameRoom\.campaign\.types\.location$/;
+    const card = screen.getByRole('button', { name: accessibleName, pressed: true });
+    const initialClassName = card.className;
     view.rerender(content({ ...mocks.room, inspections: [...mocks.room.inspections, { room_id: 1, choice_id: 201, is_dead_end: true }] }));
-    expect(screen.getByRole('button', { name: /The lead.*Completed/ })).toBeEnabled();
+    expect(card).toBeEnabled();
+    expect(card).toHaveAccessibleName(accessibleName);
+    expect(card).toHaveAttribute('aria-pressed', 'true');
+    expect(card.className).toBe(initialClassName);
     fireEvent.click(screen.getByRole('button', { name: 'Show workspace' }));
     expect(screen.getByText('Location content')).toBeInTheDocument();
   });
@@ -187,6 +197,41 @@ describe('lead navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: /backToMap/ }));
     expect(screen.getByRole('button', { name: 'Enter zone' })).toBeInTheDocument();
   });
+
+  it('remembers travel across remounts for the same player and room', () => {
+    const visitKey = 'inv_zone_visited_v1:10:1:1';
+    const pin = () => screen.getByRole('button', { name: 'Enter zone' });
+    const returnToMap = () => fireEvent.click(screen.getByRole('button', { name: /backToMap/ }));
+    localStorage.removeItem(visitKey);
+
+    const firstView = render(<CampaignTab accountId={10} />);
+    expect(pin()).toHaveAttribute('data-unvisited');
+    expect(localStorage.getItem(visitKey)).toBeNull();
+    openZone();
+    expect(screen.getByRole('heading', { name: 'District' })).toBeInTheDocument();
+    returnToMap();
+    expect(pin()).not.toHaveAttribute('data-unvisited');
+    expect(localStorage.getItem(visitKey)).toBe('1');
+    firstView.unmount();
+
+    const secondView = render(<CampaignTab accountId={10} />);
+    expect(pin()).not.toHaveAttribute('data-unvisited');
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    openZone();
+    returnToMap();
+    expect(write.mock.calls.some(([key]) => key === visitKey)).toBe(false);
+    write.mockRestore();
+    secondView.unmount();
+
+    const otherPlayer = render(<CampaignTab accountId={11} />);
+    expect(pin()).toHaveAttribute('data-unvisited');
+    otherPlayer.unmount();
+
+    mocks.room = { ...mocks.room, id: 2 };
+    render(<CampaignTab accountId={10} />);
+    expect(pin()).toHaveAttribute('data-unvisited');
+    localStorage.removeItem(visitKey);
+  });
 });
 
 it('loads campaign summaries, the selected lead, workspace records, and dossier text at their first use', async () => {
@@ -216,16 +261,26 @@ it('loads campaign summaries, the selected lead, workspace records, and dossier 
     content_stamps: Object.fromEntries(Object.entries(records).map(([key, payload]) => [key, createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16)])), released_characters: [{ id: 1, zone_id: 1, current_status: 'available' }],
   };
   const board = { hasAdded: () => false, addSuspect: vi.fn(), removeSuspect: vi.fn() };
-  const view = render(<RoomDataProvider room={room} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}>
-    <RoomContentContext value={new RoomContentCache(1, "campaign-test", room.content_stamps ?? {})}>
+  const cache = new RoomContentCache(1, "campaign-test", room.content_stamps ?? {});
+  const content = (snapshot: GameRoom) => <RoomDataProvider room={snapshot} accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}>
+    <RoomContentContext value={cache}>
       <PersonalBoardContext.Provider value={board}><CampaignTab /></PersonalBoardContext.Provider>
     </RoomContentContext>
-  </RoomDataProvider>);
+  </RoomDataProvider>;
+  const view = render(content(room));
   await waitFor(() => expect(requested.flat()).toEqual(['campaign:1', 'zone:1', 'lead:1', 'character:1']));
   await waitFor(() => expect(screen.queryByText('pages.gameRoom.content.loading')).not.toBeInTheDocument());
   openZone();
   expect(await screen.findByText('Look for the ledger.')).toBeVisible();
   expect(requested.at(-1)).toEqual(['level:1']);
+  const accessibleName = /^Warehouse\s*pages\.gameRoom\.campaign\.types\.location$/;
+  const card = screen.getByRole('button', { name: accessibleName, pressed: true });
+  const initialClassName = card.className;
+  view.rerender(content({ ...room, inspections: [{ room_id: room.id, choice_id: 1, is_dead_end: false }] }));
+  expect(card).toBeEnabled();
+  expect(card).toHaveAccessibleName(accessibleName);
+  expect(card).toHaveAttribute('aria-pressed', 'true');
+  expect(card.className).toBe(initialClassName);
   fireEvent.click(screen.getByRole('button', { name: 'Show workspace' }));
   await waitFor(() => expect(requested.at(-1)).toEqual(['question:1', 'point:1']));
   fireEvent.click(screen.getByRole('button', { name: /Witness/ }));

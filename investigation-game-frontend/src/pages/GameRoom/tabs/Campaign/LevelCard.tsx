@@ -4,7 +4,7 @@ import UndiscoveredLevelIcon from './UndiscoveredLevelIcon';
 import levelCard from './LevelCard.module.css';
 
 interface LevelCardProps {
-  status: 'undiscovered' | 'actionable' | 'completed';
+  status: 'undiscovered' | 'actionable';
   isSelected: boolean;
   displayTitle: string;
   onSelect: () => void;
@@ -33,7 +33,6 @@ export default function LevelCard({
       status={status}
       isSelected={isSelected}
       disabled={disabled || status === 'undiscovered'}
-      ariaLabel={status === 'completed' ? `${displayTitle}, ${phaseLabel}, ${t('pages.gameRoom.campaign.completed', 'Completed')}` : undefined}
       onSelect={onSelect}
     />
   );
@@ -44,16 +43,14 @@ interface CampaignCardProps extends Pick<LevelCardProps, 'isSelected' | 'onSelec
   typeLabel: string;
   icon: ReactNode;
   status?: LevelCardProps['status'];
-  ariaLabel?: string;
 }
 
-export function CampaignCard({ title, typeLabel, icon, status = 'actionable', isSelected, onSelect, disabled, ariaLabel }: CampaignCardProps) {
+export function CampaignCard({ title, typeLabel, icon, status = 'actionable', isSelected, onSelect, disabled }: CampaignCardProps) {
   return (
     <button
       type="button"
       className={`${levelCard['level-list-item']} ${levelCard[status] || ''} ${isSelected ? levelCard['selected'] : ''}`}
       aria-pressed={isSelected}
-      aria-label={ariaLabel}
       disabled={disabled}
       onClick={onSelect}
     >

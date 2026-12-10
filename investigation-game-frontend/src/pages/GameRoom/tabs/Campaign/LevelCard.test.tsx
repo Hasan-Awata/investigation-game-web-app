@@ -23,10 +23,4 @@ describe('LevelCard', () => {
     fireEvent.click(button);
     expect(onSelect).not.toHaveBeenCalled();
   });
-  it.each([false, true])('announces completion without visible status text when selected is %s', isSelected => {
-    render(<LevelCard status="completed" isSelected={isSelected} displayTitle="Lead" onSelect={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /Completed/ })).toBeEnabled();
-    expect(screen.queryByText('Completed')).not.toBeInTheDocument();
-    expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', String(isSelected));
-  });
 });

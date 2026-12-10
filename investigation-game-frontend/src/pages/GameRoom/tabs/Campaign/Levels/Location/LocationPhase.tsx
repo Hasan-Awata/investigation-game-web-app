@@ -1,14 +1,13 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { MagnifyingGlass } from '@phosphor-icons/react';
-import { useGameMutation } from '@/hooks/useGameMutation';
-import { useRoomData, useRoomSelection } from '@/context/RoomContext.shared';
+import { DEFAULT_ERROR_TITLE_KEY, useGameMutation } from '@/hooks/useGameMutation';
+import { useRoomData, useRoomSelection, useRoomUI } from '@/context/RoomContext.shared';
 import { getSafeStorage, setSafeStorage, getLocationStateKey, pruneStaleLocationState } from '@/utils/storage';
 import type { Level, Choice, RoomInspection, GameRoom } from '@/types';
-import * as api from '@/services/api';
 import { recordRoomInspection } from '@/services/roomState';
-import { InvalidPayload } from '@/services/decode';
+import { inspectLocationWithRetry, isTransientInspectionFailure } from './inspectLocationWithRetry';
 import { checkIsLockedByNarrative } from '@/utils/narrativeLocks';
 import locationPhase from './LocationPhase.module.css';
 import { getOpenLocationQuestions } from '@/utils/locationProgress';
@@ -26,7 +25,8 @@ const selectLocationState = ({ id, inspections, available_location_point_ids, re
 export default function LocationPhase({ level, isVisible = true }: LocationPhaseProps) {
   const { t } = useTranslation();
   const room = useRoomSelection(selectLocationState);
-  const { accumulatedEvidences, patchRoomData, applyRoomUpdate, refreshRoomData, signal } = useRoomData();
+  const { accumulatedEvidences, patchRoomData, applyRoomUpdate, refreshRoomData, queryClient, queryKey, signal } = useRoomData();
+  const { setGlobalFeedback } = useRoomUI();
   const evidenceIds = useMemo(() => new Set(room.released_evidence_ids ?? accumulatedEvidences.map(evidence => evidence.id)),
     [accumulatedEvidences, room.released_evidence_ids]);
 
@@ -73,33 +73,59 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
     setSafeStorage('local', getLocationStateKey(room.id, level.id, 'bubbles'), Array.from(activeBubbles));
   }, [activeBubbles, room.id, level.id]);
 
+  const inFlight = useRef(new Set<number>());
+  const [pendingPoints, setPendingPoints] = useState<ReadonlySet<number>>(() => new Set());
+  const latestInspections = useRef(room.inspections);
+  useLayoutEffect(() => {
+    latestInspections.current = room.inspections;
+  }, [room.inspections]);
+
   const clickedDeadEnds = new Set([
     ...(room.inspections?.filter((i: RoomInspection) => i.is_dead_end).map((i: RoomInspection) => i.choice_id) || [])
   ]);
 
   const inspectMutation = useGameMutation({
-    mutationFn: (choiceId: number) => api.inspectLocation(room.id, choiceId, signal),
-    onError: error => {
-      if (error instanceof InvalidPayload) void refreshRoomData();
+    mutationFn: async (choiceId: number) => {
+      const result = await inspectLocationWithRetry(room.id, choiceId, signal);
+      if (!signal?.aborted && !result.isSuccess &&
+        (result.kind === 'invalid-response' || isTransientInspectionFailure(result))) {
+        await refreshRoomData();
+      }
+      return result;
     },
-    // Replace the optimistic guess (and any broadcast copy) with the
-    // authoritative server record, keyed by choice_id so it never duplicates.
+    dispatchErrorFeedback: false,
+    onError: (error, choiceId) => {
+      if (signal?.aborted) return;
+      const currentRoom = queryKey ? queryClient?.getQueryData<GameRoom>(queryKey) : undefined;
+      const inspections = currentRoom ? currentRoom.inspections : latestInspections.current;
+      if (inspections?.some(inspection => inspection.choice_id === choiceId)) {
+        setActiveBubbles(prev => new Set(prev).add(choiceId));
+        return;
+      }
+      const title = t(DEFAULT_ERROR_TITLE_KEY);
+      setGlobalFeedback({ type: 'error', title, message: error.message || title });
+    },
     onSuccess: (data, choiceId) => {
       if (signal?.aborted) return;
       setActiveBubbles(prev => new Set(prev).add(choiceId));
+      const canApplyUpdate = data.update && applyRoomUpdate;
       if (data.update && applyRoomUpdate) {
         applyRoomUpdate(data.update);
       } else {
         patchRoomData?.(previous => recordRoomInspection(previous, data.inspection));
-        if (!data.duplicate && !data.inspection.is_dead_end) void refreshRoomData();
       }
-    }
+      if (data.duplicate || (!canApplyUpdate && !data.inspection.is_dead_end)) void refreshRoomData();
+    },
+    onSettled: (_data, _error, choiceId) => {
+      inFlight.current.delete(choiceId);
+      setPendingPoints(new Set(inFlight.current));
+    },
   });
 
   const handlePointClick = (e: React.MouseEvent, choice: Choice) => {
     e.stopPropagation();
 
-    if (isDragging) return;
+    if (isDragging || signal?.aborted || inFlight.current.has(choice.id)) return;
 
     const isAlreadyDiscovered = room.inspections?.some((inspection: RoomInspection) => inspection.choice_id === choice.id);
 
@@ -113,7 +139,8 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
       return;
     }
 
-    if (inspectMutation.isPending) return;
+    inFlight.current.add(choice.id);
+    setPendingPoints(new Set(inFlight.current));
     inspectMutation.mutate(choice.id);
   };
 
@@ -272,7 +299,8 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
               zoneClass += ` ${locationPhase['investigated']}`;
             }
 
-            const isBubbleActive = isDiscovered && activeBubbles.has(choice.id);
+            const isPending = pendingPoints.has(choice.id) && !isDiscovered;
+            const isBubbleActive = isPending || (isDiscovered && (activeBubbles.has(choice.id) || pendingPoints.has(choice.id)));
 
             // If the element does not meet evidence prerequisites, it completely vanishes
             const isInteractable = !isNarrativeLocked || isDiscovered;
@@ -284,7 +312,7 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
               <button type="button" aria-label={title} aria-expanded={isBubbleActive}
                 data-discovered={isDiscovered}
                 data-edge={Number(x) < 25 ? 'left' : Number(x) > 75 ? 'right' : undefined} data-top={Number(y) < 25}
-                disabled={inspectMutation.isPending && !isDiscovered} aria-busy={inspectMutation.isPending && !isDiscovered}
+                aria-disabled={isPending || undefined}
                 key={choice.id}
                 className={zoneClass}
                 style={{
@@ -310,8 +338,8 @@ export default function LocationPhase({ level, isVisible = true }: LocationPhase
 
 {isBubbleActive && (
                   <span role="status"
-                    className={`${locationPhase['loc-info-bubble']} ${correctFind ? locationPhase['success'] : locationPhase['error']}`}>
-                    {correctFind ? t('pages.gameRoom.campaign.levels.location.foundUseful') : t('pages.gameRoom.campaign.levels.location.nothingFound')}
+                    className={`${locationPhase['loc-info-bubble']} ${isPending ? '' : locationPhase[correctFind ? 'success' : 'error']}`}>
+                    {t(keyPrefix + (isPending ? 'inspecting' : correctFind ? 'foundUseful' : 'nothingFound'))}
                   </span>
                 )}
               </button>

@@ -180,6 +180,7 @@ export default function GameRoomLayout({ accountId, resolutionMessage, finalStat
           removeSuspect: board.removeSuspect,
         }}>
           <RoomWorkspace
+            accountId={accountId}
             isDragging={drag.isDragging}
             evidence={{ evidences: accumulatedEvidences, content: evidenceContent }}
             roomId={room.id}

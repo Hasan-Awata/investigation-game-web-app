@@ -10,22 +10,21 @@ import LevelCard, { CampaignCard } from './LevelCard';
 import CampaignCharacterPreview from './CampaignCharacterPreview';
 import CampaignPreviewShell from './CampaignPreviewShell';
 import { PersonIcon } from '../Characters/CharacterArtwork';
-import { isLocationLevelInspected } from '@/utils/locationProgress';
 import ReleasedLocationWorkspace from './Levels/Location/ReleasedLocationWorkspace';
 import RoomContentStatus from '../../components/RoomStatus/RoomContentStatus';
 import campaignTab from './CampaignTab.module.css';
 import levelCard from './LevelCard.module.css';
 import { useCaseMedia } from '@/hooks/useCaseMedia';
+import { getSafeStringStorage, setSafeStringStorage } from '@/utils/storage';
 
 type Selection = { kind: 'level'; id: number } | { kind: 'character'; id: number };
 
-const selectCampaign = ({ case_id, game_case, unlocked_levels, released_zones, released_characters,
-  released_questions, released_points, inspections }: GameRoom) => ({
-  case_id, game_case, unlocked_levels, released_zones, released_characters,
-  released_questions, released_points, inspections,
+const selectCampaign = ({ id, case_id, game_case, unlocked_levels, released_zones, released_characters }: GameRoom) => ({
+  id, case_id, game_case, unlocked_levels, released_zones, released_characters,
 });
 
-const CampaignTab = ({ isVisible = true }: {
+const CampaignTab = ({ accountId, isVisible = true }: {
+  accountId?: number;
   isVisible?: boolean;
 }) => {
   const { t } = useTranslation();
@@ -67,6 +66,8 @@ const CampaignTab = ({ isVisible = true }: {
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [returnPinId, setReturnPinId] = useState<number | null>(null);
+  const [visitedInTab, setVisitedInTab] = useState<ReadonlySet<number>>(() => new Set());
+  const visitKey = (id: number) => `inv_zone_visited_v1:${accountId}:${room.id}:${id}`;
   const zoneHeading = useRef<HTMLHeadingElement>(null);
   const focusZoneHeading = useRef(false);
   const unlockedIds = useMemo(() => new Set(room.unlocked_levels?.map(level => level.id)), [room.unlocked_levels]);
@@ -96,14 +97,6 @@ const CampaignTab = ({ isVisible = true }: {
   const levelSwitchLabel = showContent
     ? t('pages.gameRoom.campaign.showLevelInfo', 'Show details')
     : t('pages.gameRoom.campaign.showGameplay', 'Show workspace');
-  const inspected = new Set(room.inspections?.map(inspection => inspection.choice_id));
-  const answered = new Set((room.released_points ?? []).filter(point => inspected.has(point.id)).map(point => point.question_id));
-  const questionsByLevel = groupBy(room.released_questions ?? [], question => question.level_id);
-  const isComplete = (level: Level) => {
-    if (!isReleased) return isLocationLevelInspected(level, room.inspections ?? []);
-    const questions = questionsByLevel.get(level.id);
-    return !!questions?.length && questions.every(question => answered.has(question.id));
-  };
 
   useLayoutEffect(() => {
     if (!focusZoneHeading.current) return;
@@ -111,7 +104,15 @@ const CampaignTab = ({ isVisible = true }: {
     zoneHeading.current?.focus();
   }, [selectedZoneId]);
 
+  const isZoneVisited = (id: number) => visitedInTab.has(id)
+    || (accountId !== undefined && getSafeStringStorage('local', visitKey(id), '') === '1');
+
   const enterZone = (id: number) => {
+    if (!isVisible || !sortedZones.some(zone => zone.id === id)) return;
+    if (!isZoneVisited(id)) {
+      setVisitedInTab(previous => new Set(previous).add(id));
+      if (accountId !== undefined) setSafeStringStorage('local', visitKey(id), '1');
+    }
     focusZoneHeading.current = true;
     setSelectedZoneId(id);
     setSelection(null);
@@ -131,6 +132,7 @@ const CampaignTab = ({ isVisible = true }: {
         zones={sortedZones}
         unlockedLevelIds={unlockedIds}
         charactersByZone={charactersByZone}
+        isZoneVisited={isZoneVisited}
         onEnterZone={enterZone}
         returnPinId={returnPinId}
         mapImageUrl={mapContent.records[0]?.map_url ?? (briefing ?? room.game_case)?.map_url}
@@ -153,8 +155,7 @@ const CampaignTab = ({ isVisible = true }: {
             {levels.length === 0 && characters.length === 0 && <p className={campaignTab['phase-sidebar-desc']}>{t('pages.gameRoom.campaign.noLeads', 'No leads are currently available in this zone.')}</p>}
             {levels.map((level: Level) => {
               const isDiscovered = level.is_initial || unlockedIds.has(level.id);
-              const isCompleted = isComplete(level);
-              const status: 'undiscovered' | 'actionable' | 'completed' = !isDiscovered ? 'undiscovered' : isCompleted ? 'completed' : 'actionable';
+              const status = isDiscovered ? 'actionable' : 'undiscovered';
               return <LevelCard key={`level-${level.id}`} status={status} isSelected={previewLevel?.id === level.id} displayTitle={isDiscovered ? level.title : t('pages.gameRoom.campaign.unknownLead', 'UNKNOWN LEAD')} onSelect={() => { setSelection({ kind: 'level', id: level.id }); setContentLevelId(null); }} />;
             })}
             {characters.map(character => (

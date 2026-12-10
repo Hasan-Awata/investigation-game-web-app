@@ -1,4 +1,4 @@
-import type { Level, Question, RoomInspection } from '@/types';
+import type { Question, RoomInspection } from '@/types';
 
 export function getOpenLocationQuestions(
   questions: readonly Question[],
@@ -18,12 +18,4 @@ export function getOpenLocationQuestions(
   }
 
   return questions.filter(question => !linkedIds.has(question.id) || openedIds.has(question.id));
-}
-
-export function isLocationLevelInspected(level: Level, inspections: readonly RoomInspection[]): boolean {
-  const openQuestions = getOpenLocationQuestions(level.questions ?? [], inspections);
-  if (openQuestions.length === 0) return false;
-
-  const inspectedIds = new Set(inspections.map(item => item.choice_id));
-  return openQuestions.every(question => question.choices?.some(choice => inspectedIds.has(choice.id)) === true);
 }

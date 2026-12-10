@@ -256,7 +256,6 @@
         }
       },
       "campaign": {
-        "completed": "Completed",
         "unknownZone": "Unknown district",
         "unknownLead": "Unknown lead",
         "noLeads": "No leads are currently available in this zone.",
@@ -278,11 +277,13 @@
         "map": {
           "backToMap": "Back to map",
           "imageAlt": "Tactical region map",
+          "unvisitedZone": "Unvisited zone",
           "loading": "Loading case map…",
           "unavailable": "Case map unavailable. Showing the regional map."
         },
         "levels": {
           "location": {
+            "inspecting": "Inspecting…",
             "foundUseful": "Found something useful here. I’ll record it on the board.",
             "nothingFound": "Nothing useful found here. Keep searching.",
             "inspectLocation": "Inspect location",

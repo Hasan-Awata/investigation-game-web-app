@@ -19,6 +19,7 @@ vi.mock('./hooks/useRoomRealtime', () => ({ useRoomRealtime: (options: typeof re
 afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -49,6 +50,12 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
     unobserve() {}
     disconnect() {}
   });
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLImageElement.prototype, 'offsetWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLImageElement.prototype, 'offsetHeight', 'get').mockReturnValue(900);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(360);
   const stamp = (payload: object) => createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
   const evidence = (id: number) => ({
     id, case_id: 1, title: id === 1 ? (edited ? firstEvidence + ' (edited)' : firstEvidence) : nextEvidence,
@@ -153,7 +160,9 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   }
 
   await showMap();
-  fireEvent.click(await screen.findByRole('button', { name: 'Harbor' }));
+  const zonePin = await screen.findByRole('button', { name: 'Harbor' });
+  expect(zonePin).toHaveAccessibleDescription(i18n.t('pages.gameRoom.campaign.map.unvisitedZone'));
+  fireEvent.click(zonePin);
   fireEvent.click(await screen.findByRole('button', { name: i18n.t('pages.gameRoom.campaign.map.travelToZone', 'Travel to Zone') }));
   fireEvent.click(await screen.findByRole('button', { name: /Witness/ }));
   const switchDossier = screen.getByRole('button', { name: i18n.t('pages.gameRoom.suspects.card.backgroundIntel') });
@@ -220,6 +229,9 @@ it.each(['en', 'ar'])('warms the map at entry and defers other records in %s', a
   expect(stateReads).toEqual(['', '?state_only=1', '']);
   const replayReads = fetch.mock.calls.filter(([url]) => new URL(url).pathname === path + '/changes');
   expect(replayReads.map(([url]) => new URL(url).search)).toEqual(['?after=2']);
+  await showMap();
+  const visitedZonePin = await screen.findByRole('button', { name: 'Harbor' });
+  expect(visitedZonePin).not.toHaveAttribute('data-unvisited');
 }, 15000);
 
 it.each(['logout', 'removal', 'room switch'])('aborts a late content response after %s', async departure => {

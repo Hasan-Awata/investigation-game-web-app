@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
@@ -7,6 +7,14 @@ import type { Evidence, GameRoom, Level } from '@/types';
 import LocationPhase from './LocationPhase';
 import { useState } from 'react';
 import type { GlobalFeedback } from '@/context/RoomContext';
+import type { RoomStateUpdater } from '@/services/roomState';
+import { failure, success } from '@/utils/Result';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
 
 function FeedbackHarness({ sceneLevel = level }: { sceneLevel?: Level }) {
   const [feedback, setFeedback] = useState<GlobalFeedback | null>(null);
@@ -51,6 +59,7 @@ describe('LocationPhase', () => {
     fireEvent.click(screen.getByRole('button', { name: /inspect location/i }));
     fireEvent.click(screen.getByText('Evidence cache'));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(inspectLocationMock).toHaveBeenCalledOnce();
     expect(screen.queryByText(i18n.t('pages.gameRoom.campaign.levels.location.foundUseful'))).not.toBeInTheDocument();
     expect(localStorage.getItem('auth_token')).toBe('valid');
     expect(client.getQueryData(['gameRoom', room.invite_code])).toBeUndefined();
@@ -86,15 +95,15 @@ describe('LocationPhase', () => {
     fireEvent.click(screen.getByRole('button', { name: /inspect location/i }));
     fireEvent.click(screen.getByText('Evidence cache'));
 
-    await waitFor(() => expect(inspectLocationMock).toHaveBeenCalledWith(room.id, 501, undefined));
+    await waitFor(() => expect(inspectLocationMock).toHaveBeenCalledWith(room.id, 501, expect.any(AbortSignal)));
     expect(inspectLocationMock).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(refreshRoomData).toHaveBeenCalledOnce());
   });
 });
 
-function renderLocation(sceneRoom = room, sceneLevel = level, evidence: Evidence[] = []) {
+function renderLocation(sceneRoom = room, sceneLevel = level, evidence: Evidence[] = [], signal?: AbortSignal, refreshRoomData = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><RoomDataProvider room={sceneRoom} accumulatedEvidences={evidence} accumulatedCharacters={[]} refreshRoomData={vi.fn()}><FeedbackHarness sceneLevel={sceneLevel} /></RoomDataProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><RoomDataProvider room={sceneRoom} accumulatedEvidences={evidence} accumulatedCharacters={[]} refreshRoomData={refreshRoomData} signal={signal}><FeedbackHarness sceneLevel={sceneLevel} /></RoomDataProvider></QueryClientProvider>);
 }
 
 describe('location workspace controls', () => {
@@ -133,17 +142,107 @@ describe('location workspace controls', () => {
     expect(screen.getByRole('button', { name: 'Reset zoom' })).toBeDisabled();
   });
 
-  it('prevents duplicate inspections while pending', async () => {
+  it('opens a pending bubble immediately and allows another point to be inspected', async () => {
     inspectLocationMock.mockReturnValue(new Promise(() => {}));
-    renderLocation();
+    const scene = level.questions![0];
+    renderLocation({ ...room, available_location_point_ids: [501, 502] }, { ...level, questions: [{
+      ...scene, choices: [...scene.choices!, { id: 502, question_id: scene.id, text: '30,40 | Desk' }],
+    }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect location' }));
+    const point = screen.getByRole('button', { name: 'Evidence cache' });
+    point.focus();
+    fireEvent.click(point);
+    expect(within(point).getByRole('status')).toHaveTextContent('Inspecting…');
+    expect(point).toHaveFocus();
+    expect(point).toHaveAttribute('aria-disabled', 'true');
+    expect(point).toHaveAttribute('aria-expanded', 'true');
+    expect(point).toHaveAttribute('data-discovered', 'false');
+    fireEvent.click(point);
+    const second = screen.getByRole('button', { name: 'Desk' });
+    fireEvent.click(second);
+    expect(within(second).getByRole('status')).toHaveTextContent('Inspecting…');
+    await waitFor(() => expect(inspectLocationMock.mock.calls.map(([, id]) => id)).toEqual([501, 502]));
+  });
+
+  it.each(['duplicate', 'exhausted', 'cancelled'] as const)('handles a transient failure followed by %s', async outcome => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const refreshRoomData = vi.fn().mockResolvedValue(undefined);
+      inspectLocationMock.mockResolvedValue({ isSuccess: false, errorMessage: 'Network error' });
+      if (outcome === 'duplicate') {
+        inspectLocationMock.mockResolvedValueOnce({ isSuccess: false, status: 503, errorMessage: 'Unavailable' });
+        inspectLocationMock.mockResolvedValueOnce({ isSuccess: true, value: {
+          duplicate: true, inspection: { room_id: room.id, choice_id: 501, is_dead_end: false },
+        } });
+      }
+      renderLocation(room, level, [], controller.signal, refreshRoomData);
+      fireEvent.click(screen.getByRole('button', { name: 'Inspect location' }));
+      const point = screen.getByRole('button', { name: 'Evidence cache' });
+      fireEvent.click(point);
+      await act(() => vi.advanceTimersByTimeAsync(299));
+      expect(inspectLocationMock).toHaveBeenCalledOnce();
+      if (outcome === 'cancelled') controller.abort();
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(inspectLocationMock).toHaveBeenCalledTimes(outcome === 'duplicate' ? 2 : outcome === 'exhausted' ? 3 : 1);
+      expect(refreshRoomData).toHaveBeenCalledTimes(outcome === 'cancelled' ? 0 : 1);
+      expect(point).not.toHaveAttribute('aria-disabled');
+      if (outcome === 'exhausted') expect(screen.getByRole('alert')).toHaveTextContent('Network error');
+      else expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([true, false])('replaces pending feedback with the confirmed outcome (dead end: %s)', async isDeadEnd => {
+    const inspection = { room_id: room.id, choice_id: 501, is_dead_end: isDeadEnd };
+    const result = success({ inspection });
+    const response = deferred<typeof result>();
+    inspectLocationMock.mockReturnValueOnce(response.promise);
+    const client = new QueryClient();
+    const key = ['location-test'];
+    client.setQueryData(key, room);
+    const patchRoomData = (update: RoomStateUpdater) => client.setQueryData(key, update);
+    render(<QueryClientProvider client={client}><RoomDataProvider room={room} queryClient={client} queryKey={key}
+      accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()} patchRoomData={patchRoomData}>
+      <FeedbackHarness />
+    </RoomDataProvider></QueryClientProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Inspect location' }));
     const point = screen.getByRole('button', { name: 'Evidence cache' });
     fireEvent.click(point);
-    await waitFor(() => expect(point).toBeDisabled());
-    expect(point).toHaveAttribute('aria-busy', 'true');
     expect(point).toHaveAttribute('data-discovered', 'false');
+    expect(within(point).getByRole('status')).toHaveTextContent('Inspecting…');
+
+    await act(async () => response.resolve(result));
+
+    const message = i18n.t('pages.gameRoom.campaign.levels.location.' + (isDeadEnd ? 'nothingFound' : 'foundUseful'));
+    await waitFor(() => expect(within(point).getByRole('status')).toHaveTextContent(message));
+    expect(point).toHaveAttribute('data-discovered', 'true');
+  });
+
+  it('keeps a teammate’s confirmed discovery when the local request fails', async () => {
+    const rejection = failure('Point is unavailable', undefined, { status: 422 });
+    const response = deferred<typeof rejection>();
+    inspectLocationMock.mockReturnValueOnce(response.promise);
+    const client = new QueryClient();
+    const key = ['location-test'];
+    client.setQueryData(key, room);
+    render(<QueryClientProvider client={client}><RoomDataProvider room={room} queryClient={client} queryKey={key}
+      accumulatedEvidences={[]} accumulatedCharacters={[]} refreshRoomData={vi.fn()}>
+      <FeedbackHarness />
+    </RoomDataProvider></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect location' }));
+    const point = screen.getByRole('button', { name: 'Evidence cache' });
     fireEvent.click(point);
-    expect(inspectLocationMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      client.setQueryData(key, { ...room, inspections: [{ room_id: room.id, choice_id: 501, is_dead_end: false }] });
+      response.resolve(rejection);
+    });
+
+    const message = i18n.t('pages.gameRoom.campaign.levels.location.foundUseful');
+    await waitFor(() => expect(within(point).getByRole('status')).toHaveTextContent(message));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it.each([true, false])('toggles saved inspection results without a request (dead end: %s)', deadEnd => {

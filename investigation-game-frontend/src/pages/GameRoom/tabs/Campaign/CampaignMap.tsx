@@ -14,6 +14,7 @@ interface CampaignMapProps {
   zones: Zone[];
   unlockedLevelIds: Set<number>;
   charactersByZone: ReadonlyMap<number, readonly Character[]>;
+  isZoneVisited: (zoneId: number) => boolean;
   onEnterZone: (zoneId: number) => void;
   returnPinId: number | null;
   mapImageUrl?: string | null;
@@ -47,14 +48,16 @@ function getPinCoordinates(zone: Zone, index: number) {
     : getFallbackCoordinates(index);
 }
 
-function MapPin({ zone, index, pinRef, onSelect, animateOnMount, isVisible }: {
+function MapPin({ zone, index, pinRef, onSelect, animateOnMount, isVisible, isUnvisited }: {
   zone: Zone;
   index: number;
   pinRef?: Ref<HTMLButtonElement>;
   onSelect: () => void;
   animateOnMount: boolean;
   isVisible: boolean;
+  isUnvisited: boolean;
 }) {
+  const { t } = useTranslation();
   const [entering, setEntering] = useState(animateOnMount);
   if (entering && !isVisible) setEntering(false);
 
@@ -64,9 +67,11 @@ function MapPin({ zone, index, pinRef, onSelect, animateOnMount, isVisible }: {
       id={`zone-pin-${zone.id}`}
       ref={pinRef}
       aria-label={zone.title}
+      aria-description={isUnvisited ? t('pages.gameRoom.campaign.map.unvisitedZone') : undefined}
       className={campaignMap['map-pin-wrapper']}
       style={getPinCoordinates(zone, index)}
       data-entering={entering || undefined}
+      data-unvisited={isUnvisited || undefined}
       onAnimationEnd={() => setEntering(false)}
       onClick={onSelect}
     >
@@ -77,7 +82,7 @@ function MapPin({ zone, index, pinRef, onSelect, animateOnMount, isVisible }: {
 }
 
 export default function CampaignMap({
-  zones, unlockedLevelIds, charactersByZone, onEnterZone, returnPinId, mapImageUrl,
+  zones, unlockedLevelIds, charactersByZone, isZoneVisited, onEnterZone, returnPinId, mapImageUrl,
   mapRecordPending, pinRecordsPending, summariesPending, summariesFailed, retrySummaries, isVisible = true,
 }: CampaignMapProps) {
   const { t } = useTranslation();
@@ -227,6 +232,7 @@ export default function CampaignMap({
                 onSelect={() => setSelectedZoneId(zone.id)}
                 animateOnMount={isVisible && !initialPinIds.has(zone.id)}
                 isVisible={isVisible}
+                isUnvisited={!isZoneVisited(zone.id)}
               />
             ))}
           </div>

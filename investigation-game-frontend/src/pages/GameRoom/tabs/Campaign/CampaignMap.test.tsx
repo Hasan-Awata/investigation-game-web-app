@@ -40,6 +40,7 @@ function renderMap({ artworkLoaded = false, ...props }: Partial<ComponentProps<t
   const retrySummaries = vi.fn();
   const baseProps = {
     zones: [district, secondDistrict], unlockedLevelIds: new Set<number>(), charactersByZone: new Map(),
+    isZoneVisited: () => false,
     onEnterZone, returnPinId: null, mapImageUrl: mapUrl, mapRecordPending: false,
     pinRecordsPending: false, summariesPending: false, summariesFailed: false, retrySummaries,
     ...props,
@@ -117,6 +118,7 @@ it('offers a summary retry over a usable map and only animates pins added after 
   expect(map.transform()).toBe(originalTransform);
   const newPin = screen.getByRole('button', { name: secondDistrict.title });
   expect(newPin).toHaveAttribute('data-entering');
+  expect(newPin).toHaveAttribute('data-unvisited');
   expect(screen.getByRole('button', { name: district.title })).not.toHaveAttribute('data-entering');
 
   map.update({ summariesFailed: false, unlockedLevelIds: new Set([2]), isVisible: false });
@@ -127,13 +129,24 @@ it('offers a summary retry over a usable map and only animates pins added after 
 
 it('opens a discovered zone and fits already-loaded artwork when returning with pin focus', () => {
   const map = renderMap({ artworkLoaded: true });
-  fireEvent.click(screen.getByRole('button', { name: district.title }));
+  const pin = screen.getByRole('button', { name: district.title });
+  expect(pin).toHaveAttribute('data-unvisited');
+  expect(pin).toHaveAccessibleDescription('pages.gameRoom.campaign.map.unvisitedZone');
+  fireEvent.click(pin);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close (Esc)' }));
+  expect(map.onEnterZone).not.toHaveBeenCalled();
+  expect(pin).toHaveAttribute('data-unvisited');
+
+  fireEvent.click(pin);
   const dialog = screen.getByRole('dialog', { name: district.title });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Travel to Zone' }));
   expect(map.onEnterZone).toHaveBeenCalledExactlyOnceWith(district.id);
 
   map.view.rerender(null);
-  map.update({ returnPinId: district.id, summariesPending: true });
+  map.update({ returnPinId: district.id, summariesPending: true, isZoneVisited: id => id === district.id });
   expect(map.transform()).toContain('scale(0.515)');
-  expect(screen.getByRole('button', { name: district.title })).toHaveFocus();
+  const visitedPin = screen.getByRole('button', { name: district.title });
+  expect(visitedPin).toHaveFocus();
+  expect(visitedPin).not.toHaveAttribute('data-unvisited');
+  expect(visitedPin).not.toHaveAccessibleDescription();
 });

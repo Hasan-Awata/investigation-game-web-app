@@ -23,6 +23,7 @@ function WorkspaceLoad({ children }: { children: ReactNode }) {
 }
 
 interface RoomWorkspaceProps {
+  accountId?: number;
   isDragging: boolean;
   roomId: GameRoom['id'];
   visitedTabs: ReadonlySet<WorkspaceTab>;
@@ -33,7 +34,7 @@ interface RoomWorkspaceProps {
   evidence: Pick<ComponentProps<typeof EvidenceBoardTab>, 'evidences' | 'content'>;
 }
 
-export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, boardPersistenceError, navigation, verdict, evidence, isDragging }: RoomWorkspaceProps) {
+export default function RoomWorkspace({ accountId, roomId, visitedTabs, managementTrust, boardPersistenceError, navigation, verdict, evidence, isDragging }: RoomWorkspaceProps) {
   const { t } = useTranslation();
   const { activeTab } = navigation;
 
@@ -57,8 +58,8 @@ export default function RoomWorkspace({ roomId, visitedTabs, managementTrust, bo
           </Activity>
         )}
         {visitedTabs.has('campaign') && (
-          <Activity key={`campaign:${roomId}`} mode={activeTab === 'campaign' ? 'visible' : 'hidden'}>
-            <WorkspaceLoad><CampaignTab isVisible={activeTab === 'campaign'} /></WorkspaceLoad>
+          <Activity key={`campaign:${accountId}:${roomId}`} mode={activeTab === 'campaign' ? 'visible' : 'hidden'}>
+            <WorkspaceLoad><CampaignTab accountId={accountId} isVisible={activeTab === 'campaign'} /></WorkspaceLoad>
           </Activity>
         )}
       </div>

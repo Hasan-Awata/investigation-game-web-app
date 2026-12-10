@@ -327,7 +327,6 @@
         }
       },
       "campaign": {
-        "completed": "مكتمل",
         "showLevelInfo": "عرض التفاصيل",
         "showGameplay": "عرض مساحة العمل",
         "unknownZone": "منطقة غير معروفة",
@@ -351,6 +350,7 @@
         "levels": {
           "location": {
             "leadDiscovered": "اكتشاف خيط",
+            "inspecting": "جارٍ الفحص…",
             "foundUseful": "لقد وجدت شيئاً مفيداً هنا. سأسجله على اللوحة.",
             "newSceneUnlocked": "تم فتح مشهد جديد",
             "newVantagePoint": "تم اكتشاف نقطة مراقبة أو غرفة جديدة.",
@@ -374,6 +374,7 @@
         "map": {
           "backToMap": "العودة إلى الخريطة",
           "imageAlt": "الخريطة التكتيكية للمنطقة",
+          "unvisitedZone": "منطقة لم تزرها بعد",
           "loading": "جارٍ تحميل خريطة القضية…",
           "unavailable": "خريطة القضية غير متاحة. تُعرض خريطة المنطقة.",
           "travelToZone": "الذهاب إلى المنطقة",
